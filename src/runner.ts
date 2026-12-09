@@ -21,7 +21,7 @@ export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WI
 export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:13.25,featherJumpSpeed:13.65,featherGlideSeconds:.82,featherGlideFall:2.85});
-export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
+export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, rampHalfWidth:1.14, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
 /** Preview only. The collection and attraction gates still use appearsAt. */
 export function entityVisible(e:Entity,playerZ:number){
   return e.appearsAt===undefined||playerZ>=e.appearsAt||
@@ -304,6 +304,9 @@ export class Runner {
   surf?:SurfState;
   featherTicket=false;
   featherGlideUntil=0;
+  // Render-only timestamps: wing deployment begins on the second tap.
+  featherBoostAt=-Infinity;
+  featherFoldAt=-Infinity;
   get featherGliding(){return !this.dead&&!this.grounded&&this.vy<0&&this.featherGlideUntil>this.elapsed}
   mintStamp=false;
   windSail=false;windLaunchAt=-100;windRewardAt=-100;ringPadBounceAt=-100;ringPadId=0;
@@ -314,7 +317,14 @@ export class Runner {
     else this.mintStamp=true;
   }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
+  // Animation telemetry only; these are never inputs to jump or collision.
+  skateJumpAt=-Infinity;skateLandAt=-Infinity;skateLandForce=0;
   get boardRiding(){return !this.dead&&this.boardUntil>this.elapsed}
+  get crouchProgress(){
+    if(this.dead||!this.duckSlide)return null;
+    if(this.landRoll)return .24;
+    return this.slideTime>0?bound(1-this.slideTime/this.slideLength,0,1):null;
+  }
   lastPower:PowerEvent|null=null;
   teacherUntil=0;teacherPursuits=0;lastWall:WallContact|null=null;
   private wallSerial=0;private wallIntent:-1|0|1=0;private reviveGraceUntil=0;
@@ -328,7 +338,7 @@ export class Runner {
   private random:()=>number;private buffer=0;private sinceGround=.0;private coyote=0;
   private jumpGravity:number=RAIL.gravity;
   private featherGlideArmed=false;
-  private jumpBuffer=0;private slideTime=0;private slideLength=.68;private rollBuffer=0;private landRoll=false;private invulnerable=0;private id=0;
+  private jumpBuffer=0;private slideTime=0;private slideLength=.68;private duckSlide=false;private rollBuffer=0;private landRoll=false;private invulnerable=0;private id=0;
   private zoneIndex=0;private nextEnd=0;private flatExit=7;private serial=0;private untilZone=0;
   private lastPattern=-1;
   private eligibleHurdles=0;
@@ -391,10 +401,10 @@ export class Runner {
     }else if(a==='slide'){
       this.jumpBuffer=0;
       if(this.grounded){
-        if(this.slideTime<=0)this.rollNow(.68);
+        if(this.slideTime<=0)this.lowNow(.68);
         else if(this.slideTime<=.12)this.rollBuffer=.13;
       }else {
-        // Tuck for a fast fall; don't rotate until the ground accepts the roll.
+        // Tuck for a fast fall; board riders land into a crouch, not a roll.
         const abovePad=!this.surf?.active&&this.y>WIND_PAD_TOP&&
           !this.zones.some(q=>q.kind==='quiz'&&this.z>=q.start&&this.z<q.end)&&
           this.entities.some(e=>this.onRingPad(e,this.x,this.z));
@@ -402,13 +412,13 @@ export class Runner {
         // still strikes the visible plate at sprint pace.
         this.clearFeatherGlide();this.jumpGravity=RAIL.gravity;
         this.vy=Math.min(this.vy,abovePad?-27:-15.5);
-        this.landRoll=true;this.sliding=true;this.rollProgress=null;
+        this.duckSlide=this.boardRiding;this.landRoll=true;this.sliding=true;this.rollProgress=null;
       }
     }
   }
-  private rollNow(duration:number){
+  private lowNow(duration:number,duck=this.boardRiding){
     this.slideTime=this.slideLength=duration;this.landRoll=false;this.rollBuffer=0;
-    this.sliding=true;this.rollProgress=0;
+    this.duckSlide=duck;this.sliding=true;this.rollProgress=duck?null:0;
   }
   /** Aim a powered jump at the nearest stationary car in the chosen lane.
    * At the sprint cap the same distance is much less reaction time. Fit
@@ -442,8 +452,12 @@ export class Runner {
       if(vy<=rise(height-.045,late)&&vy<g*(late+TICK*.5))return {vy,g};
     }
   }
-  private clearFeatherGlide(){this.featherGlideArmed=false;this.featherGlideUntil=0}
+  private clearFeatherGlide(){
+    this.featherGlideArmed=false;this.featherGlideUntil=0;
+    if(this.featherFoldAt<this.featherBoostAt)this.featherFoldAt=this.elapsed;
+  }
   private jumpNow(feather=false,boardingInput=false){
+    if(this.boardRiding&&!feather){this.skateJumpAt=this.elapsed;this.skateLandAt=-Infinity;}
     this.airborneFromRoof=this.onRoof||this.recentlyOnRoof;
     const boosted=this.springUntil>this.elapsed;
     if(boosted)this.springBoostAt=this.elapsed;
@@ -454,6 +468,7 @@ export class Runner {
     // Let the certified vertical arc settle onto the parked roof; floating
     // there would carry the runner past the chosen car at top speed.
     this.featherGlideArmed=feather&&!lift&&!this.surf?.active;
+    if(feather){this.featherBoostAt=this.elapsed;this.featherFoldAt=-Infinity;}
     this.jumpGravity=lift?.g??RAIL.gravity;
     this.hadGap=false;this.grounded=false;this.onRoof=false;this.surface='air';this.vy=lift?.vy??vy;
     if(this.surf?.route==='red'&&this.surf.target==='red'&&this.elapsed-this.surf.rightIntent<.25&&this.canSurfTransfer())this.surf.target='slow';
@@ -626,7 +641,11 @@ export class Runner {
     else if(kind==='shield')this.shield=true;
     else if(kind==='slow')this.slowUntil=this.elapsed+POWER.slowSeconds;
     else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
-    else if(kind==='board')this.boardUntil=this.elapsed+BOARD_SECONDS;
+    else if(kind==='board'){
+      if(!this.boardRiding){this.skateJumpAt=this.skateLandAt=-Infinity;this.skateLandForce=0;}
+      this.boardUntil=this.elapsed+BOARD_SECONDS;
+      if(this.sliding){this.duckSlide=true;this.rollProgress=null;}
+    }
     else this.doubleUntil=this.elapsed+POWER.doubleSeconds;
     this.powerEvent(kind,'pickup');
   }
@@ -854,6 +873,7 @@ export class Runner {
         :ballistic;
       this.y+=this.vy*dt;
     }
+    const landingVy=this.vy;
     const inQuiz=this.zones.some(q=>q.kind==='quiz'&&this.z>=q.start&&this.z<q.end);
     const ringEnabled=!inQuiz&&!q?.active;
     const stomp=ringEnabled&&this.landRoll&&!wasGrounded&&this.vy<0&&oldY>=WIND_PAD_TOP&&this.y<=WIND_PAD_TOP;
@@ -863,7 +883,7 @@ export class Runner {
     const impact=stomp?(oldY-WIND_PAD_TOP)/(oldY-this.y):1;
     const impactX=oldX+(this.x-oldX)*impact,impactZ=oldZ+(this.z-oldZ)*impact;
     const cap=wasGrounded?oldY+.13:Math.max(oldY,this.y)+.045;
-    let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,physicalRoofUnder=false,support:Entity|undefined,ringPad:Entity|undefined;
+    let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,rampCrossed=false,physicalRoofUnder=false,support:Entity|undefined,ringPad:Entity|undefined;
     for(const e of this.entities){
       if((stomp||sail)&&this.onRingPad(e,impactX,impactZ))ringPad=e;
       if((e.kind!=='train'&&e.kind!=='ramp')||e.incoming)continue;
@@ -872,14 +892,27 @@ export class Runner {
       const train=e.kind==='train';
       // The visible roof is 2.42 m wide. A descending foot inside that
       // surface must land before the slightly wider body hitbox can graze.
-      const supportHalfWidth=train||e.surf==='exit'?RAIL.roofHalfWidth:1.042;
+      const supportHalfWidth=train||e.surf==='exit'?RAIL.roofHalfWidth:RAIL.rampHalfWidth;
       const t=bound((this.z-near)/len,0,1);
       const floorX=e.endX===undefined?e.x:exitCenter(e.x,e.endX,t);
       if(this.z<near-.006||this.z>near+len+.006||Math.abs(this.x-floorX)>supportHalfWidth)continue;
       if(e.kind==='train')physicalRoofUnder=true;
       const h=e.surf==='exit'?exitHeight(e.y+RAIL.roof,t):e.y+RAIL.roof*(e.kind==='train'?1:e.variant===2?1-t:t);
       const landingEdge=train&&!wasGrounded&&this.vy<=0&&oldY>=h-ROOF_LAND_GRACE&&this.y<=h+.005;
-      if(h>cap&&!landingEdge||h<floor-1e-6)continue;
+      // Descending relative to the surface, not necessarily to the ground:
+      // on a fast uphill or a slam the next plane can be >7 cm higher than
+      // the old feet in one tick. Test the signed crossing of the actual
+      // surface, starting at its toe if this tick entered from flat ground.
+      let sweptRamp=false;
+      if(!train&&!e.surf&&!wasGrounded&&this.y<=h+.005){
+        const entered=bound((near-oldZ)/Math.max(.001,this.z-oldZ),0,1);
+        const from=bound((oldZ-near)/len,0,1);
+        const prior=e.y+RAIL.roof*(e.variant===2?1-from:from);
+        const feet=oldY+(this.y-oldY)*entered;
+        sweptRamp=feet>=prior-.016 && Math.abs(oldX+(this.x-oldX)*entered-e.x)<=supportHalfWidth+.014;
+      }
+      if(h>cap&&!landingEdge&&!sweptRamp||h<floor-1e-6)continue;
+      rampCrossed=sweptRamp;
       floor=h;tag=e.kind==='train'?'roof':'ramp';floorId=e.id;support=e;
     }
     if(this.airborneFromRoof&&!physicalRoofUnder)this.hadGap=true;
@@ -889,9 +922,13 @@ export class Runner {
       this.bounceRingPad(ringPad,impactZ,dt*(1-impact));
     }else if(wasGrounded&&floor>=oldY-.15){
       this.y=floor;this.vy=0;this.grounded=true;
-    }else if(!wasGrounded && this.y<=floor+.005 && this.vy<=0 && oldY>=floor-(tag==='roof'?ROOF_LAND_GRACE:.07)){
+    }else if(!wasGrounded && this.y<=floor+.005 && (rampCrossed||this.vy<=0 && oldY>=floor-(tag==='roof'?ROOF_LAND_GRACE:.07))){
       this.y=floor;this.vy=0;this.grounded=true;
-      if(this.landRoll)this.rollNow(.60);
+      if(this.landRoll){
+        const duck=this.duckSlide||this.boardRiding;
+        this.lowNow(.60,duck);
+        if(duck)this.slideTime-=.10;
+      }
     }else{
       if(wasGrounded){
         this.grounded=false;this.vy=-.2;this.coyote=.092;
@@ -910,6 +947,10 @@ export class Runner {
         if(q.route){q.departed=true;q.exitAt=this.elapsed;}
       }
     }
+    if(!wasGrounded&&this.grounded&&this.boardRiding){
+      this.skateLandAt=this.elapsed;
+      this.skateLandForce=bound(-landingVy/11,0,1);
+    }
     this.onRoof=this.grounded&&tag==='roof';
     this.surface=this.grounded?tag:'air';
     if(this.onRoof && (!wasRoof||floorId!==this.lastRoofId)){
@@ -926,9 +967,9 @@ export class Runner {
     }
     this.attemptSurfLaunch();
     if(this.jumpBuffer>0&&this.grounded)this.jumpNow(false,true);
-    if(this.grounded&&this.slideTime<=0&&this.rollBuffer>0)this.rollNow(.68);
+    if(this.grounded&&this.slideTime<=0&&this.rollBuffer>0)this.lowNow(.68);
     this.sliding=this.slideTime>0||this.landRoll;
-    this.rollProgress=this.grounded&&this.slideTime>0?bound(1-this.slideTime/this.slideLength,0,1):null;
+    this.rollProgress=this.grounded&&this.slideTime>0&&!this.duckSlide?bound(1-this.slideTime/this.slideLength,0,1):null;
     const head=this.y+(this.sliding?.80:1.59);
     const x1=this.x,y1=this.y,descending=y1<oldY-.001||this.vy<-.35;
     const lead=1.48+Math.min(.63,this.speed*.024);

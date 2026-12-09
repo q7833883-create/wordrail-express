@@ -9,7 +9,7 @@ const art={
  shield:{label:'护盾',help:'护盾：挡住一次碰撞',path:'M12 3 4 6v5c0 4 3 7 8 10 5-3 8-6 8-10V6l-8-3Zm-3 9 2 2 4-4'},
  double:{label:'双倍金币',help:'双倍金币：每枚金币算两枚',path:'M14 9a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm1-1a5 5 0 1 1-6 8m0-15v5'},
  slow:{label:'时停沙漏',help:'时停沙漏：短暂减速',path:'M7 3h10M7 21h10M8 3v3c0 3 2 4 4 6-2 2-4 3-4 6v3m8-18v3c0 3-2 4-4 6 2 2 4 3 4 6v3m-5-3h2'},
- board:{label:'轨道滑板',help:'轨道滑板：可挡一次撞击',path:'M6 16h12c2 0 4-2 4-4m-16 4c-2 0-4-2-4-4m5 8h1m8 0h1M6 12l3 1 3-1 3 1 3-1'},
+ board:{label:'轨道滑板',help:'轨道滑板：下滑蹲身，可挡一撞',path:'M6 16h12c2 0 4-2 4-4m-16 4c-2 0-4-2-4-4m5 8h1m8 0h1M6 12l3 1 3-1 3 1 3-1'},
  spring:{label:'弹簧鞋',help:'弹簧鞋：上滑起跳更高',path:'M2 13h5l2-5 5 3 2 3h5v3H2v-4Zm3 7h13m-10-3-2 3m9-3 2 3'},
 } as const;
 type Perk=keyof typeof art;

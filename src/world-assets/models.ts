@@ -1,6 +1,8 @@
 import {STOP_PAINT,TRACK_PAINT,stopDepth,type TrackCue} from './gate-signs';
 import {SKATE} from './skate-board';
 import * as T from 'three';
+import {RAIL} from '../runner';
+import {BOARD_PAINTS,type BoardPaint} from '../board-shop';
 export const PI=Math.PI;
 export const P={ink:0x243e46,teal:0x127c7e,sea:0x298f88,aqua:0x53d2b3,light:0xcde7ce,white:0xfff4d8,amber:0xffb326,orange:0xf8753f,red:0xce493e,rail:0x435c5a,steel:0xa6b5a6,slab:0x899b8b,sleeper:0x54675e};
 export type Shape='box'|'round'|'disc'|'post'|'wedge'|'gem'|'bush'|'coach'|'cab'|'bevel';
@@ -181,7 +183,7 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
 }
 export function ramp(b:Builder,x:number,z:number,y:number,L:number,descending:boolean){
  const dir=descending?-1:1, h=TRAIN_ROOF;
- b.add('wedge',0x69837b,x,y+h/2,z,2.28,h,L,0,descending?PI:0);
+ b.add('wedge',0x69837b,x,y+h/2,z,RAIL.rampHalfWidth*2,h,L,0,descending?PI:0);
  for(const side of [-1,1])b.beam(P.amber,x+side*1.04,y+.04,z-L*.50*dir,x+side*1.04,y+h+.04,z+L*.50*dir,.09,.10);
  const angle=Math.atan2(h,L)*dir;
  const count=Math.max(4,Math.round(L/1.2));
@@ -256,7 +258,7 @@ export function coin(b:Builder,x:number,z:number,y:number,t:number){
   fx(.076+k*.025,.122),y+k*.041,fz(.076+k*.025,.122),.022,.022);
 }
 
-export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){
+export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:BoardPaint=BOARD_PAINTS.classic){
  const s=Math.sin(pitch),c=Math.cos(pitch),d=SKATE;
  const add=(shape:Shape,ink:number,a:number,h:number,l:number,w:number,thick:number,len:number,rx=0,ry=0,rz=0)=>{
   b.add(shape,ink,x+a,y+h*c+l*s,z+l*c-h*s,w,thick,len,rx+pitch,ry,rz);
@@ -265,65 +267,121 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){
   add('box',d.truck,0,.152,end*d.axle,.27,.052,.192);
   add('box',d.truck,0,d.wheelY,end*d.axle,.552,.046,.05);
   for(const side of SIDES){
-   add('disc',d.tire,side*d.wheelX,d.wheelY,end*d.axle,d.wheel*2,.101,d.wheel*2,0,0,PI/2);
-   add('disc',d.hub,side*(d.wheelX+.052),d.wheelY,end*d.axle,d.wheel*1.27,.014,d.wheel*1.27,0,0,PI/2);
+   add('disc',paint.tire,side*d.wheelX,d.wheelY,end*d.axle,d.wheel*2,.101,d.wheel*2,0,0,PI/2);
+   add('disc',paint.hub,side*(d.wheelX+.052),d.wheelY,end*d.axle,d.wheel*1.27,.014,d.wheel*1.27,0,0,PI/2);
+   add('disc',d.truck,side*(d.wheelX+.062),d.wheelY,end*d.axle,.054,.014,.054,0,0,PI/2);
   }
  }
- add('bevel',d.deck,0,.173,0,d.width,d.length,.048,PI/2);
- add('bevel',d.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
- add('bevel',d.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
+ add('bevel',paint.deck,0,.173,0,d.width,d.length,.048,PI/2);
+ add('bevel',paint.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
+ add('bevel',paint.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
  // Blunt upward tails stay clear of both the actor's planted stance and the
  // rails. The thin print is part of the deck, not a trail effect.
  for(const end of SIDES){
-  add('box',d.cream,0,.235,end*.516,.45,.008,.035);
-  add('bevel',d.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
+  add('box',paint.cream,0,.235,end*.516,.45,.008,.035);
+  for(const side of SIDES)add('disc',paint.hub,side*.139,.238,end*.431,.028,.006,.028);
+  add('bevel',paint.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
  }
- add('box',0xeaa1a1,0,.236,0,.437,.006,.048,0,-.25);
+ // Twin bolts printed on the grip; the dash shape reads even at chase scale.
+ add('box',paint.accent,-.069,.237,0,.243,.006,.065,0,.32);
+ add('box',paint.accent,.116,.237,0,.133,.006,.060,0,-.43);
 }
 
+// Enamel pickups exposed as actual objects rather than glyphs inside the
+// same token. Stamps share the world's existing instance batches; acrylic
+// highlights are opaque accents, so no order-dependent sorting is needed.
+export const POWER_LIVERIES=[
+ {body:0xed6151,shade:0x793833,light:0xffebc4,trim:0xcc493f},
+ {body:0x42cadd,shade:0x155261,light:0xd9ffe8,trim:0x2c8794},
+ {body:0xffc359,shade:0xa7582e,light:0xffefab,trim:0xd78c39},
+ {body:0xa08fda,shade:0x4b3d71,light:0xeee2ff,trim:0xffcd78},
+ {body:0x74d8a7,shade:0x255753,light:0xeaffd5,trim:0xffd679},
+ {body:0xe786a1,shade:0x524051,light:0xffeac9,trim:0xdcb978},
+] as const;
+const MAGNET_ARC=[[-.303,.241],[-.303,-.028],[-.259,-.152],[-.151,-.252],[0,-.282],[.151,-.252],[.259,-.152],[.303,-.028],[.303,.241]] as const;
+const CHECK_MARK=[[-.144,.014],[-.036,-.092],[.181,.152]] as const;
+const BOOT_SPRING=[[-.114,-.165],[.092,-.200],[-.101,-.241],[.102,-.279],[-.077,-.314]] as const;
 export function power(b:Builder,x:number,z:number,y:number,variant:number,t:number){
- const kind=variant>=0&&variant<=5?variant|0:2, c=[0xff7355,0x4adae9,0xfac950,0xb58cff,0x68deaf,SKATE.rose][kind];
- const accent=[0xfeab7f,0x9cf7e1,0xffe7a5,0xeadcff,0xffe29b,SKATE.cream][kind], dark=[0x4f222b,0x0b4860,0x554121,0x2f2257,0x184c41,SKATE.frame][kind];
- const hover=.108*Math.sin(t*3.9+z*.082), turn=.17*Math.sin(t*2.6+z*.028);
- const cy=y+hover,co=Math.cos(turn),si=Math.sin(turn),px=(u:number,f:number)=>x+u*co-f*si,pz=(u:number,f:number)=>z-u*si-f*co;
- // All bonuses have a large open diamond housing. Their different
- // inset silhouettes remain readable with brightness or color vision changes.
- b.add('bevel',dark,x,cy,z,.826,.826,.21,0,-turn,PI*.25);
- b.add('bevel',c,px(0,.088),cy,pz(0,.088),.761,.761,.108,0,-turn,PI*.25);
- b.add('bevel',dark,px(0,.139),cy,pz(0,.139),.618,.618,.058,0,-turn,PI*.25);
- const path=(color:number,w:number,pts:number[][],f=.202)=>{
-  for(let i=1;i<pts.length;i++){const [a,b0]=pts[i-1],[d,e]=pts[i];b.beam(color,px(a,f),cy+b0,pz(a,f),px(d,f),cy+e,pz(d,f),w,w)}
+ const kind=variant>=0&&variant<=5?variant|0:2, {body,shade,light,trim}=POWER_LIVERIES[kind];
+ const cy=y+.091*Math.sin(t*3.9+z*.082),yaw=.24*Math.sin(t*2.55+z*.033);
+ const co=Math.cos(yaw),si=Math.sin(yaw),px=(u:number,f:number)=>x+u*co-f*si,pz=(u:number,f:number)=>z-u*si-f*co;
+ const add=(shape:Shape,ink:number,u:number,v:number,f:number,w:number,h:number,l:number,rx=0,roll=0)=>
+  b.add(shape,ink,px(u,f),cy+v,pz(u,f),w,h,l,rx,-yaw,roll);
+ const plate=(ink:number,u:number,v:number,f:number,w:number,h:number,l=.06,roll=0)=>add('bevel',ink,u,v,f,w,h,l,0,roll);
+ const gem=(ink:number,u:number,v:number,f:number,w:number,h:number,l:number,roll=0)=>add('gem',ink,u,v,f,w,h,l,0,roll);
+ const line=(ink:number,w:number,pts:readonly (readonly [number,number])[],f=.16,d=w)=>{
+  for(let i=1;i<pts.length;i++){const [a,c]=pts[i-1],[e,g]=pts[i];b.beam(ink,px(a,f),cy+c,pz(a,f),px(e,f),cy+g,pz(e,f),w,d)}
  };
+ const disk=(ink:number,u:number,v:number,f:number,w:number,d=.07)=>add('disc',ink,u,v,f,w,d,w,PI/2);
  if(kind===0){
-  path(c,.115,[[-.202,.167],[-.202,-.072],[-.145,-.175],[-.051,-.221],[.051,-.221],[.145,-.175],[.202,-.072],[.202,.167]]);
-  for(const side of [-1,1]){const u=side*.202,f=.203;b.add('bevel',0xfff1d2,px(u,f),cy+.147,pz(u,f),.14,.123,.090,0,-turn)}
- }else if(kind===1){
-  path(c,.077,[[0,.249],[.211,.143],[.183,-.087],[.110,-.160],[0,-.232],[-.110,-.160],[-.183,-.087],[-.211,.143],[0,.249]]);
-  path(0xd7fff1,.063,[[-.10,.006],[-.015,-.074],[.114,.071]],.232);
- }else if(kind===3){
-  // Hourglass: two triangles meeting at a waist, with falling sand.
-  path(accent,.07,[[-.19,.23],[.19,.23],[0,0],[-.19,-.23],[.19,-.23],[0,0],[-.19,.23]]);
-  path(0xffe08a,.05,[[-.09,-.19],[.09,-.19]],.226);
-  const fall=(t*1.6)%1;path(0xffe08a,.034,[[0,-.01],[0,-.02-.15*fall]],.226);
- }else if(kind===4){
-  // A chunky boot on a tiny visible spring and ground plate.
-  path(0xfff0b4,.066,[[-.218,.199],[.034,.199],[.034,.032],[.205,-.012],[.236,-.064],[.19,-.106],[-.214,-.106],[-.218,.199]]);
-  path(c,.048,[[-.168,.110],[-.039,.110]]);path(c,.048,[[-.168,.036],[-.039,.036]]);
-  path(0xffe4a1,.048,[[-.034,-.114],[-.134,-.16],[.048,-.186],[-.118,-.222],[.060,-.256]]);
-  path(c,.050,[[-.213,-.276],[.162,-.276]]);
- }else if(kind===5){
-  path(accent,.069,[[-.295,.094],[-.219,.009],[-.116,-.003],[.191,.062],[.255,.102],[.292,.211]],.222);
-  path(c,.047,[[-.147,.105],[-.01,.127],[.103,.144]],.222);
-  for(const [u,v] of [[-.128,-.117],[.145,-.054]]){
-   b.add('disc',accent,px(u,.232),cy+v,pz(u,.232),.139,.029,.139,PI/2,0,-turn);
-   b.add('disc',dark,px(u,.255),cy+v,pz(u,.255),.054,.017,.054,PI/2,0,-turn);
+  // Thick horseshoe, square brushed pole shoes and a warm enamel contrast.
+  line(body,.188,MAGNET_ARC,.012,.25);
+  plate(trim,0,-.276,.047,.298,.149,.25);
+  plate(light,0,-.255,.178,.150,.023,.020);
+  for(const side of SIDES){
+   plate(shade,side*.303,.212,.018,.212,.131,.269);
+   plate(light,side*.303,.264,.032,.211,.129,.278);
+   plate(0xfff8dc,side*.303,.270,.181,.141,.031,.018);
   }
+ }else if(kind===1){
+  // A convex metal crest with a wide cap and a pointed protective keel.
+  gem(shade,0,-.078,0,1.001,.855,.346);
+  plate(shade,0,.216,0,.820,.373,.305);
+  gem(body,0,-.066,.105,.887,.776,.227);
+  plate(body,0,.207,.115,.724,.303,.175);
+  gem(trim,0,-.047,.226,.623,.625,.089);
+  plate(trim,0,.140,.235,.547,.251,.048);
+  plate(light,0,.262,.267,.583,.024,.018);
+  line(shade,.106,CHECK_MARK,.274,.020);
+  line(light,.070,CHECK_MARK,.293,.019);
+ }else if(kind===2){
+  // Two visibly separate medallions, rim, face, and a coined split-bar.
+  for(const [u,v,f,d] of [[-.221,.091,-.050,.632],[.222,-.064,.128,.662]] as const){
+   disk(shade,u,v,f,d,.167);
+   disk(body,u,v,f+.091,d*.970,.049);
+   disk(trim,u,v,f+.119,d*.807,.026);
+   disk(light,u,v,f+.134,d*.706,.017);
+   for(const side of SIDES)plate(trim,u+side*.046,v,f+.147,.036,.232,.014,-.31);
+  }
+ }else if(kind===3){
+  // Protective plum casing; cut-glass bulbs and a small amber sand stream.
+  for(const side of SIDES){
+   plate(shade,0,side*.310,0,.729,.151,.412);
+   plate(trim,0,side*.364,.006,.639,.066,.351);
+   plate(light,0,side*.353,.188,.414,.021,.024);
+   gem(body,0,side*.141,0,.596,.419,.335);
+   gem(light,0,side*.143,.093,.434,.318,.184);
+  }
+  for(const side of SIDES)line(shade,.079,[[side*.299,.254],[side*.155,0],[side*.299,-.254]],.10,.10);
+  gem(trim,0,-.169,.195,.256,.156,.112);
+  const p=(t*.91+z*.008)%1;
+  gem(trim,0,-.011-Math.abs(p)*.117,.212,.049,.065,.054);
+ }else if(kind===4){
+  // Laced spring boot, exposed sole and coil. Keep the two levels separate.
+  plate(shade,-.023,-.050,0,.755,.116,.442);
+  plate(body,-.177,.139,0,.365,.407,.366,-.09);
+  plate(body,.099,.048,.012,.523,.212,.386,-.10);
+  plate(light,-.184,.310,.010,.367,.084,.379,-.09);
+  plate(light,.091,-.023,.034,.627,.068,.392,-.015);
+  for(let i=0;i<3;i++)plate(light,-.132+i*.087,.233-i*.060,.207,.088,.021,.026,-.23);
+  line(trim,.068,BOOT_SPRING,.077,.119);
+  plate(shade,-.016,-.359,0,.668,.112,.363);
+  plate(body,-.016,-.307,.004,.613,.058,.348);
  }else{
-  path(accent,.072,[[-.235,.131],[-.183,.194],[-.08,.194],[-.039,.132],[-.06,.072],[-.227,-.092],[-.236,-.167],[-.038,-.167]]);
-  path(accent,.056,[[.047,.06],[.208,-.128]]);path(accent,.056,[[.047,-.128],[.208,.06]]);
- }
- for(let i=0;i<3;i++){
-  const a=t*1.8+i*PI*2/3; b.add('gem',accent,x+.63*Math.cos(a),cy-.28+.14*Math.sin(a*2),z+.36*Math.sin(a),.098,.160,.094,0,a,PI/5);
+  // Side-on maple deck, turned-up ends and working-looking wheel hubs.
+  plate(shade,0,.031,0,.956,.124,.401,.214);
+  plate(body,0,.087,.029,.951,.091,.414,.214);
+  plate(light,0,.121,.024,.813,.034,.371,.214);
+  plate(shade,0,.144,.024,.715,.032,.328,.214);
+  plate(body,-.462,.031,.022,.172,.088,.365,-.20);
+  plate(body,.457,.187,.022,.172,.092,.365,.53);
+  for(const [u,v] of [[-.270,-.121],[.267,-.009]] as const){
+   plate(shade,u,v+.082,0,.108,.140,.311,.214);
+   disk(shade,u,v,.181,.203,.093);
+   disk(trim,u,v,.230,.128,.029);
+   disk(light,u,v,.251,.067,.016);
+  }
+  plate(body,0,.143,.201,.234,.038,.018,.214);
  }
 }
 

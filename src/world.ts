@@ -7,6 +7,8 @@ import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
 import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
 import {Courier} from './world-assets/courier';
+import {FeatherWings} from './world-assets/feather-wings';
+import {wingFrame,wakePoints} from './world-assets/runner-motion';
 import {ScenicCanvas} from './world-assets/scenic-canvas';
 import {type Payout,capturePayout,payoutSpring} from './world-assets/payout';
 import {Payout3D} from './world-assets/payout-3d';
@@ -19,34 +21,38 @@ import {applyStoryLight,lightTree} from './world-assets/story-light';
 import {SurfInk} from './world-assets/surf-3d';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
 import {SurfTerrain} from './world-assets/surf-terrain';
-import {boardView,SKATE} from './world-assets/skate-board';
+import {boardPoint,boardView,skatePose,SKATE} from './world-assets/skate-board';
+import {BOARD_PAINTS,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
- private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
- private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
+ private gl?:T.WebGLRenderer;private gpu?:WebGL2RenderingContext;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
+ private wings?:FeatherWings;private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
  private reduced=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined;
+ boardPaint:BoardPaintId='classic';
  learningMarker:'gate'|'sign'|null=null;learningZ=NaN;startSeason=0;gateVerdict:{correct:number;chosen:number}|null=null;gateOptions:readonly string[]|null=null;
  crashProgress:number|null=null;wordPartyProgress:number|null=null;missionLetters='';partyLetters='';chaseEnabled=true;
- constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto'){this.canvas=canvas;
+ constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto',software=false){this.canvas=canvas;
   const phone=window.innerWidth<=900&&(window.matchMedia?.('(pointer: coarse)').matches||navigator.maxTouchPoints>0);
   this.budget=new GraphicsBudget(phone,mode);
   if(typeof ResizeObserver!=='undefined'){
    this.sizeWatcher=new ResizeObserver(()=>{this.viewportDirty=true;});this.sizeWatcher.observe(canvas);
   }
   window.addEventListener('resize',()=>{this.viewportDirty=true;});
-  let gl:WebGL2RenderingContext|null=null;try{gl=canvas.getContext('webgl2',{alpha:false,antialias:!phone,powerPreference:'high-performance',stencil:false})}catch{}
+  let gl:WebGL2RenderingContext|null=null;try{if(!software)gl=canvas.getContext('webgl2',{alpha:false,antialias:!phone,powerPreference:'high-performance',stencil:false})}catch{}
   if(!gl){this.ctx=new ScenicCanvas(canvas);this.setGraphicsMode(mode);this.resize();return}
   try{this.gl=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:!phone,powerPreference:'high-performance',precision:'highp'});}catch(e){
    // Some GPUs expose a context but not the required extensions. Keep the input canvas, paint on a pointer-transparent sibling.
-   const spare=document.createElement('canvas');spare.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';canvas.insertAdjacentElement('afterend',spare);this.ctx=new ScenicCanvas(spare);this.setGraphicsMode(mode);this.resize();return;
+   this.useCanvas();return;
   }
+  this.gpu=gl;
+  canvas.addEventListener('webglcontextlost',()=>{this.useCanvas()},{once:true});
   this.bufferLimit=Math.min(3840,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||3840);
   this.gl.outputColorSpace=T.SRGBColorSpace;this.gl.toneMapping=T.NoToneMapping;
   this.gl.setClearColor(0xc9e0ce);this.scene=new T.Scene();this.scene.fog=new T.Fog(0xc5e0d2,42,147);
@@ -60,11 +66,32 @@ export class World {
   // Subject shaders differ from the broad scenery grade. Stable compile
   // keys keep the instanced foreground and terrain shading reusable.
   const foreground=MAT.clone();applyStoryLight(foreground,true);
+  this.wings=new FeatherWings(this.hero.torso);
   lightTree(this.hero.root,true);
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
   const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
   this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
+ }
+ /** Rendering is only a view: swap backends without rebuilding Runner. */
+ useCanvas(){
+  if(this.ctx)return false;
+  const spare=document.createElement('canvas');spare.dataset.graphicsFallback='';
+  spare.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+  spare.setAttribute('aria-hidden','true');
+  const fallback=new ScenicCanvas(spare);
+  this.canvas.insertAdjacentElement('afterend',spare);
+  this.ctx=fallback;
+  try{this.gl?.dispose()}catch{/* Context already gone. */}
+  this.gl=undefined;this.gpu=undefined;this.scene=undefined;this.cam=undefined;this.env=undefined;
+  this.objs=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
+  this.trackReel=undefined;this.gateInk=undefined;this.rewardEffect=undefined;this.surfInk=undefined;this.surfTerrain=undefined;
+  this.ratio=0;this.refresh();
+  return true;
+ }
+ refresh(){
+  this.viewportDirty=this.ratioDirty=true;
+  if(this.gpu?.isContextLost())this.useCanvas();
  }
  get needsResize(){return this.viewportDirty||this.ratioDirty}
  get renderScale(){return this.ratio}
@@ -72,6 +99,7 @@ export class World {
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
  get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
+ get teacherX(){return this.ctx?.teacherX??this.teacher?.trackX??null}
  reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.spurPan=this.spurPull=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset();this.surfTerrain?.reset()}
  reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
  private resize(){
@@ -95,7 +123,7 @@ export class World {
  render(r:Runner,dt:number){
   this.resize();const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
   const reel:Reel={crash:this.crashProgress,caught:r.dead&&r.lastHit==='caught',party:locked||this.crashProgress!==null?null:this.wordPartyProgress,letters:this.missionLetters,word:this.partyLetters,chase:this.chaseEnabled};
-  if(this.ctx){this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
+  if(this.ctx){this.ctx.boardPaint=this.boardPaint;this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
   // Use the same roof/ramp contact as physics and Canvas, without rescanning
   // all entities or independently rounding the supported roof width.
   const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
@@ -113,23 +141,30 @@ export class World {
   this.env!.tick(r.z,r.elapsed,c,this.startSeason);
   this.surfTerrain!.update(this.env!.groups,r);
   const hero=this.hero!,fx=this.trackReel!;
-  const board=reel.crash===null&&reel.party===null?boardView(r):null;
+  const board=reel.crash===null&&reel.party===null?boardView(r,reduced):null;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
-  hero.tick(r,step,g);
-  if(board?.stance){
-   // Render-only plants: stagger both flat soles onto the deck rather than
-   // letting the normal running cycle appear to kick the board away.
-   hero.root.position.y=r.y+SKATE.top-.154;
-   hero.root.rotation.x=board.pitch;hero.root.rotation.z*=reduced?.14:.32;
-   hero.body.position.y=-.016;hero.body.rotation.x=0;
-   hero.torso.rotation.x=-.115;hero.torso.rotation.y=-.092;
+  hero.tick(r,step,g,reduced);
+  if(reel.crash===null&&reel.party===null&&(board||r.crouchProgress!==null)){
+   const pose=skatePose(r,reduced);
+   const height=(board?SKATE.top:0)+pose.hip-.96;
+   const root=board?boardPoint(board,0,height,0):{x:r.x,y:r.y+height,z:0};
+   hero.root.position.set(root.x,root.y,-root.z);
+   hero.root.rotation.x=board?.pitch??0;
+   // Bank the shoulders, not the soles, so an edge change does not unplant
+   // the far foot from the top of the deck.
+   hero.root.rotation.z=board?0:-pose.turn*(.096-pose.duck*.043);
+   hero.tumble.rotation.x=0;
+   hero.body.position.set(0,0,-pose.forward);hero.body.rotation.x=0;hero.body.scale.setScalar(1);
+   hero.torso.rotation.set(pose.lean,-.09+pose.turn*.15,pose.turn*.10);
+   hero.head.rotation.set(.115-pose.lean*.48-(board?.pitch??0)*.44,pose.turn*.07,0);
    for(let i=0;i<2;i++){
-    const side=i?1:-1,a=i?.245:-.48,b=i?.29:.22;
-    hero.thigh[i].rotation.x=a;hero.shin[i].rotation.x=b;hero.sock[i].rotation.x=-a-b;
-    hero.upper[i].rotation.x=i?-.23:-.40;hero.upper[i].rotation.z=side*.42;
-    hero.fore[i].rotation.x=.58;
+    const side=i?1:-1,f=pose.legs[i],d=pose.duck;
+    hero.thigh[i].rotation.x=f.thigh;hero.shin[i].rotation.x=f.shin;hero.sock[i].rotation.x=f.foot;
+    hero.upper[i].rotation.x=(i?-.26:-.34)+(i?-.18:.20)*d+pose.turn*side*.12+(i?-.35:.29)*pose.pop;
+    hero.upper[i].rotation.z=side*(.49-.24*d+.20*pose.pop+.08*pose.catch);
+    hero.fore[i].rotation.x=.58+.34*d+.16*pose.catch;
    }
-  }else if(board)hero.root.position.y+=.087;
+  }
   if(r.featherGliding&&!r.sliding&&r.rollProgress===null&&reel.crash===null&&reel.party===null){
    hero.torso.rotation.x=-.15;
    for(let i=0;i<2;i++){
@@ -143,13 +178,20 @@ export class World {
     }
    }
   }
+  const wings=wingFrame(r,reduced,reel.crash!==null||reel.party!==null);
+  if(wings&&!r.grounded&&!r.sliding&&!r.featherGliding){
+   hero.upper[0].rotation.z=-.32-.40*wings.open;
+   hero.upper[1].rotation.z=.32+.40*wings.open;
+  }
+  this.wings!.pose(wings,hero.bank);
   fx.apply(hero,r,reel,reduced);
   // Chase is independent of the question. Keep blocking only the
   // separate staged celebrations and standard crash animation.
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
-  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch);
+  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch,BOARD_PAINTS[this.boardPaint]);
+  if(wings&&!locked)wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>draw.beam(ink,ax,ay,az,bx,by,bz,width));
   surfSidings(spurs,r);for(const e of r.entities){
    if(!entityVisible(e,r.z))continue;
    if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX,r.surf);continue}

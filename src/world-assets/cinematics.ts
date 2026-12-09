@@ -1,4 +1,4 @@
-import type {Runner} from '../runner';
+import {RAIL,type Runner} from '../runner.ts';
 export type Reel={crash:number|null;caught?:boolean;party:number|null;letters:string;word:string;chase:boolean};
 export const quietReel:Reel={crash:null,party:null,letters:'',word:'',chase:false};
 const PI=Math.PI;
@@ -75,14 +75,20 @@ export class TeacherTrack {
  reset(){this.x=0;this.strength=0;this.previous=-1}
  sample(r:Pose,blocked:boolean,enabled:boolean){
   const t=r.elapsed,target=chaseTarget(r,blocked,enabled),dt=Math.max(0,Math.min(.065,t-this.previous));
-  const x=Math.max(-2.78,Math.min(2.78,r.x+(r.x<-.91?1.41:-1.31)));
+  // Follow the runner's trajectory, not a neighboring lane. Only a small
+  // short-lived lateral lag keeps the pursuit from looking glued on.
+  const x=r.x;
   if(this.previous<0||t<this.previous){this.x=x;this.strength=target}
   else if(dt>0){this.x=mix(this.x,x,1-Math.exp(-9.1*dt));this.strength=mix(this.strength,target,1-Math.exp(-(target>this.strength?13:7)*dt))}
   this.previous=t;
+  const half=RAIL.lane*.5;
+  const lo=x< -half?-Infinity:x>half?half+.001:-half;
+  const hi=x>half?Infinity:x< -half?-half-.001:half;
+  this.x=Math.max(x-.34,lo,Math.min(x+.34,hi,this.x));
   if(blocked||!enabled)return null;
-  if(r.dead&&r.lastHit==='caught')return {x:r.x+(r.x>0?-.81:.81),z:1.22,y:r.surfaceY,strength:1,turn:r.x>0?1:-1};
+  if(r.dead&&r.lastHit==='caught')return {x:this.x,z:1.22,y:r.surfaceY,strength:1,turn:r.x>0?1:-1};
   if(!target||this.strength<.21)return null;
-  return {x:this.x,z:1.72+2.28*(1-this.strength),y:.037+Math.sin(t*22)*.038,strength:this.strength,turn:this.x<=r.x?1:-1};
+  return {x:this.x,z:2.57+1.24*(1-this.strength),y:.037+Math.sin(t*22)*.038,strength:this.strength,turn:r.x>.5?-1:1};
  }
 }
 export function eachMissionGlyph(reel:Reel,r:Pick<Runner,'x'|'y'>,reduced:boolean,emit:(glyph:string,x:number,y:number,z:number,scale:number,alpha:number)=>void){
