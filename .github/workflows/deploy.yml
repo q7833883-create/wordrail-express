@@ -32,7 +32,11 @@ jobs:
       - name: Test
         run: npm test
       - name: Build
-        run: npm run build
+        env:
+          CET_AUDIO_TRIM: '1'
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          npm run build
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

@@ -47,7 +47,22 @@ export class Pronouncer{
  private packs=new Map<number,Promise<ArrayBuffer>>();
  private decoded=new Map<string,AudioBuffer>();
  private lengths=new Map<string,number>();
+ private cetInventory?:Promise<Set<string>>;
  constructor(private base:string,private out:BankOptions){}
+ prepareCET(){
+  if(this.cetInventory)return this.cetInventory;
+  const p=Promise.resolve().then(async()=>{
+   const response=await fetch(this.base+'cet-v1/inventory.json?v=trim2',{signal:AbortSignal.timeout(1500)});
+   if(!response.ok)throw Error('CET inventory unavailable');
+   const data=await response.json();
+   if(data.format!==2||!Array.isArray(data.shared)||data.shared.length>3442)throw Error('Invalid CET inventory');
+   return new Set<string>(data.shared.filter((v:unknown):v is string=>typeof v==='string'&&v.length<=64));
+  }).catch(()=>{
+   if(this.cetInventory===p)this.cetInventory=undefined;
+   return new Set<string>();
+  });
+  this.cetInventory=p;return p;
+ }
  has(w:Spelling){const key=keyOf(w);return !!this.out.cetVoice?.(w.word)||recordings.has(key)||catalogue().has(key)}
  set(volume:number,enabled:boolean){
   this.volume=Math.max(0,Math.min(1,volume));this.enabled=enabled&&this.volume>0;
@@ -149,7 +164,10 @@ export class Pronouncer{
  }
  private async perform(j:Job){
   if(j.cet){
-   const url=`${this.base}cet-v1/${j.cet}/${encodeURIComponent(cetVoiceWord(j.w.word))}.mp3?v=20261210`;
+   const word=cetVoiceWord(j.w.word);
+   const bucket=j.cet==='4'&&(await this.prepareCET()).has(word)?'6':j.cet;
+   if(!this.alive(j))return;
+   const url=`${this.base}cet-v1/${bucket}/${encodeURIComponent(word)}.mp3?v=20261210-trim2`;
    if(await this.html(j,url)||j.started||!this.alive(j))return;
    // Queued HTML media may be denied on mobile; reuse the unlocked audio graph.
    if(this.out.context()?.decodeAudioData){

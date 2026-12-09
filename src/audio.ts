@@ -236,7 +236,7 @@ export class AudioDeck{
  private music?:HTMLAudioElement;private musicBus?:GainNode;private musicFade?:number;private ducked=false;
  private cetVoice?:(w:string)=>'4'|'6'|undefined;
  private words=new Pronouncer(base,{context:()=>this.ctx,duck:on=>this.duck(on),cetVoice:w=>this.cetVoice?.(w)});
- useCETVoices(lookup:(w:string)=>'4'|'6'|undefined){this.cetVoice=lookup}
+ useCETVoices(lookup:(w:string)=>'4'|'6'|undefined){this.cetVoice=lookup;void this.words.prepareCET()}
  usesCETVoice(w:Word){return !!this.cetVoice?.(w.word)}
  private coinChain=0;private coinAt=-1;private coinNext=0;private letterNext=0;
  private surfAlt=false;

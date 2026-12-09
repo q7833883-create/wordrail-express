@@ -5,6 +5,7 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {unzipSync} from 'fflate';
 import {selectedRows} from '../src/cet-selection-data.ts';
+import {openPCMDecoder,optimizeCetAudio} from './cet-audio-trim.mjs';
 
 export const sourceURL='https://github.com/q7833883-create/wordrail-express/releases/download/audio-cet46-20261210/cet-audio.zip';
 export const sourceSHA='457221b7e65bf8abba4ea5115bcea78b0fb66b313455d40fcd57afcf2106dd30';
@@ -12,8 +13,10 @@ const sourceSize=93936929; // separately check the pinned SHA before opening the
 const cap=128*1024*1024, clipCap=64*1024;
 const root=fileURLToPath(new URL('../',import.meta.url));
 const target=join(root,'public/audio/cet-v1');
-const marker='.archive.sha256';
+const marker='inventory.json',policy='frame-prefix-240ms-v1';
 const counts={'4':3442,'6':5117};
+const haveFFmpeg=spawnSync(process.env.FFMPEG||'ffmpeg',['-version'],{stdio:'ignore',windowsHide:true}).status===0;
+const optimize=process.env.CET_AUDIO_TRIM!=='0'&&haveFFmpeg;
 export const voiceWord=s=>s.normalize('NFKC').toLowerCase().trim().replace(/[\s_]+/g,' ');
 const safe=/^[\p{L}0-9]+(?:[ '\-][\p{L}0-9]+)*$/u;
 function possiblePaths(){
@@ -56,10 +59,15 @@ function download(archive){
 }
 async function current(expected){
  try{
-  if((await readFile(join(target,marker),'utf8')).trim()!==sourceSHA)return false;
+  const record=JSON.parse(await readFile(join(target,marker),'utf8'));
+  if(record.format!==2||record.source!==sourceSHA||record.policy!==policy||record.optimized!==optimize||!Array.isArray(record.shared))return false;
+  const required=new Set(expected);
+  for(const word of record.shared){
+   if(typeof word!=='string'||!required.delete('4/'+word+'.mp3')||!required.has('6/'+word+'.mp3'))return false;
+  }
   const paths=(await Promise.all(['4','6'].map(async l=>(await readdir(join(target,l))).map(n=>l+'/'+n)))).flat();
-  return paths.length===expected.size&&paths.every(p=>expected.has(p));
- }catch(e){if(e.code==='ENOENT')return false;throw e}
+  return paths.length===required.size&&paths.every(p=>required.has(p));
+ }catch(e){if(e.code==='ENOENT'||e instanceof SyntaxError)return false;throw e}
 }
 async function checkedArchive(file){
  const size=(await stat(file)).size;
@@ -69,6 +77,7 @@ async function checkedArchive(file){
  return data;
 }
 async function prepare(){
+ if(process.env.CET_AUDIO_TRIM==='1'&&!optimize)throw Error('FFmpeg is required for release audio optimization');
  const expected=possiblePaths();
  if(await current(expected)){console.log('Verified local CET voice inventory');return}
  const cache=join(root,'.cache/cet-voice/cet-audio.zip');
@@ -78,16 +87,23 @@ async function prepare(){
  try{
   const clips=readCetVoices(await checkedArchive(file),expected);
   if(temp)await rename(temp,cache);
+  const rawBytes=[...clips.values()].reduce((sum,b)=>sum+b.length,0);
+  let packed={assets:clips,trimmed:0,shared:[],rawBytes,finalBytes:rawBytes};
+  if(optimize){const decoder=await openPCMDecoder();try{packed=await optimizeCetAudio(clips,decoder.decode)}finally{decoder.close()}}
+  const stats={format:2,source:sourceSHA,policy,optimized:optimize,trimmed:packed.trimmed,shared:packed.shared,
+    rawBytes:packed.rawBytes,finalBytes:packed.finalBytes};
+  if(!optimize)console.warn('Using unmodified CET audio; install FFmpeg to enable verified trimming.');
   await mkdir(dirname(target),{recursive:true});
   const staged=await mkdtemp(join(dirname(target),'.cet-v1-stage-'));
   try{
    for(const l of ['4','6'])await mkdir(join(staged,l));
-   const entries=[...clips];
+   const entries=[...packed.assets];
    for(let i=0;i<entries.length;i+=48)await Promise.all(entries.slice(i,i+48).map(([path,data])=>writeFile(join(staged,path),data)));
-   await writeFile(join(staged,marker),sourceSHA+'\n');
+   await writeFile(join(staged,marker),JSON.stringify(stats)+'\n');
    await rm(target,{recursive:true,force:true});await rename(staged,target);
   }finally{await rm(staged,{recursive:true,force:true})}
   console.log(`Restored release audio: CET-4 ${counts['4']} / CET-6 ${counts['6']}`);
+  console.log(`Verified frame-only trim: ${stats.trimmed}; exactly shared: ${stats.shared.length}; ${stats.rawBytes} → ${stats.finalBytes} bytes.`);
  }finally{if(temp)await rm(temp,{force:true});}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await prepare();

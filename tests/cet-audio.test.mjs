@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
 import {readCetVoices,sourceSHA,voiceWord} from '../tools/cet-audio-assets.mjs';
 import {audioModule} from './audio-loader.mjs';
+import {verifiedTrim,optimizeCetAudio} from '../tools/cet-audio-trim.mjs';
 
 const clip=(payload=0)=>Uint8Array.from([0xff,0xfb,...new Array(150).fill(payload)]);
 const expected=new Set(['4/up to date.mp3','6/up to date.mp3']);
@@ -25,35 +25,71 @@ globalThis.Audio=class {
  finish(){this.onended?.()}
 };
 const {Pronouncer}=await import(audioModule({mock:true}).voice);
+const realFetch=globalThis.fetch;
+globalThis.fetch=async url=>{
+ assert.equal(url,'/audio/cet-v1/inventory.json?v=trim2');
+ return {ok:true,json:async()=>({format:2,shared:['well known']})};
+};
 let level='4';
-const voice=new Pronouncer('/audio/',{context:()=>undefined,duck:()=>{},cetVoice:word=>word==='up to date'||word==='maintain'?level:undefined});
+const voice=new Pronouncer('/audio/',{context:()=>undefined,duck:()=>{},cetVoice:word=>word==='up to date'||word==='maintain'||word==='well known'?level:undefined});
 voice.set(.8,true);
 assert(voice.has({word:'up to date'}),'a new CET word can join listening mode');
 assert.equal(await voice.listen({word:'up to date'},9),true);
-assert.equal(media.at(-1).src,'/audio/cet-v1/4/up%20to%20date.mp3?v=20261210');
+assert.equal(media.at(-1).src,'/audio/cet-v1/4/up%20to%20date.mp3?v=20261210-trim2');
 media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
 assert(voice.canReplay({word:'up to date'},3));
 level='6';
 assert(!voice.canReplay({word:'up to date'},3),'length cache separates the two recordings');
 assert.equal(await voice.listen({word:'up to date'},10),true);
-assert.equal(media.at(-1).src,'/audio/cet-v1/6/up%20to%20date.mp3?v=20261210');
+assert.equal(media.at(-1).src,'/audio/cet-v1/6/up%20to%20date.mp3?v=20261210-trim2');
+media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
+level='4';
+assert.equal(await voice.listen({word:'well known'},22),true);
+assert.equal(media.at(-1).src,'/audio/cet-v1/6/well%20known.mp3?v=20261210-trim2','only inventory-marked words reuse the CET-6 URL');
 media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
 globalThis.Audio.prototype.play=function(){return this.src.includes('/cet-v1/')?Promise.reject(Error('blocked')):Promise.resolve()};
 assert.equal(await voice.listen({word:'maintain'},11),true);
 assert.equal(media.at(-1).src,'/audio/words/maintain.mp3?v=kokoro-q8');
 voice.hush();
+globalThis.fetch=realFetch;
+
+const frame=Buffer.alloc(144);frame.set([0xff,0xf3,0x64,0xc4]);
+const raw=Buffer.concat(new Array(72).fill(frame));
+const audio=async input=>{
+ const b=Buffer.alloc(input.length/144*576*2);
+ for(let i=300;i<12800;i++)b.writeInt16LE(i%2===0?2000:-2000,i*2);
+ return b;
+};
+const cut=await verifiedTrim(raw,audio);
+assert(cut.cut&&cut.bytes.length<raw.length);
+assert.deepEqual(cut.bytes,raw.subarray(0,cut.bytes.length),'kept MPEG frames are the exact source bytes');
+const rejected=await verifiedTrim(raw,async input=>{const b=await audio(input);if(input.length<raw.length)b[128]=2;return b});
+assert(!rejected.cut&&rejected.bytes.length===raw.length,'any PCM difference retains the original');
+const activeTail=await verifiedTrim(raw,async input=>{const b=await audio(input);b.writeInt16LE(20,b.length-2);return b});
+assert(!activeTail.cut,'even very quiet non-silent tail remains');
+const shared=await optimizeCetAudio(new Map([['4/same.mp3',raw],['6/same.mp3',Buffer.from(raw)]]),audio);
+assert.deepEqual(shared.shared,['same']);assert(!shared.assets.has('4/same.mp3'));
+const d1=Buffer.from(raw),d2=Buffer.from(raw);
+d1[41]=1;d2[41]=2;
+const distinct=await optimizeCetAudio(new Map([['4/distinct.mp3',d1],['6/distinct.mp3',d2]]),async input=>{
+ const b=await audio(input);b[900]=input[41];return b;
+});
+assert.equal(distinct.shared.length,0,'different decoded words may not share');
 
 try{
  const at=new URL('../public/audio/cet-v1/',import.meta.url);
- assert.equal((await readFile(new URL('.archive.sha256',at),'utf8')).trim(),sourceSHA);
- assert.equal((await readdir(new URL('4/',at))).length,3442);
+ const inventory=JSON.parse(await readFile(new URL('inventory.json',at),'utf8'));
+ assert.equal(inventory.source,sourceSHA);assert.equal(inventory.format,2);
+ assert.equal((await readdir(new URL('4/',at))).length+inventory.shared.length,3442);
  assert.equal((await readdir(new URL('6/',at))).length,5117);
- for(const path of ['4/federal.mp3','6/federal.mp3','6/alleviate.mp3','6/well%20known.mp3']){
-  const b=await readFile(new URL(path,at));assert(b.length>128);
+ for(const [l,w] of [['4','federal'],['6','federal'],['6','alleviate'],['6','well known']]){
+  const bucket=l==='4'&&inventory.shared.includes(w)?'6':l;
+  const b=await readFile(new URL(bucket+'/'+encodeURIComponent(w)+'.mp3',at));assert(b.length>128);
  }
- const hash=async file=>createHash('sha256').update(await readFile(new URL(file,at))).digest('hex');
- assert.notEqual(await hash('4/federal.mp3'),await hash('6/federal.mp3'));
- console.log('PASS: restored exact 3,442 / 5,117 clip inventory and different recordings for shared spellings');
+ if(process.env.CET_AUDIO_TRIM==='1'){
+  assert(inventory.optimized&&inventory.trimmed>0&&inventory.finalBytes<inventory.rawBytes);
+ }
+ console.log('PASS: exact 3,442 / 5,117 clip coverage, frame-only PCM validation and exact sharing');
 }catch(e){
  if(e.code!=='ENOENT'||process.env.CET_AUDIO_VERIFY==='1')throw e;
 }

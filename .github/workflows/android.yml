@@ -35,7 +35,12 @@ jobs:
           echo "ANDROID_SDK_ROOT=$RUNNER_TEMP/wordrail-android" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Run npm run build
+        env:
+          CET_AUDIO_TRIM: '1'
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          npm run build
       - name: Determine Android version
         id: version
         run: |
