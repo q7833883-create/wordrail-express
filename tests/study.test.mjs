@@ -6,7 +6,7 @@ const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
 const {WORDS}=await import(wordsUrl);
 import {Runner,RAIL} from '../src/runner.ts';
-const {Lesson,LEARNING_DELAY,bank,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+const {Lesson,LEARNING_DELAY,bank,currentCardPack,newCardPack,markCard,cardRunWords,swipeMark,CARD_GROUP,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});
 for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
@@ -320,3 +320,54 @@ for(const level of ['4','6']){
  assert.equal(new Lesson(restored,level,41,[apple]).quiz(1).w.id,apple.id);
 }
 console.log('PASS: vocabulary mode defaults, filtering, saved reviews and forced selection on both levels');
+
+for(const level of ['4','6']){
+ const profile={...blank(),level,vocabularyMode:'hard',cardPacks:undefined,cardRecent:undefined,daily:undefined};
+ const source=bank(level), apple=source.find(w=>w.word==='apple'),
+  maintain=source.find(w=>w.word==='maintain'), yieldWord=source.find(w=>w.word==='yield');
+ logAnswer(yieldWord,profile,false,base);
+ const previous=structuredClone(profile.records);
+ const auto=newCardPack(profile,undefined,[],base+LEARNING_DELAY+1);
+ assert.equal(auto.words.length,CARD_GROUP);assert.equal(auto.words[0].id,yieldWord.id);
+ assert.ok(auto.words.every(w=>vocabularyEligible(w,'hard')));
+ const picked=newCardPack(profile,[apple,maintain,yieldWord,maintain]);
+ assert.deepEqual(picked.words.map(w=>w.id),[maintain.id,yieldWord.id],'mode/term scope applies to book picks');
+ assert.deepEqual(cardRunWords(profile),[]);
+ assert.ok(markCard(profile,maintain.id,'know'));assert.ok(markCard(profile,yieldWord.id,'again'));
+ assert.ok(!markCard(profile,apple.id,'again'));assert.ok(!markCard(profile,maintain.id,'again'));
+ const restored=load();
+ assert.deepEqual(restored.records,previous,'card ratings do not count as quiz attempts or reschedule old records');
+ assert.equal(restored.daily,undefined);
+ const queued=cardRunWords(restored);
+ assert.deepEqual(queued.map(w=>w.id),[yieldWord.id,maintain.id]);
+ restored.vocabularyMode='normal';assert.deepEqual(currentCardPack(restored).words,[]);
+ restored.vocabularyMode='hard';
+ const run=new Lesson(restored,level,1259,queued,false,()=>false,true);
+ assert.equal(run.teach(2,0),undefined,'no new words interrupt the carried practice');
+ for(const [i,w] of queued.entries()){
+  const q=run.quiz(i*3+1,i*8+10);
+  assert.equal(q.w.id,w.id);assert.ok(!q.guided);
+  assert.equal(run.wasTested(w),false);run.finish(w,true,i*3+1);
+  assert.equal(run.wasTested(w),true);
+ }
+ assert.ok(run.quiz(13,35),'the standard lesson resumes after the carried words');
+ const next=newCardPack(restored,undefined,picked.words,base+LEARNING_DELAY+1);
+ assert.ok(next.words.every(w=>!picked.words.some(x=>x.id===w.id)));
+}
+const largePack={...blank(),cardRecent:undefined,cardPacks:undefined,vocabularyMode:'normal'};
+const allCardWords=newCardPack(largePack).words;
+assert(markCard(largePack,allCardWords[0].id,'know'));
+assert.deepEqual(cardRunWords(load()).map(w=>w.id),[allCardWords[0].id],'unopened cards do not enter the running deck');
+console.log('PASS: study cards survive reload, preserve spacing and counters, and queue only rated words in order in both CET tiers');
+
+assert.equal(swipeMark(450),'know');assert.equal(swipeMark(4000),'again');assert.equal(swipeMark(250,true),'again');
+const stream={...blank(),cardPacks:undefined,cardRecent:undefined,vocabularyMode:'normal'};
+const pack1=newCardPack(stream);
+for(const w of pack1.words)markCard(stream,w.id,'know');
+const pack2=newCardPack(stream,undefined,pack1.words,Date.now(),true);
+assert.deepEqual(cardRunWords(stream).map(w=>w.id),pack1.words.map(w=>w.id),'switching batches retains the running queue');
+assert(markCard(stream,pack2.words[0].id,swipeMark(4500)));
+const carried=cardRunWords(load());
+assert.equal(carried.length,CARD_GROUP);assert.equal(carried[0].id,pack2.words[0].id);
+assert.ok(!carried.some(w=>w.id===pack1.words[0].id),'only keep the last eight viewed terms');
+console.log('PASS: continuous swipe queue keeps the last eight, prioritizes replays and preserves study data');
