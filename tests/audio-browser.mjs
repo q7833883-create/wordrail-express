@@ -1,16 +1,10 @@
 /** Browser regression without any app/server/network or physical audio device:
  * render the AudioDeck graph through Chromium's native OfflineAudioContext. */
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {chromium} from 'playwright-core';
-import ts from 'typescript';
+import {audioModule} from './audio-loader.mjs';
 
-const source=readFileSync(new URL('../src/audio.ts',import.meta.url),'utf8')
- .replace("import {recordings} from './recordings';","const recordings=new Set();")
- .replace('import.meta.env.BASE_URL',"'/'");
-const module='data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{
- target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022
-}}).outputText).toString('base64');
+const module=audioModule({mock:true}).audio;
 const b=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
 try {
  const page=await b.newPage();
@@ -48,4 +42,44 @@ try {
  assert(peak<.99,'headroom in native Chromium audio graph');
  console.log('PASS: Chromium native stereo graph, cue attacks and tails, horn, bounce/flight, mute and headroom');
  console.log(JSON.stringify({coin,letter,intro,chord,tail,voiceBed,wrong,horn,impact,flight,right,peak}));
+ const speechFocus=await page.evaluate(async url=>{
+  const rate=48000,{AudioDeck}=await import(url);
+  const run=async withReading=>{
+   let time=0,reading;const ctx=new OfflineAudioContext(2,rate*2.6,rate);
+   globalThis.AudioContext=class {
+    get state(){return 'running'}get currentTime(){return time} get destination(){return ctx.destination}
+    createGain(){return ctx.createGain()}createDynamicsCompressor(){return ctx.createDynamicsCompressor()}
+    createBuffer(...a){return ctx.createBuffer(...a)}createBufferSource(){return ctx.createBufferSource()}
+   };
+   globalThis.Audio=class {
+    duration=.7;play(){reading=this;return Promise.resolve()}pause(){}
+   };
+   const deck=new AudioDeck();deck.setMix(deck.mix,true);deck.unlock();
+   const cues=(a,b)=>{time=a;deck.coin(a);time=b;deck.pursuitWarning()};
+   cues(.05,.22);
+   time=.60;
+   if(withReading&&!await deck.listen({word:'maintain'}))throw new Error('Test speech did not start');
+   cues(.79,.96);
+   time=1.16;
+   if(withReading){reading.onended();await new Promise(ok=>setTimeout(ok,0))}
+   cues(1.83,2);
+   const pcm=await ctx.startRendering(), ch=pcm.getChannelData(0);
+   const rms=(start,secs)=>{
+    const first=Math.round(start*rate), N=Math.round(secs*rate);let energy=0;
+    for(let i=first;i<first+N;i++)energy+=ch[i]**2;
+    return Math.sqrt(energy/N);
+   };
+   return [rms(.05,.035),rms(.79,.035),rms(1.83,.035),rms(.22,.073),rms(.96,.073),rms(2,.073)];
+  };
+  // Compare the exact same cue/timing, so Chromium compressor startup,
+  // attack and release don't bias A/B by changing a note or render block.
+  const plain=await run(false), focused=await run(true);
+  return focused.map((v,k)=>v/plain[k]);
+ },module);
+ const [coinBefore,coinUnderSpeech,coinAfter,whistleBefore,whistleUnderSpeech,whistleAfter]=speechFocus;
+ for(const ratio of [coinUnderSpeech,whistleUnderSpeech])
+  assert(ratio>.24&&ratio<.43,`background cues yield without disappearing; native A/B ratios: ${speechFocus}`);
+ for(const ratio of [coinBefore,coinAfter,whistleBefore,whistleAfter])
+  assert(ratio>.93&&ratio<1.07,`normal cues keep or recover their levels once speech ends; native A/B ratios: ${speechFocus}`);
+ console.log('PASS: native coin and pursuit whistle duck only under speech and then recover; gain ratios',speechFocus.map(x=>x.toFixed(3)).join(', '));
 } finally {await b.close()}

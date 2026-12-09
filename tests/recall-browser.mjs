@@ -27,7 +27,10 @@ async function setup({id,stageNum=2,sound=true,reject=false,small=false}={}){
   localStorage.setItem(k,JSON.stringify({level:'4',sound,intro:true,best:0,records}));
   if(reject){
    const p=HTMLMediaElement.prototype.play;
-   HTMLMediaElement.prototype.play=function(){return this.src.includes('/words/')?Promise.reject(new Error('test: blocked pronunciation')):p.call(this)};
+   const unavailable=url=>/\/audio\/(words\/|us-v1\/)/.test(url);
+   HTMLMediaElement.prototype.play=function(){return unavailable(this.src)?Promise.reject(new Error('test: blocked pronunciation')):p.call(this)};
+   const fetchAsset=globalThis.fetch.bind(globalThis);
+   globalThis.fetch=(url,...options)=>unavailable(String(url))?Promise.reject(new Error('test: blocked pronunciation fetch')):fetchAsset(url,...options);
   }
  },{sound,records:id?stage(id,stageNum):{},reject,k});
  const p=await context.newPage();p.on('pageerror',e=>errors.push(String(e)));

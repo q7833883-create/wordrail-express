@@ -64,6 +64,7 @@ export class World {
  setGraphicsMode(mode:GraphicsMode){this.budget.setMode(graphicsMode(mode,!this.ctx));this.ratioDirty=true;}
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
+ get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
  reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset()}
  reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
  private resize(){
@@ -102,7 +103,9 @@ export class World {
   const hero=this.hero!,fx=this.trackReel!;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
   hero.tick(r,step,g);fx.apply(hero,r,reel,reduced);
-  this.teacher?.tick(r,locked||(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
+  // Chase is independent of the question. Keep blocking only the
+  // separate staged celebrations and standard crash animation.
+  this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
   draw.begin();fx.begin();for(const e of r.entities){
    if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
    const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;

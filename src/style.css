@@ -144,6 +144,10 @@
 #chase-alert small{color:#cebbde;font-size:9px}
 #chase-alert div{height:2px;background:#4d3d66;border-radius:99px}
 #chase-alert i{display:block;height:100%;background:#d8aafa;border-radius:99px;transform:scaleX(var(--chase-left));transform-origin:left}
+/* While reading, the letter HUD is hidden. Use its lower margin for the
+   smaller live chase badge, not the question card or upright answer words. */
+#app:has(#learning:not([hidden])) #chase-alert{bottom:calc(10px + env(safe-area-inset-bottom));padding:4px 7px;font-size:11px}
+#app:has(#learning:not([hidden])) #chase-alert small{display:none}
 #impact[data-kind=caught]{background:radial-gradient(ellipse at center,transparent 32%,#56418b67 96%)}
 #impact[data-kind=caught] b{font-size:clamp(32px,11vw,68px);color:#edd6ff;text-shadow:2px 3px #503467,0 0 18px #2f1e53;transform:none;white-space:nowrap}
 #impact[data-kind=caught] span{color:#f3e0ff;background:#352447ec;border-color:#bb94d596}

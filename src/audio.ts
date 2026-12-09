@@ -3,7 +3,7 @@
  * (music / sfx / voice) are scaled by the master sound switch. */
 import type {Word} from './words';
 import type {Mix} from './study';
-import {recordings} from './recordings';
+import {Pronouncer,pronunciationIPA,type VoicePurpose} from './pronunciation';
 export type PowerSound='magnet'|'shield'|'double'|'slow'|'spring';
 const base=import.meta.env.BASE_URL+'audio/';
 // These are original, procedural cues. The short stereo PCM is generated
@@ -211,8 +211,9 @@ export function renderSfx(cue:SoundCue,rate=24000):Patch{
 type CueHandle={kind:SoundCue;src:AudioBufferSourceNode;gain:GainNode;end:number;cancelled:boolean};
 
 export class AudioDeck{
- private ctx?:AudioContext;private out?:GainNode;private noise?:AudioBuffer;
- private music?:HTMLAudioElement;private voice?:HTMLAudioElement;private gen=0;private ducked=false;
+ private ctx?:AudioContext;private out?:GainNode;private effectsBed?:GainNode;private brightBed?:GainNode;private noise?:AudioBuffer;
+ private music?:HTMLAudioElement;private musicBus?:GainNode;private musicFade?:number;private ducked=false;
+ private words=new Pronouncer(base,{context:()=>this.ctx,duck:on=>this.duck(on)});
  private coinChain=0;private coinAt=-1;private coinNext=0;private letterNext=0;
  private clips=new Map<SoundCue,AudioBuffer>();private handles=new Set<CueHandle>();
  private cueAt:Partial<Record<SoundCue,number>>={};
@@ -225,23 +226,69 @@ export class AudioDeck{
    if(!this.ctx){
     this.ctx=new AudioContext();
     const comp=this.ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.18;
-    this.out=this.ctx.createGain();this.out.connect(comp);comp.connect(this.ctx.destination);
+    this.out=this.ctx.createGain();this.effectsBed=this.ctx.createGain();this.brightBed=this.ctx.createGain();
+    this.effectsBed.gain.value=this.ducked?.59:1;this.brightBed.gain.value=this.ducked?.48:1;
+    this.brightBed.connect(this.out);this.out.connect(comp);comp.connect(this.effectsBed);this.effectsBed.connect(this.ctx.destination);
    }
-   if(this.ctx.state==='suspended')void this.ctx.resume().catch(()=>{});
+   if(this.ctx.state==='suspended')void this.ctx.resume().then(()=>this.routeMusic()).catch(()=>{});
+   else this.routeMusic();
    this.applyMix();
   }catch{/* optional sound */}
  }
  setMix(m:Mix,enabled:boolean){
   this.mix=m;this.enabled=enabled;this.applyMix();
   if(!enabled||m.sfx<=0){for(const h of this.handles)this.fadeCue(h);this.coinNext=this.letterNext=0;this.cueAt={}}
-  if(!enabled)this.hush();
+  this.words.set(m.voice,enabled);
  }
  private applyMix(){
   if(this.out&&this.ctx)this.out.gain.setTargetAtTime(this.enabled?this.mix.sfx:0,this.ctx.currentTime,.02);
-  if(this.music)this.music.volume=this.musicLevel();
-  if(this.voice)this.voice.volume=this.enabled?cap(this.mix.voice,0,1):0;
+  this.applyMusicLevel();
  }
- private musicLevel(){return this.enabled?(this.ducked?.30:.9)*.36*this.mix.music:0}
+ private musicLevel(){return this.enabled?(this.ducked?.245:.9)*.36*this.mix.music:0}
+ private soften(node:GainNode|undefined,value:number,releasing=false){
+  if(!node||!this.ctx)return;
+  const now=this.ctx.currentTime;
+  node.gain.cancelScheduledValues(now);
+  // Keep the background down across adjacent words, then return gradually.
+  node.gain.setTargetAtTime(value,now+(releasing?.070:0),releasing?.091:.019);
+ }
+ private routeMusic(){
+  const c=this.ctx,a=this.music;
+  if(this.musicBus||!a||c?.state!=='running'||typeof c.createMediaElementSource!=='function')return;
+  try{
+   const bus=c.createGain(), source=c.createMediaElementSource(a);
+   bus.gain.value=this.musicLevel();
+   source.connect(bus);bus.connect(c.destination);this.musicBus=bus;
+   a.volume=1;
+   if(this.musicFade!==undefined&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(this.musicFade);
+   this.musicFade=undefined;
+  }catch{/* media-only playback remains available without a usable graph */}
+ }
+ private applyMusicLevel(fade=false){
+  const a=this.music;if(!a)return;
+  const level=this.musicLevel();
+  if(this.musicBus){
+   if(fade)this.soften(this.musicBus,level,!this.ducked);
+   else{
+    this.musicBus.gain.cancelScheduledValues(this.ctx!.currentTime);
+    this.musicBus.gain.setTargetAtTime(level,this.ctx!.currentTime,.020);
+   }
+   return;
+  }
+  if(this.musicFade!==undefined&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(this.musicFade);
+  this.musicFade=undefined;
+  // Bare media fallback: a single brief audio envelope, never a game-loop
+  // animation. Repeated voice events replace the old fade rather than overlap.
+  if(!fade||!this.enabled||a.paused||typeof requestAnimationFrame!=='function'){a.volume=level;return}
+  const from=a.volume, start=performance.now()+(this.ducked?0:70), duration=this.ducked?62:245;
+  const step=(t:number)=>{
+   if(this.musicBus||this.music!==a){this.musicFade=undefined;return}
+   const u=cap((t-start)/duration,0,1);
+   a.volume=from+(level-from)*u*(2-u);
+   this.musicFade=u<1?requestAnimationFrame(step):undefined;
+  };
+  this.musicFade=requestAnimationFrame(step);
+ }
  private live(){return !!(this.enabled&&this.mix.sfx>0&&this.ctx&&this.out&&this.ctx.state==='running')}
  private osc(hz:number,at:number,decay:number,vol:number,wave:OscillatorType='sine',glide?:number,attack=.008){
   const c=this.ctx!,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;
@@ -277,7 +324,7 @@ export class AudioDeck{
   if(voices.length>=12)this.fadeCue(voices[0]);
   const src=ctx.createBufferSource(),gain=ctx.createGain();
   src.buffer=this.bufferFor(kind);src.playbackRate.value=pitch;gain.gain.value=level;
-  src.connect(gain);gain.connect(this.out!);
+  src.connect(gain);gain.connect(kind==='coin'||kind==='chase'?this.brightBed!:this.out!);
   const h:CueHandle={kind,src,gain,end:t+src.buffer.duration/pitch,cancelled:false};
   this.handles.add(h);
   src.onended=()=>{this.handles.delete(h);src.disconnect();gain.disconnect()};
@@ -350,39 +397,31 @@ export class AudioDeck{
  // --- music & voice -------------------------------------------------------
  playMusic(on:boolean){
   if(on&&this.enabled&&this.mix.music>0){
-   this.music??=new Audio(base+'harbor-loop.mp3');this.music.loop=true;this.music.volume=this.musicLevel();
+   this.music??=new Audio(base+'harbor-loop.mp3');this.music.loop=true;
+   this.routeMusic();this.applyMusicLevel();
    if(this.music.paused)void this.music.play().catch(()=>{});
-  }else this.music?.pause();
+  }else{
+   this.music?.pause();this.applyMusicLevel();
+  }
  }
  /** Music tempo follows run speed; preservesPitch keeps the key. */
  setRate(r:number){
   if(!this.music)return;const v=Math.max(.8,Math.min(1.1,r));if(Math.abs(v-this.rate)<.01)return;this.rate=v;
   try{(this.music as HTMLAudioElement&{preservesPitch?:boolean}).preservesPitch=true;this.music.playbackRate=v}catch{/* optional */}
  }
- private duck(on:boolean){this.ducked=on;if(this.music)this.music.volume=this.musicLevel()}
- private device(w:Word){
-  if(!this.enabled||!this.mix.voice||!('speechSynthesis' in globalThis))return;
-  try{const g=this.gen,u=new SpeechSynthesisUtterance(w.word);u.lang='en-US';u.rate=.86;u.volume=this.mix.voice;
-   const restore=()=>{if(g===this.gen)this.duck(false)};u.onend=restore;u.onerror=restore;speechSynthesis.cancel();this.duck(true);speechSynthesis.speak(u);setTimeout(restore,2200)}catch{/* no voice */}
+ private duck(on:boolean){
+  if(this.ducked===on)return;
+  this.ducked=on;
+  this.soften(this.effectsBed,on?.59:1,!on);
+  this.soften(this.brightBed,on?.48:1,!on);
+  this.applyMusicLevel(true);
  }
- hasRecording(w:Word){return recordings.has(w.word.toLowerCase())}
- /** Only local audio qualifies for a timed listening question. Never rely on an unknown system voice. */
- async listen(w:Word):Promise<boolean>{
-  if(!this.enabled||!this.mix.voice||!this.hasRecording(w))return false;
-  this.hush();const g=this.gen;
-  const a=new Audio(base+'words/'+encodeURIComponent(w.word.toLowerCase())+'.mp3');
-  this.voice=a;a.volume=this.mix.voice;
-  const reset=()=>{if(g===this.gen)this.duck(false)};a.onended=reset;this.duck(true);
-  try{await a.play();return this.gen===g}catch{reset();return false}
- }
- speak(w:Word){
-  if(!this.enabled||!this.mix.voice)return;
-  this.voice?.pause();const g=++this.gen;
-  if('speechSynthesis' in globalThis)speechSynthesis.cancel();
-  if(!this.hasRecording(w)){this.device(w);return}
-  this.voice=new Audio(base+'words/'+encodeURIComponent(w.word.toLowerCase())+'.mp3');this.voice.volume=Math.min(1,this.mix.voice);
-  const reset=()=>{if(g===this.gen)this.duck(false)};this.voice.onended=reset;this.duck(true);
-  void this.voice.play().catch(()=>{if(g===this.gen){reset();this.device(w)}});
- }
- hush(){this.gen++;this.voice?.pause();if('speechSynthesis' in globalThis)speechSynthesis.cancel();this.duck(false)}
+ hasRecording(w:Word){return this.words.has(w)}
+ phonetic(w:Word){return pronunciationIPA(w)}
+ listen(w:Word,scope=0){return this.words.listen(w,scope)}
+ canReplay(w:Word,seconds:number){return this.words.canReplay(w,seconds)}
+ clearListening(scope?:number){this.words.clearListening(scope)}
+ speak(w:Word,purpose:Exclude<VoicePurpose,'listen'>='auto'){this.words.speak(w,purpose)}
+ finishFeedback(){this.words.finishFeedback()}
+ hush(){this.words.hush()}
 }

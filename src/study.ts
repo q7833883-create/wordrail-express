@@ -5,7 +5,7 @@ export type Study={seen:number;attempts:number;correct:number;stage:number;due:n
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
 export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;
- graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[]};
+ graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
 export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});
@@ -219,7 +219,23 @@ export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListe
  return;
 }
 
-const reviewEvery=5, firstGap=12, demoGap=6, term=(w:Word)=>w.word.toLowerCase();
+const reviewEvery=5, firstGap=12, demoGap=6;
+const normalizeTerm=(s:string)=>s.trim().normalize('NFKC').toLowerCase();
+const termCache=new WeakMap<Word,string>();
+const term=(w:Word)=>{
+ const before=termCache.get(w);if(before!==undefined)return before;
+ const value=normalizeTerm(w.word);termCache.set(w,value);return value;
+};
+const recentLimit=72;
+function readRecent(s:Save){
+ if(Array.isArray(s.quizRecent))return [...new Set(s.quizRecent
+  .filter((v):v is string=>typeof v==='string'&&v.length<=64).map(normalizeTerm).filter(Boolean))].slice(0,recentLimit);
+ // Legacy saves already retain the last new sightings even without a word
+ // roulette history. Reuse at most the newest terms; no record migration.
+ if(!Object.keys(s.records).length)return [];
+ return [...new Set(WORDS.filter(w=>s.records[w.id]?.seen>0)
+  .sort((a,b)=>s.records[b.id].seen-s.records[a.id].seen).slice(0,recentLimit).map(term))];
+}
 const priority:Record<JobKind,number>={forced:0,demo:1,missed:2,due:2,first:3};
 const functionWord=(w:Word)=>['art','det','pron','prep','conj','aux','num','interj'].includes(posKey(w.pos));
 
@@ -232,15 +248,24 @@ export function wordDifficulty(w:Word,level:Level):Difficulty{
  return (size>=9&&exam>=130)||(size>=5&&corpus>=(level==='4'?2500:3000))||
   (size>=7&&exam>=1200)?'hard':'easy';
 }
+const bandCache=new Map<Level,Map<Word,Difficulty>>();
+function difficultyOf(w:Word,level:Level){
+ let cache=bandCache.get(level);
+ if(!cache){cache=new Map();bandCache.set(level,cache)}
+ const old=cache.get(w);if(old)return old;
+ const result=wordDifficulty(w,level);cache.set(w,result);return result;
+}
 export class Lesson{
  private queue:Job[]=[];private introduced=new Set<string>();private tested=new Set<string>();
  private cycle=-1;private count=0;private gates=0;private lastReviewGate=0;private lastDueScan=0;
  private lastTerm='';private lastDifficulty?:Difficulty;private previousReverse=false;
- private random:()=>number;private foil:()=>number;private modal:()=>number;
+ private random:()=>number;private foil:()=>number;private modal:()=>number;private freshRng:()=>number;private recentTerms:string[];
  private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
  answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
  constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false){
   this.random=random(seed^0x55434);this.foil=random(seed^0x9e3779b);this.modal=random(seed^0xd00d4);
+  this.freshRng=random(seed^0xb5d923a7);
+  this.recentTerms=training?[]:readRecent(save);
   this.magneticPending=!training&&random(seed^0x71c9e3)()<.40;
   this.refreshDue(0,true);
   const byId=new Map(this.queue.map(q=>[q.w.id,q]));
@@ -257,54 +282,78 @@ export class Lesson{
   return c;
  }
  private wanted():Difficulty{return this.lastDifficulty==='easy'?'hard':'easy'}
- private fresh(cycle:number){
-  const queued=new Set(this.queue.map(q=>q.w.id));
-  const fresh=bank(this.level).filter(w=>!this.save.records[w.id]?.seen&&
-   !this.introduced.has(w.id)&&!queued.has(w.id)&&term(w)!==this.lastTerm);
-  if(!fresh.length)return;
+ private practiceFresh(fresh:Word[],cycle:number){
   const preferred=this.level==='4'?'maintain':'alleviate';
-  const fixed=this.training&&this.count===0&&cycle===0?fresh.find(v=>v.word===preferred):undefined;
+  const fixed=this.count===0&&cycle===0?fresh.find(v=>v.word===preferred):undefined;
   if(fixed)return fixed;
   const wanted=this.wanted(), match=fresh.filter(w=>wordDifficulty(w,this.level)===wanted);
+  const tier=match.length?match:fresh, varied=tier.filter(w=>!functionWord(w)&&generalRank(w)>=160);
+  const ranked=varied.length>=12?varied:tier, draw=this.random();
+  let pool=draw<.96?ranked:tier;
+  let span=draw<.82?Math.min(36,pool.length):draw<.96?Math.min(160,pool.length):pool.length;
+  if(this.gates<=6&&wanted==='hard'){
+   const reviewed=ranked.filter(w=>!w.generated&&w.question&&
+    (w.word.length>=8||generalRank(w)>=2800));
+   if(reviewed.length>=4){pool=reviewed;span=Math.min(22,reviewed.length)}
+  }
+  return pool[Math.floor(this.random()*span)];
+ }
+ private fresh(cycle:number){
+  const queued=new Set(this.queue.map(q=>q.w.id));
+  const unknown=bank(this.level).filter(w=>!this.save.records[w.id]?.seen&&
+   !this.introduced.has(w.id)&&!queued.has(w.id));
+  if(!unknown.length)return;
+  const other=unknown.filter(w=>term(w)!==this.lastTerm);
+  if(this.training)return other.length?this.practiceFresh(other,cycle):undefined;
+  const fresh=other.length?other:unknown;
+  // Catch alternate senses and spellings as well as IDs when restarting a
+  // short run. Relax the recent-spelling cooldown only if it leaves no new card.
+  const recent=new Set(this.recentTerms);
+  const novel=fresh.filter(w=>!recent.has(term(w))&&!w.aliases?.some(a=>recent.has(normalizeTerm(a))));
+  const eligible=novel.length?novel:fresh, wanted=this.wanted();
+  const match=eligible.filter(w=>difficultyOf(w,this.level)===wanted);
   if(this.magneticPending&&this.gates>=8&&this.gates<=14&&wanted==='hard'){
    // A low-key occasion to discover the word effect, not an extra review or
    // a tutorial giveaway. Only use the real tagged item if still unseen.
    this.magneticPending=false;
    const magnetic=match.find(w=>w.id==='ec.magnetic');if(magnetic)return magnetic;
   }
-  // Alternate prospectively within each exam frequency band. The global tail
-  // stays reachable; a nearly-complete individual deck may exhaust one band.
-  let tier=match.length?match:fresh;
-  const firstPair=!this.training&&this.gates>0&&this.gates<=2;
+  let tier=match.length?match:eligible;
+  const firstPair=this.gates<=2;
   if(firstPair){
-   // Ensure the first one or two exposures can later support a real reverse
-   // question: exclude fragile one-character glosses and grammatical fillers.
+   // Seed the first independent Chinese → English check with viable foils.
    const possible=tier.filter(w=>contextual[w.id]||w.meaning.length>=2&&w.word.length<=14&&
     /^[a-z-]+$/i.test(w.word)&&['n','v','adj','adv'].includes(posKey(w.pos)));
    if(possible.length>=12)tier=possible;
   }
-  const varied=tier.filter(w=>!functionWord(w)&&generalRank(w)>=160);
-  const ranked=varied.length>=12?varied:tier, draw=this.random();
-  let pool=draw<.96?ranked:tier;
-  let span=draw<.82?Math.min(36,pool.length):draw<.96?Math.min(160,pool.length):pool.length;
-  if(this.gates<=6&&wanted==='hard'){
-   // A warmup of "part / word / question" looks all easy. Early challenging
-   // slots prefer genuinely less familiar, reviewed contextual senses.
-   const reviewed=ranked.filter(w=>!w.generated&&w.question&&
-    (w.word.length>=8||generalRank(w)>=2800));
-   if(reviewed.length>=4){pool=reviewed;span=Math.min(22,reviewed.length)}
+  const content=tier.filter(w=>!functionWord(w)&&generalRank(w)>=160);
+  const ranked=content.length>=12?content:tier, high=highRanks.get(this.level)!;
+  const draw=this.freshRng();
+  let pool=tier;
+  if(draw<.97){
+   // Use the full frequency band's eligible words, not a hard-coded opening
+   // slice. A fresh run seed draws a different location in the same band.
+   const preferred=ranked.filter(w=>draw<.86?high.has(w.id):!high.has(w.id)&&Number.isFinite(freq(w)));
+   pool=preferred.length?preferred:ranked;
   }
-  const pick=Math.floor(this.random()*span), first=pool[pick];
+  // This smooth bias favors the head of each band without repeatedly drawing
+  // from a short list. A small unweighted tail roll keeps rarer words reachable.
+  const pick=Math.floor(this.freshRng()**(draw<.97?1.42:1)*pool.length), first=pool[pick];
   if(firstPair){
-   for(let i=0;i<Math.min(8,span);i++){
-    const candidate=pool[(pick+i)%span], foils=englishClue(candidate,this.level,this.modal);
+   for(let i=0;i<Math.min(8,pool.length);i++){
+    const candidate=pool[(pick+i)%pool.length],foils=englishClue(candidate,this.level,this.modal);
     if(foils){this.earlyFoils.set(candidate.id,foils);return candidate}
    }
   }
   return first;
  }
  private introduce(w:Word){
-  this.introduced.add(w.id);this.learned.set(w.id,w);this.lastDifficulty=wordDifficulty(w,this.level);
+  this.introduced.add(w.id);this.learned.set(w.id,w);this.lastDifficulty=difficultyOf(w,this.level);
+  if(!this.training){
+   const k=term(w);
+   this.recentTerms=[k,...this.recentTerms.filter(v=>v!==k)].slice(0,recentLimit);
+   this.save.quizRecent=this.recentTerms;
+  }
   this.count++;see(w,this.save);
  }
  private schedule(w:Word,earliest:number,kind:JobKind){

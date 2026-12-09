@@ -19,7 +19,9 @@ export class ScenicCanvas{
  cx=0;cy=5;d=7.38;spring=0;pitch=.16;f=400;level=0;last=-1;
  private pitchCos=Math.cos(this.pitch);private pitchSin=Math.sin(this.pitch);
  private visibleEntities:Entity[]=[];private chase=new TeacherTrack();private signs=new GateCards();
- reset(){this.last=-1;this.level=0;this.chase.reset()}
+ private chaseDrawn=false;
+ get teacherOnScreen(){return this.chaseDrawn}
+ reset(){this.last=-1;this.level=0;this.chase.reset();this.chaseDrawn=false}
  constructor(c:HTMLCanvasElement){this.canvas=c;const g=c.getContext('2d',{alpha:false});if(!g)throw new Error('No Canvas or WebGL graphics context');this.g=g}
  resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.d=7.38-.62*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
  p(x:number,y:number,s:number):Pt{const a=this.pitchCos,b=this.pitchSin,D=this.d-.14*this.spring,Y=this.cy+this.level,depth=Math.max(.2,(s+D)*a-(y-Y)*b);return{x:this.w/2+this.f*(x-this.cx)/depth,y:this.h/2-this.f*((y-Y)*a+(s+D)*b)/depth}}
@@ -103,7 +105,7 @@ export class ScenicCanvas{
  g.textAlign='center';g.textBaseline='middle';g.font='900 .625px system-ui,sans-serif';g.fillStyle='#fff5da';g.fillText(glyph,0,.015);g.restore()
  }
  private tutor(r:Runner,blocked:boolean,enabled:boolean,reduced:boolean){
- const q=this.chase.sample(r,blocked,enabled);if(!q)return;
+ const q=this.chase.sample(r,blocked,enabled);this.chaseDrawn=!!q;if(!q)return;
  const g=this.g,p=this.p(q.x,q.y,-q.z),s=this.f/(this.d-q.z+1.0)*(.78+.08*q.strength),pace=Math.sin(r.elapsed*(10.4+r.speed*.16))*(reduced?.50:1);
  g.save();g.translate(p.x,p.y);g.scale(s,s);g.lineCap='round';g.rotate(.038*pace);
  for(const k of [-1,1]){
@@ -253,7 +255,7 @@ export class ScenicCanvas{
   this.line('#d6763b',.037,{x:-.20,y:-1.749},{x:.20,y:-1.749});
  }
  g.restore();
- this.tutor(r,(stage&&!reel.caught)||(m==='gate'&&!verdict),reel.chase,reduced);
+ this.tutor(r,stage&&!reel.caught,reel.chase,reduced);
  eachMissionGlyph(reel,r,reduced,(l,x,y,z,size,alpha)=>this.ticket(l,x,y,-z,size,alpha));
  eachSceneStar(reel,r,reduced,(x,y,z,size,tilt,hue)=>{
   const a=this.p(x,y,-z),D=this.f*size/(this.d-z);

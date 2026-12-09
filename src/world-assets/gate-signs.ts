@@ -41,36 +41,21 @@ const FONT='system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-se
 const TEX_W=512,TEX_H=418,MAX_TEXT_W=476;
 const normalized=(text:string)=>text.replace(/\s+/gu,' ').trim();
 const han=/\p{Script=Han}|[，；：。]/u;
-function splitOk(a:string,b:string){return !/[（(「《［\[]$/u.test(a)&&!/^[，、。；：？！’”）)］\]」》]/u.test(b)}
 export function fitLetters(g:CanvasRenderingContext2D,raw:string){
- const text=normalized(raw),chars=[...text],letterHeavy=han.test(text);
+ const text=normalized(raw);
  g.font='850 100px '+FONT;
- const measure=(s:string)=>Math.max(1,g.measureText(s).width);
- const oneWidth=measure(text),maxOne=letterHeavy?228:188,maxTwo=173;
- const sizeOne=Math.min(maxOne,MAX_TEXT_W*100/oneWidth);
- let best={lines:[text],size:sizeOne},score=sizeOne*(letterHeavy?1.06:1.10);
- for(let i=1;i<chars.length;i++){
-  const a=chars.slice(0,i).join('').trim(),b=chars.slice(i).join('').trim();
-  if(!a||!b||!splitOk(a,b))continue;
-  const wa=measure(a),wb=measure(b),sz=Math.min(maxTwo,MAX_TEXT_W*100/Math.max(wa,wb));
-  const lexical=/\s|[-‐–]/u.test(chars[i-1])||/\s/u.test(chars[i]);
-  const rank=sz*(letterHeavy||lexical?1:.918)-Math.abs(wa-wb)*.021;
-  if(rank>score){score=rank;best={lines:[a,b],size:sz}}
- }
- return best;
+ const width=Math.max(1,g.measureText(text).width),max=han.test(text)?228:206;
+ return {text,size:Math.min(max,MAX_TEXT_W*100/width)};
 }
 function paint(canvas:HTMLCanvasElement,word:string,mark:number){
  const g=canvas.getContext('2d')!,style=tones[bound(mark,0,3)];
  g.clearRect(0,0,TEX_W,TEX_H);if(!word)return;
- const fit=fitLetters(g,word),size=fit.size;
+ const {text,size}=fitLetters(g,word);
  g.font='850 '+size+'px '+FONT;g.textAlign='center';g.textBaseline='alphabetic';
- g.fillStyle=style.ink;g.strokeStyle=style.outline;g.lineWidth=12;g.lineJoin='round';g.miterLimit=2;
- for(let i=0;i<fit.lines.length;i++){
-  const line=fit.lines[i],weight=g.measureText(line),center=TEX_H*.527+(i-(fit.lines.length-1)*.5)*size*.99;
-  const ascent=weight.actualBoundingBoxAscent||size*.73,descent=weight.actualBoundingBoxDescent||size*.13;
-  const y=center+(ascent-descent)*.50;
-  g.strokeText(line,TEX_W*.50,y,MAX_TEXT_W);g.fillText(line,TEX_W*.50,y,MAX_TEXT_W);
- }
+ g.fillStyle=style.ink;g.strokeStyle=style.outline;g.lineWidth=bound(size*.075,5,12);g.lineJoin='round';g.miterLimit=2;
+ const weight=g.measureText(text),ascent=weight.actualBoundingBoxAscent||size*.73,descent=weight.actualBoundingBoxDescent||size*.13;
+ const y=TEX_H*.527+(ascent-descent)*.5;
+ g.strokeText(text,TEX_W*.50,y,MAX_TEXT_W);g.fillText(text,TEX_W*.50,y,MAX_TEXT_W);
 }
 export class GateCards{
  readonly canvases=GATE_LANES.map(()=>{const c=document.createElement('canvas');c.width=TEX_W;c.height=TEX_H;return c});

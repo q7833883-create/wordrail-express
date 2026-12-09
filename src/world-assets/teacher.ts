@@ -89,6 +89,7 @@ export class Teacher{
   const plate=new T.Mesh(new T.PlaneGeometry(.382,.440),new T.MeshBasicMaterial({map:initials(),side:T.DoubleSide}));
   plate.position.set(0,.004,.089);book.add(plate);
  }
+ get onScreen(){return this.root.visible}
  reset(){this.track.reset();this.root.visible=false}
  tick(r:Runner,blocked:boolean,enabled:boolean,reduced:boolean){
   const loc=this.track.sample(r,blocked,enabled);
