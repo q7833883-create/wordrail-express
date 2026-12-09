@@ -31,3 +31,7 @@ assert.equal(wordRibbonOpacity(1.2,7),0);
 assert.equal(wordRibbonOpacity(1.75,13),0);
 assert.match(studyCss,/#letters-party\.is-fading\{background:none;box-shadow:none\}/);
 console.log('PASS: long spelling labels retain contrast then fade after play resumes; no full-screen lighting tail');
+
+// Use a small responsive offset on the prompt, not on the three answer signs.
+assert.match(studyCss,/#wordcard\{position:absolute;left:50%;top:calc\(max\(71px,12%\) \+ clamp\(10px,1.8dvh,16px\)\)/);
+console.log('PASS: quiz prompt is lowered slightly on phone layouts');
