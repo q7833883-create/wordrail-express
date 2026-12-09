@@ -17,6 +17,15 @@ const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById
 const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=by('screen'),hud=by('hud'), learning=by('learning'), card=by('wordcard'),lanes=by('lanes'), toast=by('toast'), hint=by('runnerhint'), countdown=by('countdown'), powerbox=by('powers'), powerannounce=by('powerannounce'), seasonHud=by('seasonHud'), combo=by('combo'), dailyHud=by('dailyhud');
 type Phase='title'|'help'|'words'|'cards'|'run'|'pause'|'count'|'over'|'settings'|'revive'|'party'|'impact';
 const wallFlash=by('wall-flash'),chaseAlert=by('chase-alert');
+function updateQuestionClearance(){
+ // The HUD and prompt use the same app-relative coordinate space.
+ if(!hud.hidden)app.style.setProperty('--hud-bottom',`${hud.offsetTop+hud.offsetHeight}px`);
+}
+const questionHudObserver=new ResizeObserver(updateQuestionClearance);
+questionHudObserver.observe(hud);
+questionHudObserver.observe(app);
+window.addEventListener('resize',updateQuestionClearance);
+
 let shownSwitches=0,shownWindClears=0,shownWindLaunch=-100;
 let surfContact=-100,surfJoint=0;
 let shownWall=0,shownPursuit=0,springCueAt=-100;
