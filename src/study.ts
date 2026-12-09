@@ -334,6 +334,20 @@ export function markCard(s:Save,id:string,mark:CardMark){
 export function cardRunWords(s:Save){
  return pendingCards(s).slice(0,CARD_GROUP);
 }
+export function removePendingCard(s:Save,id:string){
+ const ids=pendingCards(s).map(w=>w.id), at=ids.indexOf(id);
+ if(at<0)return undefined;
+ ids.splice(at,1);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:ids};
+ persist(s);return {id,at};
+}
+export function restorePendingCard(s:Save,entry:{id:string;at:number}){
+ const ids=pendingCards(s).map(w=>w.id);
+ if(!cardIndex(s).has(entry.id)||ids.includes(entry.id)||!Number.isInteger(entry.at)||entry.at<0)return false;
+ ids.splice(Math.min(ids.length,entry.at),0,entry.id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:ids};
+ persist(s);return true;
+}
 export function finishCardRunWord(s:Save,id:string,correct:boolean){
  const ids=pendingCards(s).map(w=>w.id);
  if(!ids.includes(id))return;

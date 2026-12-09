@@ -311,3 +311,20 @@
 .stream-context .stream-example-zh{margin:0;color:#486969;font-size:15px;line-height:1.45}
 .study-panel .stream-context .card-reveal,.study-panel .stream-gloss .card-reveal{justify-self:start;min-height:38px;white-space:nowrap;background:#fffdf1;border-color:#d7e6dd}
 @media(max-height:580px){.study-panel .word-stream{min-height:245px;gap:7px}.stream-context{padding-top:7px;gap:4px}}
+
+.card-queue-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.card-queue-link,.card-queue-dialog button{color:#255d54;font-weight:750;min-height:44px;background:#f2f7ed;border:1px solid #d2e4d8;border-radius:10px;padding:6px 10px}
+.card-queue-link{font-size:13px}
+.card-queue-dialog{box-sizing:border-box;width:min(390px,calc(100% - 28px));max-height:min(600px,calc(100dvh - 36px));border:1px solid #d7e6dd;border-radius:19px;padding:clamp(13px,4vw,20px);background:#fffdf3;color:#254947;box-shadow:0 16px 45px #112f38a0;overflow:hidden}
+.card-queue-dialog[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:7px}
+.card-queue-dialog::backdrop{background:#14364099}
+.card-queue-dialog header,.card-queue-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-queue-dialog h3{margin:0;color:#1e433f;font-size:22px}
+.card-queue-dialog .card-queue-count,.card-queue-dialog footer{font-size:13px;color:#56726a;margin:0}
+.card-queue-dialog footer{min-height:26px}
+.card-queue-dialog button[hidden]{display:none}
+.card-queue-list{list-style:none;padding:0;margin:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.card-queue-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e8eade;overflow-wrap:anywhere}
+.card-queue-list li.queue-empty{display:block;color:#56726a;border:0;padding:14px 0}
+.card-queue-list small{display:block;color:#56726a;font-size:13px}
+.card-queue-list button{color:#75442f;background:#fff0df;border-color:#ecd6be;white-space:nowrap}

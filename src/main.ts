@@ -10,7 +10,7 @@ import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
 import { type Word } from './words';
 import { loadCardExample, examplePieces } from './card-examples';
-import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
+import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
@@ -517,8 +517,17 @@ function renderCards(direction=0,autoRead=false){
   <div class="card-vote"><button id="card-unknown">不认识</button><button id="card-known">认识</button></div>
   <nav class="study-foot" aria-label="切换单词"><button id="cards-prev"${cardAt===0?' disabled':''}>上一个</button><span>上滑换词</span><button id="cards-next">下一个</button></nav>`
   :'<div class="card-finished"><h3>这组看完了</h3><p>可以带词开跑，也可以继续刷。</p></div><button class="card-reveal" id="card-pick">继续刷词</button>'}
-  <p class="card-queue-status" role="status">${cardFeedback?html(cardFeedback)+' · ':''}${queued.length?`待带跑 ${queued.length} 个词`:'点「不认识」加入跑酷'}</p>
+  <div class="card-queue-bar">
+   <span id="card-queue-status" class="card-queue-status" role="status">${cardFeedback?html(cardFeedback)+' · ':''}${queued.length?`待带跑 ${queued.length} 个词`:'点「不认识」加入跑酷'}</span>
+   <button class="card-queue-link" id="card-queue-open" aria-haspopup="dialog">编辑待带跑词</button>
+  </div>
   <button class="primary card-run" id="card-run"${queued.length?'':' disabled'}>${queued.length?`带 ${Math.min(CARD_GROUP,queued.length)} 个词开跑`:'暂无待跑词'}</button>
+  <dialog class="card-queue-dialog" id="card-queue-dialog" aria-labelledby="queue-title">
+   <header><h3 id="queue-title">待带跑词</h3><button id="card-queue-close" autofocus>完成</button></header>
+   <p class="card-queue-count" id="card-queue-count"></p>
+   <ul class="card-queue-list" id="card-queue-list"></ul>
+   <footer><span id="card-queue-message" role="status"></span><button id="card-queue-undo" hidden>撤销</button></footer>
+  </dialog>
  </section>`;
  by<HTMLInputElement>('card-chinese').onchange=(event)=>{
   save.cardShowChinese=(event.target as HTMLInputElement).checked;persist(save);
@@ -593,11 +602,47 @@ function renderCards(direction=0,autoRead=false){
    cardAt=0;renderCards(1,true);
   };
  }
+ mountCardQueue();
  by<HTMLButtonElement>('card-run').onclick=()=>{
   const picked=cardRunWords(save);
   if(picked.length)start(picked,false,undefined,undefined,!save.intro,true);
  };
  by<HTMLButtonElement>('cards-back').onclick=()=>{deck.hush();splash();focus('study-cards')};
+}
+function mountCardQueue(){
+ const dialog=by<HTMLDialogElement>('card-queue-dialog'),list=by('card-queue-list'),
+  trigger=by<HTMLButtonElement>('card-queue-open'),done=by<HTMLButtonElement>('card-queue-close'),
+  undo=by<HTMLButtonElement>('card-queue-undo'),run=by<HTMLButtonElement>('card-run');
+ let last:({word:string}&NonNullable<ReturnType<typeof removePendingCard>>)|undefined;
+ const render=()=>{
+  const words=pendingCards(save),n=words.length;
+  list.innerHTML=n?words.map(w=>`<li><div><b lang="en">${html(w.word)}</b><small>${html(w.meaning)}</small></div><button data-remove="${html(w.id)}" aria-label="移除 ${html(w.word)}">移除</button></li>`).join('')
+   :'<li class="queue-empty">清单是空的。点「不认识」可加入。</li>';
+  by('card-queue-count').textContent=n?`${n} 个词 · 每局最多带 ${CARD_GROUP} 个`:'0 个词';
+  by('card-queue-status').textContent=n?`待带跑 ${n} 个词`:'点「不认识」加入跑酷';
+  run.disabled=!n;run.textContent=n?`带 ${Math.min(CARD_GROUP,n)} 个词开跑`:'暂无待跑词';
+  undo.hidden=!last;
+ };
+ trigger.onclick=()=>{last=undefined;by('card-queue-message').textContent='';render();dialog.showModal()};
+ done.onclick=()=>dialog.close();
+ dialog.onclose=()=>{if(trigger.isConnected)trigger.focus({preventScroll:true})};
+ list.onclick=e=>{
+  const button=(e.target as Element).closest<HTMLButtonElement>('[data-remove]');
+  const word=button&&pendingCards(save).find(w=>w.id===button.dataset.remove);
+  if(!word)return;
+  const removed=removePendingCard(save,word.id);
+  if(!removed)return;
+  cardFeedback='';last={...removed,word:word.word};
+  by('card-queue-message').textContent=`${word.word} 已移除`;
+  render();
+  const buttons=list.querySelectorAll<HTMLButtonElement>('button');
+  (buttons[Math.min(removed.at,buttons.length-1)]??undo).focus({preventScroll:true});
+ };
+ undo.onclick=()=>{
+  if(!last||!restorePendingCard(save,last))return;
+  by('card-queue-message').textContent=`已恢复 ${last.word}`;last=undefined;
+  render();done.focus({preventScroll:true});
+ };
 }
 function book(){
  set('words');const all=studyBank(), pageSize=24;
@@ -643,6 +688,7 @@ document.addEventListener('keydown',e=>{const key=e.key.length===1?e.key.toLower
  }
  if(phase==='impact'||phase==='party')return;
  if(phase==='cards'){
+  if(by<HTMLDialogElement>('card-queue-dialog')?.open)return;
   if(key==='Escape'){by<HTMLButtonElement>('cards-back').click();return}
   if(['ArrowUp','ArrowDown','PageUp','PageDown'].includes(key)){e.preventDefault();if(!e.repeat)switchCard(key==='ArrowUp'||key==='PageDown'?1:-1)}
   return;
