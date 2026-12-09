@@ -1,0 +1,144 @@
+name: Build and publish Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+      version_code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Determine Android version
+        id: version
+        run: |
+          echo "name=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+          echo "code=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+      - name: Package and check Android assets
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          bash android/build-apk.sh release
+          bash android/check-apk.sh android-out/wordrail-unsigned.apk me.kingwang.wordrail
+      - name: Build an installable preview for PR testing
+        if: github.event_name == 'pull_request'
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          bash android/build-apk.sh preview
+          bash android/check-apk.sh android-out/wordrail-preview.apk me.kingwang.wordrail.preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wordrail-unsigned
+          path: android-out/wordrail-unsigned.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: wordrail-preview
+          path: android-out/wordrail-preview.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: android-publish
+      cancel-in-progress: false
+    steps:
+      - name: Check the current main commit
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ $current == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'This build is superseded by a newer commit on main.'
+          fi
+      - uses: actions/checkout@v4
+        if: steps.main.outputs.current == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: steps.main.outputs.current == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.main.outputs.current == 'true'
+        run: sdkmanager 'build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        if: steps.main.outputs.current == 'true'
+        with:
+          name: wordrail-unsigned
+          path: android-out
+      - name: Sign with the permanent Android release key
+        if: steps.main.outputs.current == 'true'
+        env:
+          WORDRAIL_KEYSTORE_B64: ${{ secrets.WORDRAIL_KEYSTORE_B64 }}
+          WORDRAIL_KEYSTORE_PASSWORD: ${{ secrets.WORDRAIL_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$WORDRAIL_KEYSTORE_B64" || -z "$WORDRAIL_KEYSTORE_PASSWORD" ]]; then
+            echo '::error::Set WORDRAIL_KEYSTORE_B64 and WORDRAIL_KEYSTORE_PASSWORD in repository Actions secrets; see android/README.md.'
+            exit 1
+          fi
+          umask 077
+          export WORDRAIL_KEYSTORE="$(mktemp "$RUNNER_TEMP/wordrail-signing.XXXXXX")"
+          trap 'rm -f "$WORDRAIL_KEYSTORE"' EXIT
+          printf %s "$WORDRAIL_KEYSTORE_B64" | base64 --decode > "$WORDRAIL_KEYSTORE"
+          unset WORDRAIL_KEYSTORE_B64
+          bash android/sign-apk.sh
+      - name: Publish signed APK and SHA-256
+        if: steps.main.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ $current != "$GITHUB_SHA" ]]; then
+            echo 'A newer commit is on main; keeping the current public download.'
+            exit 0
+          fi
+          tag="android-v$VERSION-$VERSION_CODE"
+          if gh release view "$tag" --json isDraft,assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            if jq -e '.isDraft' "$RUNNER_TEMP/release.json" >/dev/null; then
+              echo '::error::An incomplete draft exists for this run. Review it before retrying.'
+              exit 1
+            fi
+            jq -e '[.assets[].name] | contains(["wordrail.apk", "wordrail.apk.sha256"])' "$RUNNER_TEMP/release.json" >/dev/null
+            echo "Android release $tag already published."
+            exit 0
+          fi
+          gh release create "$tag" android-out/wordrail.apk android-out/wordrail.apk.sha256 \
+            --target "$GITHUB_SHA" --title "词轨快线 Android v$VERSION（$VERSION_CODE）" --latest \
+            --notes "安卓安装包，下载 wordrail.apk。游戏和词库随包离线使用。源码提交：$GITHUB_SHA。"

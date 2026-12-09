@@ -8,9 +8,13 @@
 
 # 词轨快线 · WORDRAIL EXPRESS
 
-**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.8.0
+**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.8.1
 
 原创单人 3D 四六级跑酷游戏，竖屏优先。真实 Three.js 场景，离线构建，无帐号和数据库。
+
+## 安卓 APK
+
+正式包及签名配置见 [Android 构建与发布](android/README.md)。APK 和网站使用同一份游戏源码，安装后可离线玩。
 
 ## 启动
 

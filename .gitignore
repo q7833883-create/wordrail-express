@@ -6,3 +6,9 @@ qa-output/
 # Rebuilt on npm ci from the tracked voice-source parts.
 public/audio/words/*.mp3
 public/audio/us-v1/*.bin
+
+# Local Android package and signing material.
+android-out/
+*.keystore
+*.jks
+*.p12
