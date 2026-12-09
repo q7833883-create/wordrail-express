@@ -17,7 +17,7 @@ async function page(width,canvas=false){
   HTMLCanvasElement.prototype.getContext=function(t,...a){return /^webgl/i.test(t)?null:native.call(this,t,...a)};
  });
  const p=await context.newPage(), errors=[];p.on('pageerror',e=>errors.push(String(e)));
- await p.goto(site.href);await p.getByRole('heading',{name:'词轨快线'}).waitFor();
+ await p.goto(site.href);await p.getByRole('heading',{name:'单词快跑'}).waitFor();
  return {p,context,errors};
 }
 const frame=(p)=>p.evaluate(()=>globalThis.__qa);

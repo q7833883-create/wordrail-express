@@ -20,7 +20,7 @@ const setup=async(mobile)=>{
   })
  }
  const p=await context.newPage();const logs=[];p.on('pageerror',e=>logs.push(String(e)));
- await p.goto(url.toString());await p.getByRole('heading',{name:'词轨快线'}).waitFor();return {context,p,logs};
+ await p.goto(url.toString());await p.getByRole('heading',{name:'单词快跑'}).waitFor();return {context,p,logs};
 };
 const {context,p,logs}=await setup(true), cdp=await context.newCDPSession(p), video=[];
 let take=[];

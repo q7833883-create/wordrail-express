@@ -43,3 +43,20 @@ python3 tests/verify_lexicon.py --ecdict /path/to/ecdict.csv --cet-data /path/to
 本版本从同一固定 SHA-256 的 ECDICT CSV 中提取已有的发音转写与可核对的简短中文义项，不更换词源或教学词 ID。7,264 张卡有音标，缺少音标的词不显示占位符；359 个随包发音的实际名单由 `tools/make-audio-index.py` 生成。听音题只对随包可播放的录音开放。
 
 动态选项会排除词库中收录的同词其他义项、同义词族和重合词形；有审定语境的示例优先使用固定选项。语境填空使用独立审核的固定三选一，不把整个词库自动转换成填空。自动筛查能降低歧义，不等于所有义项已逐条人工审阅。
+
+## 背词页离线例句 v1
+
+本包有 **6,626 / 7,324** 张词卡配例句（四级 5,034 / 5,260，六级 6,539 / 7,225）。它不是题门语料，既不替换原有义项也不参与出题。自动筛选尚未逐句人工校对；只匹配到词形、未确认对应释义的句子会标成「用法参考」。无例句时若有搭配，会明确标作搭配。没有使用上述 CETVocabulary 的例句，也没有从任何来源复制音频。
+
+- 5,484 条选自 [Word Atlas contributors（词光）](https://github.com/designfuchen/word-atlas/blob/a0116273219cd826303d0c2e5f485b3b342fb878/CONTENT_LICENSE.md)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。按词形及现有义项筛选并重新索引，仅使用英句和原有译文，未改句子原文。原数据由其项目生成、未逐条人工审校。
+- 1,129 条补充英文选自 [Tatoeba 英语 CC0 子集](https://tatoeba.org/en/downloads)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，保留原句编号。该部分不自动生成中文翻译。
+- 13 条常用词义例句为本项目编写。
+
+复现：将本仓库词库导出为 JSON，指定两个固定输入，然后运行筛选脚本：
+
+```sh
+node --input-type=module -e "import {WORDS} from './src/words.ts'; console.log(JSON.stringify(WORDS))" > /tmp/wordrun-words.json
+python3 tools/make-card-examples.py /tmp/wordrun-words.json /path/to/word-atlas.json /path/to/eng_sentences_CC0.tsv.bz2
+```
+
+固定输入 SHA-256：Word Atlas `c892cccac179b3812693282b84f9f0c4653b224f302a111cd2f980e091c91ca5`（上面的固定提交）；Tatoeba 英文 CC0 导出 `5f618742ccf2485934b2f56573d6b4f61bc7a6ccc6e87e0c12ddb6a47f554cfa`（2026-12-09 获取，周更导出的当前字节可能不同）。

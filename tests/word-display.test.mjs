@@ -14,3 +14,11 @@ assert.equal(letterGlyph('Magnetic',0),'m');assert.equal(letterGlyph('Magnetic',
 const letters=[];eachMissionGlyph({...quietReel,party:.44,word:'Magnetic'},{x:0,y:0},false,x=>letters.push(x));
 assert.equal(letters.join(''),'magnetic');
 console.log('PASS: single-line full choices and lowercase pickup/celebration glyphs');
+
+// The shared wordbook speaker is absolutely positioned. The study-card
+// speaker must opt out so it stays next to the phonetic text.
+const studyCss=(await import('node:fs')).readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+const cardSpeaker=studyCss.match(/\.study-panel \.stream-sound \.hear\{([^}]+)\}/)?.[1]??'';
+assert.match(cardSpeaker,/position:static/);
+assert.match(cardSpeaker,/width:44px/);
+console.log('PASS: study-card speaker stays inline and retains a 44px touch target');

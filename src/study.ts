@@ -2,10 +2,12 @@ import type {GraphicsMode} from './graphics-budget';
 import {WORDS,type Word} from './words';
 export type Level='4'|'6';
 export type VocabularyMode='normal'|'hard';
+export type CardMark='again'|'know';
+export type CardPack={ids:string[]; at?:number; fromBook?:boolean};
 export type Study={seen:number;attempts:number;correct:number;stage:number;due:number;missed:boolean;ef?:number;lapse?:number;rt?:number;recheck?:boolean};
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
-export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;
+export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[]; cardUnknown?:Record<string,string[]>; cardShowChinese?:boolean;
  graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
@@ -266,6 +268,95 @@ function readRecent(s:Save){
  return [...new Set(WORDS.filter(w=>s.records[w.id]?.seen>0)
   .sort((a,b)=>s.records[b.id].seen-s.records[a.id].seen).slice(0,recentLimit).map(term))];
 }
+// The feed and its explicit practice queue are separate. Swipe/listen/reveal
+// never imply that a word is unfamiliar, and v1.13.0 dwell marks are ignored.
+export const CARD_GROUP=8;
+const cardKey=(s:Save)=>`${s.level}:${s.vocabularyMode??'normal'}`;
+const cardDeck=(s:Save)=>bank(s.level,s.vocabularyMode);
+const cardIndexes=new Map<string,Map<string,Word>>();
+function cardIndex(s:Save){
+ const key=cardKey(s);
+ let index=cardIndexes.get(key);
+ if(!index){index=new Map(cardDeck(s).map(w=>[w.id,w]));cardIndexes.set(key,index)}
+ return index;
+}
+function cardsByIds(s:Save,ids:unknown,limit=CARD_GROUP,dedupeTerms=true):Word[]{
+ if(!Array.isArray(ids))return [];
+ const index=cardIndex(s),seen=new Set<string>(),words:Word[]=[];
+ for(const id of ids){
+  const w=typeof id==='string'?index.get(id):undefined;
+  if(!w)continue;
+  const key=dedupeTerms?term(w):w.id;
+  if(seen.has(key))continue;
+  seen.add(key);words.push(w);if(words.length>=limit)break;
+ }
+ return words;
+}
+export function currentCardPack(s:Save){
+ const previous=s.cardPacks?.[cardKey(s)],words=cardsByIds(s,previous?.ids);
+ const at=Number.isInteger(previous?.at)?Math.max(0,Math.min(words.length,previous!.at!)):0;
+ return {words,at,fromBook:previous?.fromBook===true};
+}
+export function newCardPack(s:Save,selected?:readonly Word[],omit:readonly Word[]=[],t=Date.now()){
+ const list=cardDeck(s),skip=new Set(omit.map(term));
+ const recent=new Set(Array.isArray(s.cardRecent)?s.cardRecent.filter(x=>typeof x==='string').slice(0,80):[]);
+ const notRecent=(w:Word)=>!recent.has(term(w))&&!skip.has(term(w));
+ const dueList=list.filter(w=>due(w,s,t)).sort((a,b)=>
+  Number(!!s.records[b.id]?.missed)-Number(!!s.records[a.id]?.missed)||nextReviewAt(s.records[a.id])-nextReviewAt(s.records[b.id]));
+ const fresh=list.filter(w=>!s.records[w.id]?.seen);
+ const useful=fresh.filter(w=>!functionWord(w)&&generalRank(w)>=160);
+ const candidates=selected??[...dueList.filter(notRecent),...useful.filter(notRecent),
+  ...fresh.filter(notRecent),...dueList,...useful,...fresh];
+ const words=cardsByIds(s,candidates.map(w=>w.id));
+ s.cardPacks={...s.cardPacks,[cardKey(s)]:{ids:words.map(w=>w.id),at:0,fromBook:!!selected}};
+ persist(s);return currentCardPack(s);
+}
+export function seekCard(s:Save,at:number,viewed?:Word){
+ const pack=s.cardPacks?.[cardKey(s)];
+ if(!pack||!Number.isInteger(at)||at<0||at>pack.ids.length)return;
+ pack.at=at;
+ if(viewed){
+  const recent=Array.isArray(s.cardRecent)?s.cardRecent.filter(x=>typeof x==='string'&&x!==term(viewed)):[];
+  s.cardRecent=[term(viewed),...recent].slice(0,80);
+ }
+ persist(s);
+}
+export function pendingCards(s:Save){
+ return cardsByIds(s,s.cardUnknown?.[cardKey(s)],Infinity,false);
+}
+export function markCard(s:Save,id:string,mark:CardMark){
+ if(mark!=='again'&&mark!=='know'||!currentCardPack(s).words.some(w=>w.id===id))return false;
+ const ids=pendingCards(s).map(w=>w.id);
+ if(mark==='again'&&!ids.includes(id))ids.push(id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:mark==='know'?ids.filter(x=>x!==id):ids};
+ persist(s);return true;
+}
+export function cardRunWords(s:Save){
+ return pendingCards(s).slice(0,CARD_GROUP);
+}
+export function removePendingCard(s:Save,id:string){
+ const ids=pendingCards(s).map(w=>w.id), at=ids.indexOf(id);
+ if(at<0)return undefined;
+ ids.splice(at,1);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:ids};
+ persist(s);return {id,at};
+}
+export function restorePendingCard(s:Save,entry:{id:string;at:number}){
+ const ids=pendingCards(s).map(w=>w.id);
+ if(!cardIndex(s).has(entry.id)||ids.includes(entry.id)||!Number.isInteger(entry.at)||entry.at<0)return false;
+ ids.splice(Math.min(ids.length,entry.at),0,entry.id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:ids};
+ persist(s);return true;
+}
+export function finishCardRunWord(s:Save,id:string,correct:boolean){
+ const ids=pendingCards(s).map(w=>w.id);
+ if(!ids.includes(id))return;
+ const remaining=ids.filter(x=>x!==id);
+ if(!correct)remaining.push(id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:remaining};
+ persist(s);
+}
+
 const priority:Record<JobKind,number>={forced:0,demo:1,missed:2,due:2,first:3};
 const functionWord=(w:Word)=>['art','det','pron','prep','conj','aux','num','interj'].includes(posKey(w.pos));
 
@@ -290,10 +381,11 @@ export class Lesson{
  private cycle=-1;private count=0;private gates=0;private lastReviewGate=0;private lastDueScan=0;
  private lastTerm='';private lastDifficulty?:Difficulty;private previousReverse=false;
  private random:()=>number;private foil:()=>number;private modal:()=>number;private freshRng:()=>number;private recentTerms:string[];
+ private cardOrder=new Map<string,number>();
  private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
  readonly vocabularyMode:VocabularyMode;
  answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
- constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false){
+ constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false,fromCards=false){
   this.vocabularyMode=save.vocabularyMode??'normal';
   this.random=random(seed^0x55434);this.foil=random(seed^0x9e3779b);this.modal=random(seed^0xd00d4);
   this.freshRng=random(seed^0xb5d923a7);
@@ -302,6 +394,7 @@ export class Lesson{
   this.refreshDue(0,true);
   const byId=new Map(this.queue.map(q=>[q.w.id,q]));
   for(const w of force)if(w.levels.includes(level)&&vocabularyEligible(w,this.vocabularyMode)){
+   if(fromCards&&!this.cardOrder.has(w.id))this.cardOrder.set(w.id,this.cardOrder.size);
    const existing=byId.get(w.id);
    if(existing)existing.kind='forced';
    else {
@@ -402,6 +495,7 @@ export class Lesson{
   }
  }
  teach(elapsed:number,segment:number){
+  if(this.cardOrder.size&&[...this.cardOrder.keys()].some(id=>!this.tested.has(id)))return;
   const c=this.updateCycle(elapsed);
   if(this.count>=5)return;
   const w=this.fresh(c);if(!w)return;
@@ -432,7 +526,7 @@ export class Lesson{
   // The first independent recall deliberately offers Chinese → English even
   // at stage zero. A guided presentation never reveals the English answer
   // and then immediately poses the reverse task on the same gate.
-  const wantReverse=!guided&&job.kind!=='forced'&&!this.previousReverse;
+  const wantReverse=!guided&&(job.kind!=='forced'||this.cardOrder.has(w.id))&&!this.previousReverse;
   const ready=wantReverse?this.earlyFoils.get(w.id):undefined;
   const next=ready?{mode:'zh2en' as const,prompt:w.meaning,foils:ready}:
    chooseQuizMode(w,this.save,this.level,this.modal,this.canListen(w),guided,wantReverse,this.vocabularyMode);
@@ -449,6 +543,12 @@ export class Lesson{
    const job=this.take(segment,()=>true);return job?this.present(job):undefined;
   }
   this.gates++;
+  // The study page provides an ordered deck. Do not interleave the ordinary
+  // scheduler or reorder the words the player just marked as unfamiliar.
+  for(const id of this.cardOrder.keys()){
+   const at=this.queue.findIndex(q=>q.w.id===id&&q.earliest<=segment&&!this.tested.has(id));
+   if(at>=0)return this.present(this.queue.splice(at,1)[0]);
+  }
   let job=this.take(segment,q=>q.kind==='forced'||q.kind==='demo');
   if(job)return this.present(job);
   if(this.gates-this.lastReviewGate>=reviewEvery){
@@ -479,5 +579,6 @@ export class Lesson{
   }
   this.tested.add(w.id);this.queue=this.queue.filter(q=>q.w.id!==w.id);
  }
+ wasTested(w:Word){return this.tested.has(w.id)}
  recap(){return [...new Map([...this.misses.values(),...this.learned.values()].map(w=>[w.id,w])).values()].slice(0,3)}
 }

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
+  <title>单词快跑 · 字母跑鞋</title>
+  <desc>浅蓝晴空前，一只橙色跑鞋掠过奶油色的小写字母积木。</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#aedbf8"/><stop offset=".6" stop-color="#e2f4fa"/><stop offset="1" stop-color="#fcf4df"/>
+    </linearGradient>
+    <linearGradient id="tile" x1=".1" y1="0" x2=".9" y2="1">
+      <stop stop-color="#fffdf2"/><stop offset=".72" stop-color="#fff2c9"/><stop offset="1" stop-color="#ffe5ae"/>
+    </linearGradient>
+    <linearGradient id="letter" x1="0" y1="0" x2=".5" y2="1">
+      <stop stop-color="#679fca"/><stop offset="1" stop-color="#4f82b1"/>
+    </linearGradient>
+    <linearGradient id="shoe" x1=".23" y1="0" x2=".75" y2="1">
+      <stop stop-color="#ffb67d"/><stop offset=".55" stop-color="#f98962"/><stop offset="1" stop-color="#e97454"/>
+    </linearGradient>
+    <linearGradient id="sole" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#fffef6"/><stop offset="1" stop-color="#ffeed5"/>
+    </linearGradient>
+  </defs>
+  <g id="background">
+    <path fill="url(#sky)" d="M0 0H108V108H0Z"/>
+    <path fill="#fffaf0" opacity=".58" d="M-4 69Q25 50 59 36T114 21V37Q79 40 48 56T-4 90Z"/>
+    <path fill="#d4eaed" opacity=".8" d="M-4 90Q39 64 79 58T114 56V112H-4Z"/>
+    <path fill="#b8deea" opacity=".66" d="M-4 106Q36 80 83 68T114 64V112H-4Z"/>
+    <path fill="none" stroke="#f5fbf7" stroke-width="1.15" d="M-4 103Q34 78 80 67T112 64M12 111Q53 87 81 79T112 73"/>
+    <path fill="#ffdb92" stroke="#fff4d9" stroke-width=".75" stroke-linejoin="round" d="M75 30Q76 36 81 37 76 38 75 43 74 38 69 37 74 36 75 30Z"/>
+  </g>
+  <g id="foreground">
+    <path fill="#83bad6" opacity=".24" d="M26 69Q30 63 37 65L58 67Q67 69 65 74 60 80 38 79 23 78 26 69Z"/>
+    <!-- Rigid, hand-cut letter tile. Keeping the glyph as a path makes it
+         identical across launchers, WebViews and SVG renderers. -->
+    <path fill="#d8a56e" d="M28 40Q27 34 33 32L52 27Q58 25 60 30L66 51Q68 58 62 60L40 66Q34 67 32 61Z"/>
+    <path fill="#ebbd7d" d="M29 38Q28 32 34 30L53 25Q59 23 61 29L67 49Q69 55 63 57L40 63Q34 65 32 59Z"/>
+    <path fill="url(#tile)" stroke="#fff9e6" stroke-width=".42" d="M30 37Q29 32 35 30L53 25Q58 24 60 29L65 48Q67 54 62 56L40 62Q35 63 33 58Z"/>
+    <path fill="none" stroke="#f2d59d" stroke-width=".75" opacity=".7" d="M35 34 52 29Q56 28 57 32L62 49Q63 52 60 53L41 58Q38 59 37 55"/>
+    <path fill="url(#letter)" fill-rule="evenodd" d="M44 37Q49 35 53 38L53 36 57 35 61 52 57 53 56 51Q54 55 50 56 43 58 40 51 37 44 41 40 42 38 44 37ZM46 42Q42 44 44 49 46 53 50 51 55 49 53 45 52 40 46 42Z"/>
+    <!-- Warm trainer tipped into the stride; pale rubber, stitched panels,
+         and a small sky-blue heel tab rather than a black drop shadow. -->
+    <path fill="none" stroke="#fff9e8" stroke-width="2.4" stroke-linecap="round" d="M27 67 34 64M24 73 34 69M31 77 38 74"/>
+    <path fill="#84afc1" opacity=".24" d="M39 79Q57 78 85 61L88 64Q78 76 59 82 43 88 37 83Z"/>
+    <path fill="#cd8b6e" d="M38 65Q36 62 38 59L44 52Q46 50 50 53L57 56Q61 54 64 52L68 49Q71 47 74 50L81 53Q85 55 85 60 86 64 81 67L55 81Q46 86 40 81 37 79 37 74Z"/>
+    <path fill="url(#shoe)" d="M39 64Q37 61 39 59L45 52Q46 51 50 53L56 56Q61 55 65 51L68 49Q71 48 75 51L81 54Q84 56 84 59L72 67 43 78 39 74Z"/>
+    <path fill="#ffe1aa" d="M43 57 46 53Q48 52 51 55L54 57 48 61 42 60Z"/>
+    <path fill="#89bdd7" d="M39 61 42 58 45 60 44 66 40 68Z"/>
+    <path fill="#fff0d2" d="M46 67Q54 65 59 60L63 57 66 59Q59 66 52 70L46 72Z"/>
+    <path fill="#ffc38b" d="M65 52 69 50Q71 49 74 51L79 54Q81 55 80 57L72 61 64 57Z"/>
+    <path fill="none" stroke="#fff9e6" stroke-width="1.5" stroke-linecap="round" d="M58 57 63 60M62 54 67 57M66 52 71 55"/>
+    <path fill="url(#sole)" d="M38 72Q43 75 51 72L80 57Q82 56 84 58 85 62 82 64L54 79Q44 84 39 79 37 77 38 72Z"/>
+    <path fill="#efbb8e" d="M39 77Q45 80 52 77L81 62 84 61Q84 64 81 66L54 80Q44 85 39 80Z"/>
+    <path fill="none" stroke="#fffdf1" stroke-width=".85" stroke-linecap="round" d="M44 76Q48 77 54 74L78 61"/>
+  </g>
+  <path id="silhouette" display="none" d="M28 39Q27 33 33 31L53 25Q59 23 61 29L67 49Q71 47 75 50L81 53Q85 55 85 60 86 64 81 67L55 81Q46 86 40 81 37 78 37 73L38 64Q33 64 32 59ZM44 37Q49 35 53 38L53 36 57 35 61 52 57 53 56 51Q54 55 50 56 43 58 40 51 37 44 41 40 42 38 44 37ZM46 42Q42 44 44 49 46 53 50 51 55 49 53 45 52 40 46 42ZM41 73Q44 77 51 74L80 59 79 62 54 76Q46 80 41 77Z"/>
+</svg>

@@ -6,7 +6,7 @@ const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
 const {WORDS}=await import(wordsUrl);
 import {Runner,RAIL} from '../src/runner.ts';
-const {Lesson,LEARNING_DELAY,bank,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+const {Lesson,LEARNING_DELAY,bank,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,CARD_GROUP,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});
 for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
@@ -320,3 +320,100 @@ for(const level of ['4','6']){
  assert.equal(new Lesson(restored,level,41,[apple]).quiz(1).w.id,apple.id);
 }
 console.log('PASS: vocabulary mode defaults, filtering, saved reviews and forced selection on both levels');
+
+for(const level of ['4','6']){
+ const profile={...blank(),level,vocabularyMode:'hard',cardPacks:undefined,cardUnknown:undefined,cardRecent:undefined,daily:undefined};
+ const source=bank(level), apple=source.find(w=>w.word==='apple'),
+   maintain=source.find(w=>w.word==='maintain'), yieldWord=source.find(w=>w.word==='yield');
+ logAnswer(yieldWord,profile,false,base);
+ const previous=structuredClone(profile.records);
+ const auto=newCardPack(profile,undefined,[],base+LEARNING_DELAY+1);
+ assert.equal(auto.words.length,CARD_GROUP);assert.equal(auto.words[0].id,yieldWord.id);
+ assert.ok(auto.words.every(w=>vocabularyEligible(w,'hard')));
+ const picked=newCardPack(profile,[apple,maintain,yieldWord,maintain]);
+ assert.deepEqual(picked.words.map(w=>w.id),[maintain.id,yieldWord.id]);
+ seekCard(profile,1,maintain);
+ assert.deepEqual(cardRunWords(load()),[],'swiping does not add anything');
+ assert.equal(currentCardPack(load()).at,1);
+ assert.equal(currentCardPack(load()).fromBook,true);
+ assert.ok(markCard(profile,maintain.id,'know'));
+ assert.ok(markCard(profile,yieldWord.id,'again'));
+ assert.ok(markCard(profile,yieldWord.id,'again'));assert.equal(pendingCards(profile).length,1);
+ assert.ok(!markCard(profile,apple.id,'again'));
+ const restored=load();
+ assert.deepEqual(restored.records,previous,'card marks do not count as answers or change due dates');
+ assert.equal(restored.daily,undefined);
+ const queued=cardRunWords(restored);
+ assert.deepEqual(queued.map(w=>w.id),[yieldWord.id],'only explicit unfamiliar words enter the run');
+ restored.vocabularyMode='normal';assert.deepEqual(cardRunWords(restored),[]);
+ restored.vocabularyMode='hard';
+ const run=new Lesson(restored,level,1259,queued,false,()=>false,true);
+ assert.equal(run.teach(2,0),undefined);
+ const q=run.quiz(1,9);assert.equal(q.w.id,yieldWord.id);assert.ok(!q.guided);
+ assert.equal(run.wasTested(yieldWord),false);
+ assert.equal(pendingCards(restored).length,1,'revealing a gate is not an answer');
+ run.finish(q.w,true,1);finishCardRunWord(restored,q.w.id,true);
+ assert.equal(run.wasTested(q.w),true);assert.deepEqual(cardRunWords(restored),[]);
+ assert.ok(run.quiz(4,22),'the standard lesson resumes after the carried words');
+}
+const stream={...blank(),cardPacks:undefined,cardUnknown:undefined,cardRecent:undefined,vocabularyMode:'normal'};
+const pack1=newCardPack(stream);
+for(const w of pack1.words)markCard(stream,w.id,'again');
+const pack2=newCardPack(stream,undefined,pack1.words);
+assert.deepEqual(cardRunWords(load()).map(w=>w.id),pack1.words.map(w=>w.id),'queue survives a new browse batch');
+assert(markCard(stream,pack2.words[0].id,'again'));
+assert.equal(cardRunWords(stream).length,CARD_GROUP);assert.equal(pendingCards(stream).length,CARD_GROUP+1);
+finishCardRunWord(stream,pack1.words[0].id,false);
+assert.equal(pendingCards(stream).at(-1).id,pack1.words[0].id,'a miss stays queued without occupying the first slot every run');
+newCardPack(stream,[pack1.words[0]]);
+markCard(stream,pack1.words[0].id,'know');
+assert.ok(!pendingCards(load()).some(w=>w.id===pack1.words[0].id),'marking known removes a previous unfamiliar mark');
+const beforeEdit=pendingCards(stream).map(w=>w.id);
+const beforeRecords=structuredClone(stream.records), beforePack=structuredClone(stream.cardPacks);
+const removed=removePendingCard(stream,beforeEdit[1]);
+assert.deepEqual(removed,{id:beforeEdit[1],at:1});
+assert.ok(!cardRunWords(load()).some(w=>w.id===removed.id),'removal persists and omits the word from the next run');
+assert.equal(removePendingCard(stream,removed.id),undefined);
+assert.deepEqual(load().records,beforeRecords);assert.deepEqual(load().cardPacks,beforePack);
+assert(restorePendingCard(stream,removed));assert(!restorePendingCard(stream,removed));
+assert.deepEqual(pendingCards(load()).map(w=>w.id),beforeEdit,'undo restores the original place without duplicates');
+console.log('PASS: pending run words can be removed and restored without touching the card deck or learning records');
+const legacy={...blank(),cardUnknown:undefined,cardPacks:{'4:normal':{ids:[pack1.words[0].id],marks:{[pack1.words[0].id]:'again'},queue:[{id:pack1.words[0].id,mark:'again'}]}}};
+assert.deepEqual(cardRunWords(legacy),[],'old dwell-based queue is not treated as an explicit mark');
+console.log('PASS: cards restore, only explicit unfamiliar words enter the bounded run batch, and marks do not alter reviews');
+
+const exampleModule=await import(url(compile('card-examples').replaceAll('import.meta.env.BASE_URL',JSON.stringify('./'))));
+const {exampleShard,loadCardExample,examplePieces}=exampleModule;
+const byId=new Map(WORDS.map(w=>[w.id,w]));
+let coverage=0;
+for(let shard=0;shard<32;shard++){
+ const path=new URL('../public/study-examples/v1/'+shard.toString(16).padStart(2,'0')+'.json',import.meta.url);
+ const values=JSON.parse(readFileSync(path,'utf8'));
+ for(const [id,row] of Object.entries(values)){
+  assert.ok(byId.has(id));assert.equal(exampleShard(id),shard);
+  const [source,en,zh,related,origin]=row;
+  assert.ok(['original','atlas','tatoeba'].includes(source));assert.ok(typeof en==='string'&&/[.?!]$/.test(en));
+  assert.ok(zh===null||typeof zh==='string');assert.equal(typeof related,'boolean');
+  if(source==='tatoeba')assert.ok(Number.isInteger(origin)&&origin>0&&related);
+  coverage++;
+ }
+}
+assert.ok(coverage>=6500&&coverage<=WORDS.length);
+const originalFetch=globalThis.fetch;
+let fetches=0;
+globalThis.fetch=async target=>{
+ fetches++;const local=new URL('../public/'+target.replace(/^\.\//,''),import.meta.url);
+ return {ok:true,json:async()=>JSON.parse(readFileSync(local,'utf8'))};
+};
+const sentence=await loadCardExample('maintain.upkeep');
+assert.equal(sentence.en,'The technicians maintain the equipment every week.');
+assert.equal(sentence.zh,'技术人员每周维护设备。');
+assert.equal(sentence.related,false);
+assert.deepEqual(await loadCardExample('maintain.upkeep'),sentence);
+assert.equal(fetches,1,'bundle fragments are loaded once on demand');
+assert.deepEqual(examplePieces('Settle it; then resettle.','settle').filter(v=>v.target).map(v=>v.text),['Settle']);
+assert.deepEqual(examplePieces('Test C++ today.','C++').filter(v=>v.target).map(v=>v.text),['C++']);
+const settle=await loadCardExample('ec.settle');
+assert.ok(settle.en.includes('settle')&&settle.zh.includes('解决')&&!settle.related);
+globalThis.fetch=originalFetch;
+console.log('PASS: '+coverage+' known-card examples have valid shards, attribution and offline lookup');

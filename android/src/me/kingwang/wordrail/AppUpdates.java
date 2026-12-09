@@ -94,7 +94,7 @@ final class AppUpdates {
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
                 .setTitle("允许安装更新")
-                .setMessage("安卓需要允许词轨快线安装应用。开启后返回游戏即可继续。")
+                .setMessage("安卓需要允许单词快跑安装应用。开启后返回游戏即可继续。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("前往设置", (dialog, which) -> {
                     try {
@@ -103,7 +103,7 @@ final class AppUpdates {
                             Uri.parse("package:" + APP_ID)), INSTALL_PERMISSION);
                     } catch (ActivityNotFoundException error) {
                         awaitingPermission = null;
-                        notifyUser("请在系统设置中允许词轨快线安装应用");
+                        notifyUser("请在系统设置中允许单词快跑安装应用");
                     }
                 }).show();
         } else {
