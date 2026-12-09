@@ -86,8 +86,10 @@ for(const backend of backends)for(const route of routes){
     await page.getByRole('button',{name:'继续跑'}).click();
     await wait(()=>globalThis.__qa?.phase==='run');
     await wait(()=>globalThis.__qa?.surf?.tubePassed);
-    const tunnel=await state();
-    assert(tunnel.surf.redRear-tunnel.surf.slowRear>landing.surf.redRear-landing.surf.slowRear+3);
+    const initialGap=landing.surf.redRear-landing.surf.slowRear;
+    // Tube entry and the speed crossover are distinct moments. A slightly
+    // later accepted launch can reach the arch before gaining three metres.
+    await wait(gap=>{const s=globalThis.__qa?.surf;return s?.active&&s.route==='red'&&s.redRear-s.slowRear>gap+3;},initialGap);
     if(backend==='webgl2')await screenshot('tunnel');
    }
    await wait(()=>globalThis.__qa?.surf?.departed);
