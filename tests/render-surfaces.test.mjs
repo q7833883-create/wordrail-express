@@ -23,8 +23,31 @@ try{
    assert(!overlap(body.z-body.l/2,body.z+body.l/2,cab.z-cab.l/2,cab.z+cab.l/2),'train panels join rather than overlap');
   }
  }
+ const {surfObject}=await vite.ssrLoadModule('/src/world-assets/surf-track.ts');
+ const {RAIL}=await vite.ssrLoadModule('/src/runner.ts');
+ const {exitCenter,exitHeight}=await vite.ssrLoadModule('/src/surf.ts');
+ const ink={blocks:[],faces:[],block(...v){this.blocks.push(v)},face(...v){this.faces.push(v)}};
+ const e={kind:'train',id:1,surf:'red-deck',x:5.25,y:-.096,z:34,length:33};
+ surfObject(ink,e,20,.09,true,5.25);
+ const deck=ink.blocks.find(([x,y,z,w,h,l])=>x===e.x&&z===20&&l===e.length&&Math.abs(y+h-(e.y+RAIL.roof))<1e-8);
+ assert(deck&&deck[3]===RAIL.roofHalfWidth*2,'shared deck uses the world-space collision span and suspension');
+ for(const [,a,b,c,d,,paint] of ink.faces){
+   if([a,b,c,d].every(p=>p?.[1]===e.y+RAIL.roof))assert(paint,'coplanar deck decoration cannot write depth');
+ }
+ ink.blocks.length=0;ink.faces.length=0;
+ const ramp={...e,kind:'ramp',surf:'exit',endX:2.6,z:28,length:16};
+ surfObject(ink,ramp,28,.09,true,5.25);
+ const deckFaces=ink.faces.filter(([color])=>color===0x496879);
+ assert(deckFaces.length>=8);
+ for(const [,a,b,c,d] of deckFaces)for(const pair of [[a,b],[d,c]]){
+   const [left,right]=pair,t=(left[2]-(28-8))/16;
+   const center=exitCenter(ramp.x,ramp.endX,t),y=exitHeight(ramp.y+RAIL.roof,t);
+   assert(Math.abs(left[0]-center+RAIL.roofHalfWidth)<1e-8);
+   assert(Math.abs(right[0]-center-RAIL.roofHalfWidth)<1e-8);
+   assert(Math.abs(left[1]-y)<1e-8&&Math.abs(right[1]-y)<1e-8);
+ }
  const rails=batch();railway(rails);
  assert.equal(rails.shapes.filter(v=>v.l===TERRAIN_CELL).length,19);
  for(const row of rails.shapes)assert(row.z-row.l/2>=-1e-8&&row.z+row.l/2<=TERRAIN_CELL+1e-8,'no rail surface crosses the tile seam');
- console.log('PASS: roof/stripe depth segregation and non-overlapping rails across cell seams');
+ console.log('PASS: roof/stripe depth segregation, surf support geometry and non-overlapping rails across cell seams');
 }finally{await vite.close()}

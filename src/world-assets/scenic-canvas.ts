@@ -2,10 +2,11 @@
 import {WIND_PAD_OFFSET,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
 import {type Payout,paintPayout,payoutAlpha,payoutSpring} from './payout';
 import {paintTerrain} from './terrain-canvas';
-import {TERRAIN_CELL,clamp} from './seasons';
+import {TERRAIN_CELL,clamp,cssHex} from './seasons';
 import {TRAIN_WIDTH,COIN_DIAMETER,windStrokes} from './models';
 import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCue,type GateVerdict} from './gate-signs';
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
+import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
 const coachColors=[
@@ -18,12 +19,36 @@ export class ScenicCanvas{
  canvas:HTMLCanvasElement;g:CanvasRenderingContext2D;w=1;h=1;
  cx=0;cy=5;d=7.38;spring=0;pitch=.16;f=400;level=0;last=-1;
  private pitchCos=Math.cos(this.pitch);private pitchSin=Math.sin(this.pitch);
+ private baseD=this.d;private baseCY=this.cy;private spurPan=0;private spurPull=0;
+ private surfCanvas:SurfPainter={
+  block:(x,y,z,w,h,l,face,roof,side)=>{
+   const n=Math.max(z-l*.5,-this.d+1.12),f=z+l*.5;
+   if(f>n)this.box(x,y,(n+f)*.5,w,h,f-n,cssHex(face),cssHex(roof),cssHex(side));
+  },
+  face:(ink,a,b,c,d,side)=>{
+   if(side&&(this.cx-a[0])*side<0)return;
+   const corners=d?[a,b,c,d]:[a,b,c],D=this.d-.14*this.spring,Y=this.cy+this.level;
+   const depth=(q:SurfPoint)=>(q[2]+D)*this.pitchCos-(q[1]-Y)*this.pitchSin-.60;
+   const pts:Pt[]=[];let last=corners[corners.length-1],dLast=depth(last);
+   for(const q of corners){
+    const dNow=depth(q);
+    if((dNow<0)!==(dLast<0)){
+     const f=dLast/(dLast-dNow);
+     pts.push(this.p(last[0]+(q[0]-last[0])*f,last[1]+(q[1]-last[1])*f,last[2]+(q[2]-last[2])*f));
+    }
+    if(dNow>=0)pts.push(this.p(q[0],q[1],q[2]));
+    last=q;dLast=dNow;
+   }
+   if(pts.length<3||pts.every(q=>q.x<0)||pts.every(q=>q.x>this.w)||pts.every(q=>q.y<0)||pts.every(q=>q.y>this.h))return;
+   this.poly(cssHex(ink),...pts);
+  }
+ }
  private visibleEntities:Entity[]=[];private chase=new TeacherTrack();private signs=new GateCards();
  private chaseDrawn=false;
  get teacherOnScreen(){return this.chaseDrawn}
- reset(){this.last=-1;this.level=0;this.chase.reset();this.chaseDrawn=false}
+ reset(){this.last=-1;this.level=0;this.spurPan=this.spurPull=0;this.chase.reset();this.chaseDrawn=false}
  constructor(c:HTMLCanvasElement){this.canvas=c;const g=c.getContext('2d',{alpha:false});if(!g)throw new Error('No Canvas or WebGL graphics context');this.g=g}
- resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.d=7.38-.62*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
+ resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.baseD=this.d=7.38-.62*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.baseCY=this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
  p(x:number,y:number,s:number):Pt{const a=this.pitchCos,b=this.pitchSin,D=this.d-.14*this.spring,Y=this.cy+this.level,depth=Math.max(.2,(s+D)*a-(y-Y)*b);return{x:this.w/2+this.f*(x-this.cx)/depth,y:this.h/2-this.f*((y-Y)*a+(s+D)*b)/depth}}
  private ties(z:number){
   const {g,w,h,f,cx,pitchCos:a,pitchSin:b}=this,D=this.d-.14*this.spring,Y=.01-(this.cy+this.level),x0=w*.5,y0=h*.5;
@@ -137,10 +162,17 @@ export class ScenicCanvas{
  g.restore()
  }
  render(r:Runner,m:'gate'|'sign'|null,at:number,payout:Payout|undefined,reduced:boolean,startSeason:number,verdict:{correct:number;chosen:number}|null=null,reel:Reel=quietReel,gateOptions:readonly string[]|null=null){
- const {g}=this,t=r.elapsed;this.cx=r.x*.22;this.spring=payout?payoutSpring(t-payout.at,reduced):0;
- if(t<this.last||this.last<0)this.level=0;
- else this.level+=(r.surfaceY*.65-this.level)*(1-Math.exp(-3.8*Math.min(.075,t-this.last)));
- this.last=t;paintTerrain(this,r.z,t,startSeason);
+ const {g}=this,t=r.elapsed,surf=surfView(r,reduced),step=Math.max(0,Math.min(.075,t-this.last));this.spring=payout?payoutSpring(t-payout.at,reduced):0;
+ if(t<this.last||this.last<0){this.level=0;this.spurPan=surf.pan;this.spurPull=surf.extra}
+ else{
+  this.level=surfDamp(this.level,r.surfaceY*.65,3.8,step);
+  this.spurPan=surfDamp(this.spurPan,surf.pan,9.8,step);
+  this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
+ }
+ this.cx=r.x*.22+Math.max(this.spurPan,surf.minimum);
+ this.d=this.baseD+this.spurPull*SURF_LENS.back;
+ this.cy=this.baseCY+this.spurPull*SURF_LENS.lift;
+ this.last=t;paintTerrain(this,r.z,t,startSeason,r.surf);
  const a=-5,e=151;this.poly('#807769',this.p(-4.72,-.19,a),this.p(4.72,-.19,a),this.p(4.72,-.19,e),this.p(-4.72,-.19,e));
  this.poly('#849188',this.p(-4.53,-.11,a),this.p(4.53,-.11,a),this.p(4.53,-.11,e),this.p(-4.53,-.11,e));
  this.ties(r.z);
@@ -150,16 +182,18 @@ export class ScenicCanvas{
  }
  for(const sg of [-1,1]){
   this.poly('#c3bda1',this.p(sg*4.38,-.03,a),this.p(sg*4.71,-.03,a),this.p(sg*4.71,-.03,e),this.p(sg*4.38,-.03,e));
-  for(let k=13;k>=0;k--){const s=k*16-r.z%16;if(s>-3){this.box(sg*4.78,-.27,s,.14,.71,.15,'#566b69','#d9e0c9','#546b69');this.box(sg*4.78,.372,s,.145,.113,.155,'#e4e7c8','#f3f3d2','#b6c2ab')}}
+  for(let k=13;k>=0;k--){const s=k*16-r.z%16,abs=r.z+s;if(s>-3&&!(sg>0&&r.surf&&abs>=r.surf.start&&abs<r.surf.end+22)){this.box(sg*4.78,-.27,s,.14,.71,.15,'#566b69','#d9e0c9','#546b69');this.box(sg*4.78,.372,s,.145,.113,.155,'#e4e7c8','#f3f3d2','#b6c2ab')}}
  }
+ surfSidings(this.surfCanvas,r);
  const es=this.visibleEntities;es.length=0;
- for(const e of r.entities){const z=e.z-r.z,half=(e.length??0)*.5;if((e.appearsAt===undefined||r.z>=e.appearsAt)&&z+half>-2&&z-half<125)es.push(e)}
+ for(const e of r.entities){const z=e.z-r.z,half=(e.length??0)*.5;if((e.appearsAt===undefined||r.z>=e.appearsAt)&&z+half>(e.surf?-9:-2)&&z-half<125)es.push(e)}
  es.sort(fartherFirst);
  const physicalGate=at-r.z;
  if(m==='gate'&&physicalGate>=-3&&physicalGate<136)this.trackWords(physicalGate,gateOptions,verdict);
  let stationed=m!=='sign'||physicalGate< -3||physicalGate>136;
  const drawStation=()=>{for(const sg of [-1,1])this.box(sg*4,0,physicalGate,.28,3.72,.28,'#426e61','#d9c66d','#3d6c61')};
  for(const e of es){if(!stationed&&e.z-r.z<physicalGate){drawStation();stationed=true}const x=e.x,z=e.z-r.z,L=e.length??1;
+ if(e.surf){surfObject(this.surfCanvas,e,z,t,reduced,this.cx);continue}
  if(e.kind==='train'){
   const [cream,roof,jacket,brass,glass]=coachColors[e.incoming?3:Math.abs(e.variant??0)%3];
   const nose=z-L*.5,tail=z+L*.5,face=nose-.075,half=TRAIN_WIDTH*.5,near=nose<42;

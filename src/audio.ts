@@ -9,8 +9,8 @@ const base=import.meta.env.BASE_URL+'audio/';
 // These are original, procedural cues. The short stereo PCM is generated
 // locally the first time a cue is needed. No streamed SFX or score fragments.
 const TAU=Math.PI*2, HZ=(midi:number)=>440*2**((midi-69)/12);
-export type SoundCue='coin'|'letter'|'complete'|'yes'|'no'|'train'|'chase'|'crash';
-const SFX_TIME:Record<SoundCue,number>={coin:.145,letter:.300,complete:1.82,yes:.71,no:.435,train:.53,chase:.44,crash:.810};
+export type SoundCue='coin'|'letter'|'complete'|'yes'|'no'|'train'|'chase'|'crash'|'surf-clack'|'surf-land';
+const SFX_TIME:Record<SoundCue,number>={coin:.145,letter:.300,complete:1.82,yes:.71,no:.435,train:.53,chase:.44,crash:.810,'surf-clack':.078,'surf-land':.244};
 const COIN_STEPS=[0,2,4,7,9,12,14,16,19], LETTER_STEPS=[0,4,7,9,12,14,16,19];
 const cap=(x:number,l:number,h:number)=>Math.min(h,Math.max(l,x));
 const env=(t:number,attack:number,life:number,damp:number,release=.014)=>
@@ -172,6 +172,27 @@ export function renderSfx(cue:SoundCue,rate=24000):Patch{
    air(.008,.279,.079,2200,1070,405,.127,.10,.031);
    room(.09,[.043,.082,.151]);
    break;
+  case 'surf-clack':
+   // Offset hits from the two trucks: a dry, inharmonic steel tick over
+   // the duller wheel body. No pitched bell or sustained grinding.
+   air(0,.029,.32,3820,1940,830,.008,-.15,.0009);
+   buzz(.001,.040,.235,431,292,.012,-.09,.22,.0016);
+   lay(.002,.044,-.10,t=>.113*env(t,.0011,.044,.010,.013)*
+    (Math.sin(TAU*1063*t)+.53*Math.sin(TAU*1719*t+.21)+.23*Math.sin(TAU*2393*t+.32)));
+   air(.019,.029,.205,2940,1520,760,.010,.20,.0013);
+   buzz(.020,.044,.182,365,247,.013,.16,.16,.0017);
+   room(.067,[.019,.034]);
+   break;
+  case 'surf-land':
+   // Board contacts the rail once; a soft second mechanical sound is
+   // the suspension settling, not another landing cue.
+   air(0,.032,.42,4100,1780,940,.010,-.08,.0011);
+   buzz(.001,.122,.53,208,86,.035,-.035,.29,.0020);
+   air(.006,.093,.27,2440,680,430,.029,.05,.0034);
+   buzz(.050,.100,.17,285,137,.026,.12,.41,.0038);
+   air(.059,.111,.15,1850,490,340,.033,.18,.008);
+   room(.085,[.026,.050,.071]);
+   break;
   case 'crash': {
    // Contact tick, rubber squash, released bend and a short lofting rush.
    // High and mid layers carry the impact even without a bass speaker.
@@ -215,6 +236,7 @@ export class AudioDeck{
  private music?:HTMLAudioElement;private musicBus?:GainNode;private musicFade?:number;private ducked=false;
  private words=new Pronouncer(base,{context:()=>this.ctx,duck:on=>this.duck(on)});
  private coinChain=0;private coinAt=-1;private coinNext=0;private letterNext=0;
+ private surfAlt=false;
  private clips=new Map<SoundCue,AudioBuffer>();private handles=new Set<CueHandle>();
  private cueAt:Partial<Record<SoundCue,number>>={};
  enabled=true;mix:Mix={music:.7,sfx:.8,voice:.9,autoSpeak:true};
@@ -324,7 +346,7 @@ export class AudioDeck{
   if(voices.length>=12)this.fadeCue(voices[0]);
   const src=ctx.createBufferSource(),gain=ctx.createGain();
   src.buffer=this.bufferFor(kind);src.playbackRate.value=pitch;gain.gain.value=level;
-  src.connect(gain);gain.connect(kind==='coin'||kind==='chase'?this.brightBed!:this.out!);
+  src.connect(gain);gain.connect(kind==='coin'||kind==='chase'||kind==='surf-clack'||kind==='surf-land'?this.brightBed!:this.out!);
   const h:CueHandle={kind,src,gain,end:t+src.buffer.duration/pitch,cancelled:false};
   this.handles.add(h);
   src.onended=()=>{this.handles.delete(h);src.disconnect();gain.disconnect()};
@@ -365,6 +387,20 @@ export class AudioDeck{
  }
  pursuitWarning(){if(this.live()&&this.throttle('chase',.24))this.cue('chase',0,1.05)}
  trainWarning(){if(this.live()&&this.throttle('train',.24))this.cue('train',0,.99)}
+ /** Call at a rail joint, with normalized speed/intensity. Cadence follows
+  * gameplay distance; the limiter only absorbs duplicate or catch-up hits. */
+ surfClack(strength:number){
+  if(!this.live()||!Number.isFinite(strength))return;
+  if(this.ctx!.currentTime-(this.cueAt['surf-land']??-1)<.092||!this.throttle('surf-clack',.072))return;
+  const weight=cap(strength,0,1);
+  this.surfAlt=!this.surfAlt;
+  this.cue('surf-clack',0,.50+weight*.19,.975+weight*.085+(this.surfAlt?.018:-.018));
+ }
+ surfLanding(){
+  if(!this.live()||!this.throttle('surf-land',.135))return;
+  for(const h of this.handles)if(h.kind==='surf-clack'&&h.end>this.ctx!.currentTime)this.fadeCue(h);
+  this.cue('surf-land',0,.74);
+ }
  springJump(){if(!this.live())return;this.osc(207,0,.19,.056,'triangle',770);this.osc(415,.044,.19,.035,'sine',1120);this.hiss(.012,.092,.032,1300,3500,.8,'highpass')}
  jump(){if(!this.live())return;this.osc(260,0,.16,.07,'triangle',520);this.hiss(0,.12,.03,1800,4200,.6,'highpass')}
  land(hard=false){if(!this.live())return;this.osc(hard?110:140,0,.11,hard?.12:.08,'sine',55);this.hiss(0,.07,hard?.06:.035,900,300,.7)}
@@ -373,7 +409,7 @@ export class AudioDeck{
  graze(){if(!this.live())return;this.osc(170,0,.14,.09,'triangle',80);this.hiss(0,.1,.06,2600,700,1.6)}
  crash(){
   if(!this.live()||!this.throttle('crash',.21))return;
-  for(const h of this.handles)if(h.kind==='coin'||h.kind==='letter')this.fadeCue(h);
+  for(const h of this.handles)if(h.kind==='coin'||h.kind==='letter'||h.kind==='surf-clack'||h.kind==='surf-land')this.fadeCue(h);
   this.coinChain=0;this.coinNext=this.letterNext=0;this.cue('crash');
  }
  /** Higher streaks shade the crystal chord rather than produce a louder buzz. */

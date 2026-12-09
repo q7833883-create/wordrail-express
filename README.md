@@ -8,7 +8,7 @@
 
 # 词轨快线 · WORDRAIL EXPRESS
 
-**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.8.1
+**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.9.0
 
 原创单人 3D 四六级跑酷游戏，竖屏优先。真实 Three.js 场景，离线构建，无帐号和数据库。
 
@@ -28,6 +28,14 @@ npm run preview
 ```
 
 生产产物是 `dist/`，可放在任意 HTTPS 静态主机/子目录。请用 HTTP 服务器打开，不要直接双击 dist/index.html。
+
+## 列车冲浪（试跑线路）
+
+过第一道题门后，右侧红白货车会从身后超车，在双线弯道减速。切到右轨，踩到蓝台时上滑（键盘 ↑ / W），风台会把角色送到同一列车的空平板上。有折叠风帆时也可贴地经过蓝台自动起跳。错过首台，前方还有第二台，或一路留在地面。
+
+- **留在红车：** 脚底跟随列车悬挂，沿连续平板穿过短隧道，然后走前端坡道回到主线。
+- **横跳邻车：** 在提示出现时上滑，再向右滑（键盘 ↑ 后 →）。蓝色邻车与红车有独立速度，成功落稳后跑过前方字母即可取得一个当前拼词的字母，再从检修坡下车。
+- 三条路线在平直路段汇合，之后再出现题门。普通开跑的题目与线路不变。
 
 ## 铁路机关
 
@@ -62,7 +70,13 @@ v1.1 扩展到锁定版本 ECDICT 的全量四级／六级标签，私用学习�
 
 ## 测试与音频
 
-`npm test` 检查固定轨道、物理、速度曲线、学习节奏和存档。安装支持 WebGL 2 的 Chromium 后，可将其路径赋给 `CHROMIUM`，再运行 `npm run test:browser -- http://localhost:5173/`，自动验证竖屏触控和桌面键盘。设置 `RECORD=1` 可用 FFmpeg 保存连续的无声录屏。详见 TEST_REPORT.md 和 AUDIO.md。
+`npm test` 检查固定轨道、物理、速度曲线、学习节奏和存档。安装支持 WebGL 2 的 Chromium 后，可将其路径赋给 `CHROMIUM`，再运行 `npm run test:browser -- http://localhost:5173/`，自动验证竖屏触控和桌面键盘。设置 `RECORD=1` 可用 FFmpeg 保存连续的无声录屏。详见 TEST_REPORT.md 和 AUDIO.md。列车冲浪可用以下命令验证三条路线（需要启动开发服务）：
+
+```sh
+CHROMIUM=/path/to/chromium npm run test:surf -- http://localhost:5173/
+```
+
+浏览器检查涵盖 WebGL 和 Canvas、正常键盘或触控、暂停、一次字母拾取及下一道题。
 
 ## 1.2 四季铁路
 

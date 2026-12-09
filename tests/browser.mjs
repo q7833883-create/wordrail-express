@@ -58,7 +58,9 @@ async function reachQuestion(which){
 }
 const report=[];
 try {
- await p.getByRole('button',{name:'试跑线路'}).tap();
+ // Preserve the original fixed-course power/recall regression. The public
+ // button and its three new paths are covered in surf-browser.mjs.
+ await p.evaluate(()=>globalThis.__qaLegacyPractice());
  await p.waitForFunction(()=>globalThis.__qa?.z>4);
  await lane(2);await range(38);
  assert((await state()).onRoof,'entered rooftop via ramp');assert.equal((await state()).backend,'webgl2');

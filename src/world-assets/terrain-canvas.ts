@@ -1,6 +1,8 @@
 /** Projected outdoor scenery for browsers without WebGL. Uses the same
  * metres, palette blend and shoreline as the 3D route. */
 import {SEASONS,TERRAIN_CELL,WATER_LEVEL,blendHex,cssHex,edge,featureSeason,groundAt,hash,seasonBlend,seasonCoordinate,terrainRow} from './seasons';
+import type {SurfState} from '../surf';
+import {surfGroundY,surfHidesProp} from './surf-track';
 type Pt={x:number;y:number};
 type Painter={
  g:CanvasRenderingContext2D;w:number;h:number;
@@ -10,7 +12,7 @@ type Painter={
 };
 const xs=[-138,-78,-40,-25,-16,-10.6,-7.2,-4.6,4.6,7.2,10.6,13.6,19.6,31,48,83,138];
 const mids=xs.slice(1).map((x,i)=>(x+xs[i])*.5);
-export function paintTerrain(c:Painter,progress:number,time:number,start:number){
+export function paintTerrain(c:Painter,progress:number,time:number,start:number,surf?:SurfState){
  const {g,w,h}=c,world=seasonCoordinate(progress,start),q=seasonBlend(progress,start),a=SEASONS[q.a],b=SEASONS[q.b];
  const pick=(aa:number,bb:number)=>blendHex(aa,bb,q.t);
  const yH=c.p(0,0,1e6).y,horizon=pick(a.horizon,b.horizon),distant=pick(a.distant,b.distant),fog=pick(a.fog,b.fog),sunColor=pick(a.sun,b.sun);
@@ -44,7 +46,7 @@ export function paintTerrain(c:Painter,progress:number,time:number,start:number)
  // already-projected vertices so the original shape costs 391, not 1320,
  // height samples and projections.
  const meshRow=(s:number)=>{
-  const row=terrainRow(world+s),ys=xs.map(row.height);
+  const row=terrainRow(world+s),ys=surf?xs.map(x=>surfGroundY(surf,x,row.height(x),progress+s)):xs.map(row.height);
   return {ys,pts:xs.map((x,i)=>c.p(x,Math.max(ys[i],WATER_LEVEL),s))};
  };
  let outer=meshRow(22*step-4);
@@ -91,7 +93,9 @@ export function paintTerrain(c:Painter,progress:number,time:number,start:number)
  }
  const T=c.poly.bind(c),X=c.p.bind(c);
  for(const p of plants.sort((aa,bb)=>bb.z-aa.z)){
-  const {x,y,z:sz,h:H,kind,seed}=p,a0=c.p(x,y,sz),top=c.p(x,y+H,sz);
+  const {x,y,z:sz,h:H,kind,seed}=p;
+  if(surfHidesProp(surf,x,progress+sz))continue;
+  const a0=c.p(x,y,sz),top=c.p(x,y+H,sz);
   const haze=edge(3,164,sz)*.67,color=cssHex(blendHex(p.color,fog,haze));
   if(kind===2||kind===3){
    c.line(kind===3?'#8c9290':'#826444',Math.max(1,(a0.y-top.y)*.053),a0,X(x,y+H*.54,sz));

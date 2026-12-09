@@ -1,6 +1,7 @@
 import './style.css';
 import { Runner,CHASE,WIND_PAD_OFFSET,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
+import { SURF } from './surf';
 import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
@@ -13,12 +14,31 @@ const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=b
 type Phase='title'|'help'|'words'|'run'|'pause'|'count'|'over'|'settings'|'revive'|'party'|'impact';
 const wallFlash=by('wall-flash'),chaseAlert=by('chase-alert');
 let shownSwitches=0,shownWindClears=0,shownWindLaunch=-100;
+let surfContact=-100,surfJoint=0;
 let shownWall=0,shownPursuit=0,springCueAt=-100;
 const letterhud=by('letterhud'),lettersParty=by('letters-party'),impact=by('impact'),railWarning=by('rail-warning');
 const eggsUsed=new Set<string>();
 let mission:Word|undefined,missionsThisRun=0,lastLetterCount=0,letterDeck:Word[]=[];
 let spellReward:Egg|undefined,nextSpellAt=0;
 let pendingParty=false,cinematicTime=0,coinPickupPrev=0,grazeAt=-1,delayedSpeech=0,lastRailWarning=-1;
+function surfHint(){
+ const s=r.surf;
+ if(!s||r.z<s.start+10||r.z>=s.end)return '';
+ const u=r.z-s.start;
+ if(s.active&&s.route==='slow')return s.letterAwarded?'字母已到手 · 沿检修坡下车':'蓝色邻车 · 跑向前方字母';
+ if(s.active&&s.route==='red'){
+  if(s.target==='slow')return '对准邻车平板 · 落稳再跑';
+  if(r.surfTransferOpen)return '留车进隧道  ·  上滑后右滑换车';
+  return s.tubePassed?'红车出洞 · 沿前端坡道回主线':'已登红车 · 前方有隧道和邻车';
+ }
+ if(s.active)return '借风跳向红车平板';
+ if(s.departed)return r.elapsed-s.exitAt<1.65?'回到主线 · 前方准备答题':'';
+ const next=SURF.pads.find(p=>u<=p+SURF.padLength*.5);
+ if(next===undefined)return u<143?'走地面也能通关 · 前方准备答题':'';
+ if(u<next-20)return next===SURF.pads[0]?'红白货车从右边超过 · 前方蓝台上车':'还有一次机会 · 找下一个蓝台';
+ if(r.targetLane!==2)return '靠右找蓝色风台';
+ return r.windSail?'经过蓝色风台 · 风帆自动起跳':u<next-SURF.padLength*.5?'右轨蓝台 · 踩到蓝色再上滑':'现在上滑 · 跳上红车';
+}
 const PARTY_SECONDS=1.82, CRASH_SECONDS=.88;
 let phase:Phase='title';
 let world:World|undefined,r:Runner,lesson:Lesson,seed=0,forced:Word[]=[], mode=false, began=0, cueTime=0,acc=0,last=performance.now(),frame=0,nextPart=120;
@@ -66,7 +86,7 @@ function splash(){
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
  by<HTMLButtonElement>('settings').onclick=()=>{getAudio();settings(splash)};
 }
-function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>磁铁 · 护盾 · 双倍金币 · 沙漏 · 弹簧鞋<br><small>弹簧鞋持续 8 秒，上滑跳得更高；下滑还能速降</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>踩上蓝色风台时起跳，穿过前方风环<br><small>拼齐字母可获得一张风帆，贴地经过风台时会自动起飞</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>字母只在普通轨道上；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
+function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>磁铁 · 护盾 · 双倍金币 · 沙漏 · 弹簧鞋<br><small>弹簧鞋持续 8 秒，上滑跳得更高；下滑还能速降</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>踩上蓝色风台时起跳，穿过前方风环<br><small>拼齐字母可获得一张风帆，贴地经过风台时会自动起飞</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
 function syncMusic(){deck.playMusic(save.sound&&phase==='run')}
 // ---------------------------------------------------------------- settings
@@ -95,9 +115,9 @@ let settingsBack:(()=>void)|undefined;
 function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word){
  if(!world){set('help');screen.innerHTML='<div class="panel"><h2>这个浏览器未能启用 3D</h2><p>请用支持 WebGL 2 的新版浏览器打开，或在浏览器设置中启用硬件加速。</p><button class="primary" id="back">返回</button></div>';by<HTMLButtonElement>('back').onclick=splash;return}
  getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;save.intro=true;persist(save);
- seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training);lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w));
+ seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined);lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w));
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
- shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;
+ shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;surfContact=-100;surfJoint=0;
  currentSeason=-1;powerAt=-1;powerState='';powerCue=0;wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
  eggsUsed.clear();shownWall=0;shownPursuit=0;springCueAt=-100;missionsThisRun=0;coinPickupPrev=0;grazeAt=-1;lastRailWarning=-1;cinematicTime=0;delayedSpeech=0;
  const recentTerms=new Set(Array.isArray(save.spellingRecent)?save.spellingRecent.slice(0,12):[]);
@@ -345,7 +365,7 @@ function checkMission(){
   if(lastLetterCount>=mission.word.length)pendingParty=true;
  }
  letterhud.hidden=!learning.hidden;
- if(!pendingParty||!learning.hidden||r.zones.some(v=>r.z<=v.end&&v.start-r.z<Math.max(12,r.speed*.65)))return;
+ if(!pendingParty||!learning.hidden||r.surf?.active||r.zones.some(v=>r.z<=v.end&&v.start-r.z<Math.max(12,r.speed*.65)))return;
  const word=mission;spellReward=spellExtra(word.id);pendingParty=false;cinematicTime=0;gesture=undefined;acc=0;
  const sailReward=r.windSail?'':' · 风帆 ×1';
  r.windSail=true;
@@ -517,7 +537,7 @@ function tick(now:number){
    const before=r.z;r.step(1/120);if(r.dead)crashed();else events(before);
    acc-=1/120;
   }
-  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,mission:mission?.word,missionsThisRun,windSail:r.windSail,windLaunchAt:r.windLaunchAt,windClears:r.windClears,switchOpens:r.switchOpens,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
+  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,surf:r.surf,surfTransferOpen:r.surfTransferOpen,mission:mission?.word,missionsThisRun,windSail:r.windSail,windLaunchAt:r.windLaunchAt,windClears:r.windClears,switchOpens:r.switchOpens,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
   if(Math.floor(r.z)!==lastMiles){lastMiles=Math.floor(r.z);by('distance').innerHTML=lastMiles+' <span>m</span>'}
   if(r.coins!==latestCoins){latestCoins=r.coins;by('coins').textContent=String(r.coins)}
   if(coinPickupPrev!==r.coinPicks){deck.coin(r.elapsed,r.coinPicks-coinPickupPrev);coinPickupPrev=r.coinPicks;pop(by('coins'),[{scale:1.17,color:'#fff0a5'},{scale:1,color:'#fff'}],125);}
@@ -549,11 +569,19 @@ function tick(now:number){
    if(danger&&danger.id!==lastRailWarning){lastRailWarning=danger.id;deck.trainWarning();}
    const rolling=r.rollProgress!==null;if(rolling&&!wasRolling)deck.roll();wasRolling=rolling;
    if(!r.grounded&&wasGrounded)airSince=r.elapsed;
-   if(r.grounded&&!wasGrounded&&!rolling)deck.land(r.elapsed-airSince>.6);
+   const surf=r.surf,contact=surf?Math.max(surf.landedAt,surf.transferAt):-100;
+   if(contact>surfContact){surfContact=contact;deck.surfLanding()}
+   else if(r.grounded&&!wasGrounded&&!rolling)deck.land(r.elapsed-airSince>.6);
+   if(surf?.active&&surf.route){
+    const joint=Math.floor(surf.railMetres/2.85);
+    if(joint>surfJoint){surfJoint=joint;deck.surfClack(surf.route==='red'?Math.max(0,Math.min(1,(surf.redSpeed-10)/12)):.30)}
+   }
    wasGrounded=r.grounded;
    const slow=r.slowUntil>r.elapsed;deck.setRate(slow?.9:1+(r.speed-13.2)/(25-13.2)*.06);
   }
+  const routeCue=learning.hidden?surfHint():'';
   if(r.dead||phase!=='run'){/* hint hidden above */}
+  else if(routeCue){hint.textContent=routeCue;hint.hidden=false}
   else if(learning.hidden&&r.windClears===0&&r.entities.some(e=>
    e.kind==='hurdle'&&e.variant===9&&Math.abs(e.x-r.x)<1.05&&e.z-WIND_PAD_OFFSET>=r.z&&e.z-WIND_PAD_OFFSET-r.z<r.speed*1.55)){
    hint.textContent=r.windSail?'风帆就绪 · 贴地经过蓝台':'蓝台上起跳 · 沿原轨穿环';hint.hidden=false;
@@ -569,7 +597,7 @@ function tick(now:number){
   if(r.elapsed>=nextPart){if(learning.hidden&&phase==='run')note(`学习小节完成 · 已答对 ${lesson.correct} 题`,1.8);nextPart+=120}
  }
  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')&&phase!=='run'){
-  const qa=globalThis as any; if(qa.__qa)Object.assign(qa.__qa,{phase,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,lastHit:r.lastHit,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,partyFrame:phase==='party'?poseReel(r,{...quietReel,party:world?.wordPartyProgress??0},reduced()):null,letterCount:r.lettersCollected,missionsThisRun});
+  const qa=globalThis as any; if(qa.__qa)Object.assign(qa.__qa,{phase,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,lastHit:r.lastHit,surf:r.surf,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,partyFrame:phase==='party'?poseReel(r,{...quietReel,party:world?.wordPartyProgress??0},reduced()):null,letterCount:r.lettersCollected,missionsThisRun});
  }
  if(world){
   try{
@@ -588,7 +616,7 @@ try{world=new World(canvas,graphicsMode(save.graphics))}catch(e){console.warn('W
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){
- Object.assign(globalThis,{__qaSpringRun:()=>{
+ Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaSpringRun:()=>{
   start([],true,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
   r.entities.push({id:-554,kind:'power',variant:4,x:0,y:.95,z:8,length:0});
  },__qaTrafficRun:()=>{

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 const code=f=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const {Runner,RAIL}=await import(url(code('runner')));
+import {Runner,RAIL} from '../src/runner.ts';
 const {Lesson,load}=await import(url(code('study').replace("'./words'",JSON.stringify(url(code('words'))))));
 const data={};globalThis.localStorage={getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v};
 const seed=721041, save=load(), r=new Runner(seed,true), l=new Lesson(save,'4',seed,[],true);

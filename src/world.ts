@@ -16,12 +16,16 @@ import {letterGlyph,type Reel} from './world-assets/cinematics';
 import {trackCue,paintBoxes} from './world-assets/gate-signs';
 import {GateInk} from './world-assets/gate-signs-3d';
 import {applyStoryLight,lightTree} from './world-assets/story-light';
+import {SurfInk} from './world-assets/surf-3d';
+import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
+import {SurfTerrain} from './world-assets/surf-terrain';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
  private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
  private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
+ private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
@@ -57,7 +61,8 @@ export class World {
   lightTree(this.hero.root,true);
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
-  const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);this.resize();
+  const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
+  this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
  }
  get needsResize(){return this.viewportDirty||this.ratioDirty}
  get renderScale(){return this.ratio}
@@ -65,7 +70,7 @@ export class World {
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
  get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
- reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset()}
+ reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.spurPan=this.spurPull=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset();this.surfTerrain?.reset()}
  reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
  private resize(){
   if(!this.needsResize)return;
@@ -92,22 +97,29 @@ export class World {
   // Use the same roof/ramp contact as physics and Canvas, without rescanning
   // all entities or independently rounding the supported roof width.
   const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
-  if(this.first){this.camX=r.x*.21;this.level=g*.67;this.first=false}
+  const surf=surfView(r,reduced);
+  if(this.first){this.camX=r.x*.21+surf.pan;this.level=g*.67;this.spurPan=surf.pan;this.spurPull=surf.extra;this.first=false}
+  this.spurPan=surfDamp(this.spurPan,surf.pan,9.8,step);
+  this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
   this.camX=T.MathUtils.damp(this.camX,r.x*.22,5.8,step);
+  const shift=Math.max(this.spurPan,surf.minimum),cameraX=this.camX+shift;
   this.level=T.MathUtils.damp(this.level,g*.66,g>this.level?3.8:3.2,step);
   const spring=this.payout?payoutSpring(r.elapsed-this.payout.at,reduced):0;
-  c.position.set(this.camX,this.y0+this.level+.035*spring,this.cameraDistance-.14*spring);
-  this.cameraLook.set(this.camX*.46,c.position.y-20*Math.tan(this.pitch),c.position.z-20);
+  c.position.set(cameraX,this.y0+this.level+.035*spring+this.spurPull*SURF_LENS.lift,this.cameraDistance-.14*spring+this.spurPull*SURF_LENS.back);
+  this.cameraLook.set(this.camX*.46+shift*(.46+surf.aim*SURF_LENS.look),c.position.y-20*Math.tan(this.pitch),c.position.z-20);
   c.lookAt(this.cameraLook);c.updateMatrixWorld();
   this.env!.tick(r.z,r.elapsed,c,this.startSeason);
+  this.surfTerrain!.update(this.env!.groups,r);
   const hero=this.hero!,fx=this.trackReel!;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
   hero.tick(r,step,g);fx.apply(hero,r,reel,reduced);
   // Chase is independent of the question. Keep blocking only the
   // separate staged celebrations and standard crash animation.
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
-  draw.begin();fx.begin();for(const e of r.entities){
+  const spurs=this.surfInk!;
+  draw.begin();fx.begin();spurs.begin();surfSidings(spurs,r);for(const e of r.entities){
    if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
+   if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX);continue}
    const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;
    switch(e.kind){case 'train':train(draw,e.x,z,e.y,L,e.variant??0,!!e.incoming);
     if(e.incoming)fx.headlight(e.x,z-L*.5,e.y,r.z>=e.incoming.start);
@@ -138,7 +150,7 @@ export class World {
   else if(this.learningMarker==='sign'&&zz>-3&&zz<136)stationSign(draw,zz);
   this.gateInk!.render(cue,this.gateOptions,this.gateVerdict);
   if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
-  draw.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
+  draw.end();spurs.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
  }
  /** Geometry snapshot for viewport tests, not a drawing path. */
  gateLayout(r:Runner){

@@ -5,7 +5,7 @@ const compile=(f)=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',imp
 const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
 const {WORDS}=await import(wordsUrl);
-const {Runner,RAIL}=await import(url(compile('runner')));
+import {Runner,RAIL} from '../src/runner.ts';
 const {Lesson,LEARNING_DELAY,bank,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});

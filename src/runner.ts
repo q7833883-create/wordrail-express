@@ -1,3 +1,4 @@
+import {SURF,clampSurf,exitCenter,exitHeight,makeSurf,railBounce,railLength,railRear,railX,surfRailX,type SurfRoute,type SurfShape,type SurfState} from './surf.ts';
 /** 词轨快线 / deterministic, DOM-free railway simulation.
  * Units: metres, seconds. +z is forwards. Feet at y. All entity positions
  * are centres in z; ramp surfaces rise along +z unless variant === 2.
@@ -5,7 +6,7 @@
  */
 export type Action = 'left'|'right'|'jump'|'slide';
 export type IncomingTrain = {speed:number;start:number;initialZ:number};
-export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared'};
+export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute};
 export type LetterEvent = {index:number;serial:number;at:number};
 export type Zone = {id:number;kind:'teach'|'quiz';start:number;end:number;line:number;reveal?:number};
 const POWER_KIND=['magnet','shield','double','slow','spring'] as const;
@@ -268,6 +269,7 @@ export class Runner {
   roofs=0;roofGapCrossings=0;lastHit='';lastCoinTime=-100;lastHitTime=-100;roofLandedAt=-100;
   entities:Entity[]=[];zones:Zone[]=[];sections:SectionInfo[]=[];
   seed:number;training:boolean;
+  surf?:SurfState;
   featherTicket=false;
   mintStamp=false;
   windSail=false;windLaunchAt=-100;windRewardAt=-100;
@@ -294,10 +296,11 @@ export class Runner {
   private eligibleHurdles=0;
   private recycled:Live[]=[];private recentlyOnRoof=false;private airborneFromRoof=false;
   private hadGap=false;private lastRoofId=-1;private phaseSection=0;
-  constructor(seed:number,training=false){
+  constructor(seed:number,training=false,surfTrial=false){
     this.seed=seed>>>0;this.random=rng32(this.seed);this.training=training;
     this.addPiece(makeRoof(2,0,true));
     this.addQuiz();
+    if(training&&surfTrial){this.addSurf();this.addQuiz();}
     this.untilZone=2;
     this.extend();
   }
@@ -305,6 +308,14 @@ export class Runner {
   action(a:Action){
     if(this.dead)return;
     if(a==='left'||a==='right'){
+      const ss=this.surf;
+      if(ss?.active&&ss.target){
+        if(a==='right'&&ss.route==='red'&&ss.target==='red'&&this.canSurfTransfer()){
+          if(this.grounded)ss.rightIntent=this.elapsed;
+          else ss.target='slow';
+        }
+        return;
+      }
       const dir=a==='left'?-1:1,next=this.targetLane+dir;
       if(next<0||next>2){
         this.wallIntent=dir;
@@ -342,6 +353,7 @@ export class Runner {
     const boosted=this.springUntil>this.elapsed;
     if(boosted)this.springBoostAt=this.elapsed;
     this.hadGap=false;this.grounded=false;this.onRoof=false;this.surface='air';this.vy=boosted?POWER.springJumpSpeed:RAIL.jumpSpeed;
+    if(this.surf?.route==='red'&&this.surf.target==='red'&&this.elapsed-this.surf.rightIntent<.25&&this.canSurfTransfer())this.surf.target='slow';
     this.coyote=0;this.jumpBuffer=0;this.slideTime=0;this.landRoll=false;this.sliding=false;this.rollProgress=null;this.rollBuffer=0;
   }
   /** The answer bonus is minted only after crossing.
@@ -356,11 +368,13 @@ export class Runner {
    * same index returns in the next safe slot. The UI owns text/sound. */
   setLetterTarget(length:number){
     for(let i=this.entities.length-1;i>=0;i--)if(this.entities[i].kind==='letter')this.removeAt(i);
+    if(this.surf)this.surf.letterId=0;
     this.letterTarget=Number.isFinite(length)?Math.floor(bound(length,0,40)):0;
     this.lettersCollected=0;this.lastLetter=null;this.activeLetter=0;this.letterLastSlot=-Infinity;
     this.placeLetter();
   }
   private placeLetter(){
+    if(this.surf&&this.z>=this.surf.start&&this.z<this.surf.end)return;
     if(!this.letterTarget||this.lettersCollected>=this.letterTarget||this.activeLetter)return;
     const slot=this.letterSlots.find(s=>{
       const dist=Math.abs(s.lane-this.targetLane);
@@ -391,6 +405,7 @@ export class Runner {
       const e=this.entities[i],half=(e.length??0)*.5;
       if((e.kind==='train'||e.kind==='ramp'||e.kind==='hurdle'||e.kind==='bar')&&e.z-half<this.z+34&&e.z+half>this.z-3)this.removeAt(i);
     }
+    if(this.surf?.active){this.surf.active=false;this.surf.departed=true;this.surf.target=null;}
     this.dead=false;this.revives++;this.lastHit='revive';
     this.y=0;this.vy=0;this.surfaceY=0;this.grounded=true;this.onRoof=false;this.surface='ground';
     this.airborneFromRoof=false;this.recentlyOnRoof=false;this.hadGap=false;
@@ -408,7 +423,7 @@ export class Runner {
   private add(kind:Entity['kind'],x:number,z:number,y:number,length:number,variant=0,appearsAt?:number){
     const e=this.recycled.pop()??({} as Live);
     e.id=++this.id;e.kind=kind;e.x=x;e.z=z;e.y=y;e.length=length;e.variant=variant;e.hit=false;e.contacting=false;e.appearsAt=appearsAt;e.incoming=undefined;e.oldZ=undefined;
-    e.windState=undefined;
+    e.windState=undefined;e.surf=undefined;e.endX=undefined;e.surfRail=undefined;
     this.entities.push(e);
     return e;
   }
@@ -466,7 +481,7 @@ export class Runner {
         this.addQuiz();this.untilZone=2;
         continue;
       }
-      const slot=this.zoneIndex;
+      const slot=this.zoneIndex-(this.surf?1:0);
       if(this.untilZone===2){
         // Training always presents pickup in the easy-to-find central lane.
         this.addPiece(shortLink(slot,this.training?1:Math.floor(this.random()*3) as Lane,!this.training&&this.seed%3===1));
@@ -581,9 +596,84 @@ export class Runner {
       this.windSail=false;this.jumpNow();
     }
     // Aim at the same ring while track speed and the launch point vary.
-    const flight=(e.z-this.z)/this.speed;
-    this.vy=(WIND_RING_HEIGHT-.8-this.y)/flight+.5*RAIL.gravity*flight;
+    this.windImpulse(WIND_RING_HEIGHT-.8,(e.z-this.z)/this.speed);
     e.windState='launched';this.windLaunchAt=this.elapsed;
+  }
+
+  private windImpulse(height:number,flight:number){
+    this.vy=(height-this.y)/flight+.5*RAIL.gravity*flight;
+  }
+  private addSurf(){
+    const q=this.surf=makeSurf(this.nextEnd);
+    for(const route of ['red','slow'] as const){
+      const x=railX(route),rear=railRear(q,route);
+      const deck=this.add('train',x,rear+railLength(route)*.5,0,railLength(route),0,q.start);
+      deck.surf=`${route}-deck`;deck.surfRail=route;
+      const wagon=this.add('train',x,rear-6.65,0,12.8,0,q.start);
+      wagon.surf=`${route}-cargo`;wagon.surfRail=route;
+      const cab=this.add('train',x,rear-18.2,0,9.2,0,q.start);
+      cab.surf=`${route}-cab`;cab.surfRail=route;
+      const exit=this.add('ramp',x,rear+railLength(route)+SURF.exitLength*.5,0,SURF.exitLength,2,q.start);
+      exit.surf='exit';exit.surfRail=route;exit.endX=SURF.padX;
+    }
+    for(const off of SURF.pads){
+      this.add('sign',SURF.padX,q.start+off,0,SURF.padLength,0,q.start).surf='pad';
+    }
+    this.add('sign',SURF.redX,q.start+SURF.tubeNear+SURF.tubeLength*.5,0,SURF.tubeLength,0,q.start).surf='tube';
+    this.sections.push({id:this.serial++,name:'列车冲浪 · 红色货运支线',start:q.start,end:q.end,entryMask:FLAT,exitMask:FLAT,entryY:EMPTY_HEIGHTS(),exitY:EMPTY_HEIGHTS(),actions:['right','jump']});
+    this.nextEnd=q.end;this.flatExit=FLAT;
+  }
+  get surfTransferOpen(){return this.canSurfTransfer()}
+  private canSurfTransfer(){
+    const q=this.surf;
+    if(!q?.active||q.route!=='red'||q.target!=='red'||this.elapsed-q.landedAt<.26)return false;
+    const redLocal=this.z-q.redRear;
+    const predicted=this.z-q.slowRear+(this.speed-SURF.slowV)*.83;
+    return redLocal<SURF.redLength-4&&predicted>=.9&&predicted<=SURF.slowLength-8;
+  }
+  private moveSurf(dt:number){
+    const q=this.surf;if(!q||this.z<q.start||this.z>q.end+35)return;
+    q.time+=dt;
+    const cruise=38+(10.4-38)*clampSurf((q.time-2.4)/1.40);
+    // The bend is visible in the siding; the same consist then accelerates,
+    // even on the ground path after both boarding opportunities have closed.
+    const accelerate=q.landedAt>=0||this.z>=q.start+SURF.pads[1]+13;
+    q.redSpeed=accelerate?Math.min(22.2,q.redSpeed+4.0*dt):cruise;
+    q.redRear+=q.redSpeed*dt;q.slowRear+=SURF.slowV*dt;
+    const age=this.elapsed-q.landedAt;
+    q.pullback=q.active&&age>=0?clampSurf(age/.28)*clampSurf((2.25-age)/.88):0;
+    if(q.active&&q.route)q.railMetres+=(q.route==='red'?q.redSpeed:SURF.slowV)*dt;
+    if(q.route==='red'&&q.active&&this.z>=q.start+SURF.tubeNear&&this.z<=q.start+SURF.tubeNear+SURF.tubeLength)q.tubePassed=true;
+    if(!q.letterId&&!q.letterAwarded&&this.lettersCollected<this.letterTarget&&q.time>=.24&&this.z<q.end-20){
+      const l=this.add('letter',SURF.slowX,q.slowRear+39,RAIL.roof+1.16,0,this.lettersCollected,q.start);
+      l.surfRail='slow';q.letterId=l.id;
+    }
+    for(const e of this.entities){
+      if(e.id===q.letterId){
+        e.z=q.slowRear+39;e.x=surfRailX('slow',e.z-q.start);e.y=RAIL.roof+1.16+railBounce(q,'slow',this.elapsed);
+      }
+      const route=e.surfRail;
+      if(!route||!e.surf)continue;
+      const rear=railRear(q,route),len=railLength(route);
+      if(e.surf.endsWith('deck'))e.z=rear+len*.5;
+      else if(e.surf.endsWith('cargo'))e.z=rear-6.65;
+      else if(e.surf.endsWith('cab'))e.z=rear-18.2;
+      else if(e.surf==='exit')e.z=rear+len+SURF.exitLength*.5;
+      e.x=surfRailX(route,e.z-q.start);e.y=railBounce(q,route,this.elapsed);
+    }
+  }
+  private attemptSurfLaunch(){
+    const q=this.surf;
+    if(!q||q.active||q.departed||this.z<q.start||this.z>=q.end||Math.abs(this.x-SURF.padX)>1)return;
+    const which=SURF.pads.findIndex(p=>Math.abs(this.z-q.start-p)<=SURF.padLength*.5);
+    if(which<0||which<=q.launchPad)return;
+    if(!(this.vy>0&&this.y<1.5)){
+      if(!this.windSail||!this.grounded||this.y>.1)return;
+      this.windSail=false;this.jumpNow();
+    }
+    q.launchPad=which;q.launchAt=this.elapsed;q.active=true;q.target='red';
+    // Shared wind impulse/jump integrator, with extra lift for the flatbed.
+    this.windImpulse(RAIL.roof+.77,.44);
   }
   private tick(dt:number){
     const oldX=this.x,oldY=this.y,oldZ=this.z,wasGrounded=this.grounded,wasRoof=this.onRoof;
@@ -593,9 +683,14 @@ export class Runner {
     this.elapsed+=dt;
     this.stumble=Math.max(0,this.stumble-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
     const slow=this.slowUntil>this.elapsed?POWER.slowFactor:1;
-    const target=targetSpeed(this.z)*(this.stumble>0?.85:1)*slow;
-    this.speed+=bound(target-this.speed,-dt*10,dt*(this.stumble>0?4.4:2.7));
+    const q=this.surf;
+    const mounted=q?.active&&q.route;
+    const trainV=mounted?(mounted==='red'?q!.redSpeed:SURF.slowV):0;
+    const target=mounted?trainV+7.4:targetSpeed(this.z)*(this.stumble>0?.85:1)*slow;
+    if(mounted)this.speed=target; // Platform motion + the player's running pace.
+    else this.speed+=bound(target-this.speed,-dt*10,dt*(this.stumble>0?4.4:2.7));
     this.z+=this.speed*dt;
+    this.moveSurf(dt);
     for(const entity of this.entities){
       const e=entity as Live, move=e.incoming;
       if(!move)continue;
@@ -605,7 +700,14 @@ export class Runner {
       const limit=move.start+(e.length??0)*.5+1.1;
       e.z=Math.max(limit,e.z-move.speed*dtActive);
     }
-    const dx=LX[this.targetLane]-this.x;
+    let aimX=LX[this.targetLane];
+    if(q?.active&&q.target){
+      const route=q.target,front=railRear(q,route)+railLength(route);
+      // Aim ahead by the amount lateral smoothing trails the real slope.
+      aimX=exitCenter(railX(route),SURF.padX,(this.z-front+.44)/SURF.exitLength);
+      if(!q.route&&this.vy>0&&this.y<RAIL.roof-.12)aimX=Math.min(aimX,3.84);
+    }
+    const dx=aimX-this.x;
     this.x+=Math.abs(dx)<.001?dx:bound(dx*(1-Math.exp(-18.7*dt)),-dt*17,dt*17);
     this.touchWall();
     this.groundLane=this.lane=laneOf(this.x);
@@ -617,21 +719,23 @@ export class Runner {
       this.y+=this.vy*dt;
     }
     const cap=wasGrounded?oldY+.13:Math.max(oldY,this.y)+.045;
-    let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,physicalRoofUnder=false;
+    let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,physicalRoofUnder=false,support:Entity|undefined;
     for(const e of this.entities){
       if((e.kind!=='train'&&e.kind!=='ramp')||e.incoming)continue;
+      if(e.surf&&(!q?.active||!e.surfRail||!(e.surf.endsWith('deck')||e.surf==='exit'&&e.surfRail===q.route)))continue;
       const len=e.length??1,near=e.z-len*.5;
       const train=e.kind==='train';
       // The visible roof is 2.42 m wide. A descending foot inside that
       // surface must land before the slightly wider body hitbox can graze.
-      const supportHalfWidth=train?RAIL.roofHalfWidth:1.042;
-      if(this.z<near-.006||this.z>near+len+.006||Math.abs(this.x-e.x)>supportHalfWidth)continue;
-      if(e.kind==='train')physicalRoofUnder=true;
+      const supportHalfWidth=train||e.surf==='exit'?RAIL.roofHalfWidth:1.042;
       const t=bound((this.z-near)/len,0,1);
-      const h=e.y+RAIL.roof*(e.kind==='train'?1:e.variant===2?1-t:t);
+      const floorX=e.endX===undefined?e.x:exitCenter(e.x,e.endX,t);
+      if(this.z<near-.006||this.z>near+len+.006||Math.abs(this.x-floorX)>supportHalfWidth)continue;
+      if(e.kind==='train')physicalRoofUnder=true;
+      const h=e.surf==='exit'?exitHeight(e.y+RAIL.roof,t):e.y+RAIL.roof*(e.kind==='train'?1:e.variant===2?1-t:t);
       const landingEdge=train&&!wasGrounded&&this.vy<=0&&oldY>=h-ROOF_LAND_GRACE&&this.y<=h+.005;
       if(h>cap&&!landingEdge||h<floor-1e-6)continue;
-      floor=h;tag=e.kind==='train'?'roof':'ramp';floorId=e.id;
+      floor=h;tag=e.kind==='train'?'roof':'ramp';floorId=e.id;support=e;
     }
     if(this.airborneFromRoof&&!physicalRoofUnder)this.hadGap=true;
     this.surfaceY=floor;
@@ -647,6 +751,17 @@ export class Runner {
       }else this.sinceGround+=dt;
       if(this.sinceGround>.1)this.recentlyOnRoof=false;
     }
+    if(q?.active&&this.grounded){
+      const line=support?.surfRail;
+      if(line&&support?.surf?.endsWith('deck')&&q.route!==line){
+        q.route=line;q.target=line;
+        if(line==='red')q.landedAt=this.elapsed;
+        else q.transferAt=this.elapsed;
+      }else if(!support&&this.y<=.01){
+        q.active=false;q.target=null;
+        if(q.route){q.departed=true;q.exitAt=this.elapsed;}
+      }
+    }
     this.onRoof=this.grounded&&tag==='roof';
     this.surface=this.grounded?tag:'air';
     if(this.onRoof && (!wasRoof||floorId!==this.lastRoofId)){
@@ -659,6 +774,7 @@ export class Runner {
     if(this.grounded){
       this.recentlyOnRoof=this.onRoof;this.sinceGround=0;this.airborneFromRoof=false;this.hadGap=false;
     }
+    this.attemptSurfLaunch();
     if(this.jumpBuffer>0&&this.grounded)this.jumpNow();
     if(this.grounded&&this.slideTime<=0&&this.rollBuffer>0)this.rollNow(.68);
     this.sliding=this.slideTime>0||this.landRoll;
@@ -674,6 +790,21 @@ export class Runner {
     const attraction=wordMagnet?POWER.wordAttractionDistance:POWER.attractionDistance;
     for(let i=this.entities.length-1;i>=0;i--){
       const e=this.entities[i] as Live,len=e.length??0,near=e.z-len*.5,far=e.z+len*.5;
+      if(e.surf){
+        if(q&&this.z>q.end+35)this.removeAt(i);
+        continue; // Surf sidings are outside the ground lane; only deck/support interacts.
+      }
+      if(e.id===q?.letterId){
+        if(q.letterAwarded||this.z>q.end||this.lettersCollected>=this.letterTarget){
+          q.letterId=0;this.removeAt(i);
+        }else if(q.route==='slow'&&q.active&&e.variant===this.lettersCollected&&
+          sweptPickup(e,oldX,oldY,oldZ,x1,y1,this.z,1.12,lead,tail,foot,reach)){
+          q.letterAwarded=true;q.letterId=0;
+          this.lastLetter={index:this.lettersCollected++,serial:++this.letterSerial,at:this.elapsed};
+          this.removeAt(i);
+        }
+        continue;
+      }
       if(far<this.z-16){this.removeAt(i);continue;}
       if(e.kind==='hurdle'&&e.variant===8&&!inQuiz){
         const plateZ=e.z-6;
