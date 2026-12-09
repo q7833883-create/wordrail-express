@@ -2,9 +2,9 @@
  * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
  */
 import * as T from 'three';
-import {WIND_PAD_OFFSET,WIND_RING_HEIGHT,type Runner} from './runner';
+import {WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
-import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
+import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
 import {Courier} from './world-assets/courier';
 import {ScenicCanvas} from './world-assets/scenic-canvas';
@@ -16,12 +16,18 @@ import {letterGlyph,type Reel} from './world-assets/cinematics';
 import {trackCue,paintBoxes} from './world-assets/gate-signs';
 import {GateInk} from './world-assets/gate-signs-3d';
 import {applyStoryLight,lightTree} from './world-assets/story-light';
+import {SurfInk} from './world-assets/surf-3d';
+import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
+import {SurfTerrain} from './world-assets/surf-terrain';
+import {boardView,SKATE} from './world-assets/skate-board';
+import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
  private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
  private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
+ private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
@@ -57,7 +63,8 @@ export class World {
   lightTree(this.hero.root,true);
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
-  const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);this.resize();
+  const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
+  this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
  }
  get needsResize(){return this.viewportDirty||this.ratioDirty}
  get renderScale(){return this.ratio}
@@ -65,7 +72,7 @@ export class World {
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
  get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
- reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset()}
+ reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.spurPan=this.spurPull=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset();this.surfTerrain?.reset()}
  reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
  private resize(){
   if(!this.needsResize)return;
@@ -92,22 +99,60 @@ export class World {
   // Use the same roof/ramp contact as physics and Canvas, without rescanning
   // all entities or independently rounding the supported roof width.
   const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
-  if(this.first){this.camX=r.x*.21;this.level=g*.67;this.first=false}
+  const surf=surfView(r,reduced);
+  if(this.first){this.camX=r.x*.21+surf.pan;this.level=g*.67;this.spurPan=surf.pan;this.spurPull=surf.extra;this.first=false}
+  this.spurPan=surfDamp(this.spurPan,surf.pan,9.8,step);
+  this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
   this.camX=T.MathUtils.damp(this.camX,r.x*.22,5.8,step);
+  const shift=Math.max(this.spurPan,surf.minimum),cameraX=this.camX+shift;
   this.level=T.MathUtils.damp(this.level,g*.66,g>this.level?3.8:3.2,step);
   const spring=this.payout?payoutSpring(r.elapsed-this.payout.at,reduced):0;
-  c.position.set(this.camX,this.y0+this.level+.035*spring,this.cameraDistance-.14*spring);
-  this.cameraLook.set(this.camX*.46,c.position.y-20*Math.tan(this.pitch),c.position.z-20);
+  c.position.set(cameraX,this.y0+this.level+.035*spring+this.spurPull*SURF_LENS.lift,this.cameraDistance-.14*spring+this.spurPull*SURF_LENS.back);
+  this.cameraLook.set(this.camX*.46+shift*(.46+surf.aim*SURF_LENS.look),c.position.y-20*Math.tan(this.pitch),c.position.z-20);
   c.lookAt(this.cameraLook);c.updateMatrixWorld();
   this.env!.tick(r.z,r.elapsed,c,this.startSeason);
+  this.surfTerrain!.update(this.env!.groups,r);
   const hero=this.hero!,fx=this.trackReel!;
+  const board=reel.crash===null&&reel.party===null?boardView(r):null;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
-  hero.tick(r,step,g);fx.apply(hero,r,reel,reduced);
+  hero.tick(r,step,g);
+  if(board?.stance){
+   // Render-only plants: stagger both flat soles onto the deck rather than
+   // letting the normal running cycle appear to kick the board away.
+   hero.root.position.y=r.y+SKATE.top-.154;
+   hero.root.rotation.x=board.pitch;hero.root.rotation.z*=reduced?.14:.32;
+   hero.body.position.y=-.016;hero.body.rotation.x=0;
+   hero.torso.rotation.x=-.115;hero.torso.rotation.y=-.092;
+   for(let i=0;i<2;i++){
+    const side=i?1:-1,a=i?.245:-.48,b=i?.29:.22;
+    hero.thigh[i].rotation.x=a;hero.shin[i].rotation.x=b;hero.sock[i].rotation.x=-a-b;
+    hero.upper[i].rotation.x=i?-.23:-.40;hero.upper[i].rotation.z=side*.42;
+    hero.fore[i].rotation.x=.58;
+   }
+  }else if(board)hero.root.position.y+=.087;
+  if(r.featherGliding&&!r.sliding&&r.rollProgress===null&&reel.crash===null&&reel.party===null){
+   hero.torso.rotation.x=-.15;
+   for(let i=0;i<2;i++){
+    const side=i?1:-1;
+    hero.upper[i].rotation.x=i?-.20:-.35;hero.upper[i].rotation.z=side*(reduced?.67:.86);
+    hero.fore[i].rotation.x=.36;
+    if(!board){
+     hero.thigh[i].rotation.x=i?.34:.49;
+     hero.shin[i].rotation.x=i?.63:.78;
+     hero.sock[i].rotation.x=-.15;
+    }
+   }
+  }
+  fx.apply(hero,r,reel,reduced);
   // Chase is independent of the question. Keep blocking only the
   // separate staged celebrations and standard crash animation.
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
-  draw.begin();fx.begin();for(const e of r.entities){
+  const spurs=this.surfInk!;
+  draw.begin();fx.begin();spurs.begin();
+  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch);
+  surfSidings(spurs,r);for(const e of r.entities){
    if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
+   if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX,r.surf);continue}
    const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;
    switch(e.kind){case 'train':train(draw,e.x,z,e.y,L,e.variant??0,!!e.incoming);
     if(e.incoming)fx.headlight(e.x,z-L*.5,e.y,r.z>=e.incoming.start);
@@ -121,10 +166,18 @@ export class World {
      draw.add('box',0x1a9f98,e.x,.90,z,1.8,.12,.24);
     }else if(e.variant===9){
      const padZ=z-WIND_PAD_OFFSET;
-     draw.add('disc',0x3768a6,e.x,.10,padZ,2.05,.20,2.05);
-     draw.add('disc',0x254055,e.x,.205,padZ,1.64,.04,1.64);
-     windStrokes(e.x,z,padZ,WIND_RING_HEIGHT,reduced?0:r.elapsed,e.windState,
-      (color,x1,y1,z1,x2,y2,z2,width)=>draw.beam(color,x1,y1,z1,x2,y2,z2,width));
+     const beam=(color:number,x1:number,y1:number,z1:number,x2:number,y2:number,z2:number,width:number)=>draw.beam(color,x1,y1,z1,x2,y2,z2,width);
+     if(padZ>-WIND_PAD_HALF-4){
+      const age=r.ringPadId===e.id?r.elapsed-r.ringPadBounceAt:Infinity;
+      paintSpringPad((x,y,z,w,h,l,front,top)=>{
+       draw.add('box',front,x,y+h*.47,z,w,h*.94,l);
+       draw.add('box',top,x,y+h*.959,z,w*.999,h*.082,l*.999);
+      },(color,x1,y1,z1,x2,y2,z2,width)=>{
+       if(color===PAD_ARROW)draw.add('box',color,(x1+x2)*.5,y1,(z1+z2)*.5,width,.004,Math.hypot(x2-x1,z2-z1),0,Math.atan2(x2-x1,z1-z2));
+       else beam(color,x1,y1,z1,x2,y2,z2,width);
+      },e.x,padZ,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_TOP,age,reduced);
+     }
+     windStrokes(e.x,z,WIND_RING_HEIGHT,e.windState,beam);
     }
     hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
    case 'coin':coin(draw,e.x,z,e.y+.055*Math.sin(r.elapsed*3.1+e.id),r.elapsed);break;
@@ -138,7 +191,7 @@ export class World {
   else if(this.learningMarker==='sign'&&zz>-3&&zz<136)stationSign(draw,zz);
   this.gateInk!.render(cue,this.gateOptions,this.gateVerdict);
   if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
-  draw.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
+  draw.end();spurs.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
  }
  /** Geometry snapshot for viewport tests, not a drawing path. */
  gateLayout(r:Runner){

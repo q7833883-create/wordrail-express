@@ -1,10 +1,10 @@
 {
   "name": "wordrail-express",
-  "version": "1.8.1",
+  "version": "1.10.1",
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --experimental-strip-types tests/runner.test.mjs && node tests/study.test.mjs && node tests/distractors.test.mjs && node tests/recall.test.mjs && node tests/journey.mjs && node --experimental-strip-types tests/seasons.test.mjs && node tests/audio.test.mjs && node tests/audio-pack.test.mjs && node tests/word-eggs.test.mjs && node --experimental-strip-types tests/gate-anchor.test.mjs && node --experimental-strip-types tests/graphics-budget.test.mjs && node --experimental-strip-types tests/story-light.test.mjs && node tests/render-surfaces.test.mjs && node --experimental-strip-types tests/word-display.test.mjs",
+    "test": "node --experimental-strip-types tests/runner.test.mjs && node --experimental-strip-types tests/first-drive.test.mjs && node --experimental-strip-types tests/boost-boarding.test.mjs && node --experimental-strip-types tests/ring-pad.test.mjs && node --experimental-strip-types tests/surf.test.mjs && node --experimental-strip-types tests/study.test.mjs && node tests/distractors.test.mjs && node tests/recall.test.mjs && node --experimental-strip-types tests/journey.mjs && node --experimental-strip-types tests/seasons.test.mjs && node tests/audio.test.mjs && node tests/surf-audio.test.mjs && node tests/audio-pack.test.mjs && node tests/word-eggs.test.mjs && node --experimental-strip-types tests/gate-anchor.test.mjs && node --experimental-strip-types tests/graphics-budget.test.mjs && node --experimental-strip-types tests/story-light.test.mjs && node tests/render-surfaces.test.mjs && node --experimental-strip-types tests/word-display.test.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
@@ -15,7 +15,9 @@
     "test:gates": "node tests/gate-browser.mjs",
     "test:spring": "node tests/spring-browser.mjs",
     "test:chase-quiz": "node tests/chase-quiz-browser.mjs",
-    "postinstall": "node tools/voice-assets.mjs restore"
+    "postinstall": "node tools/voice-assets.mjs restore",
+    "test:surf": "node tests/surf-browser.mjs",
+    "test:newcomer": "node tests/newcomer-browser.mjs"
   },
   "keywords": [],
   "author": "",

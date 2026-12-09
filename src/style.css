@@ -203,3 +203,36 @@
 
 .power-chip.wind,#powerannounce[data-theme=wind]{color:#c3edff;border:1px solid #87cded;background:#102f46f2}
 .panel .route-challenge{font-size:14px;color:#b6e5ee}
+
+/* New-driver UI: the road is the tutorial, and active perks don't require reading. */
+#app[data-beginner="true"] :is(#seasonHud,#dailyHud){visibility:hidden}
+#app[data-beginner="true"] #pause{margin-left:auto}
+#runnerhint[data-step]{font-size:clamp(14px,3.8vw,18px);font-weight:810;padding:8px 16px;background:#122d32ef;color:#f3faf4;border-color:#a9d3b67a}
+#runnerhint[data-step="jump"]{color:#ffe3a4;border-color:#dbb774a1}
+#powers{left:12px;right:12px;bottom:calc(9px + env(safe-area-inset-bottom));width:auto;transform:none;gap:4px;justify-content:flex-start}
+#powers .power-chip{display:block;width:34px;height:34px;padding:0;border:0;border-radius:50%;color:#b8f7ea;background:#08282dec;box-shadow:0 2px 6px #071e27a6}
+#powers .power-chip:is(.spring,.feather){color:#baf7d4}
+#powers .power-chip.slow{color:#d9c2ff}
+#powers .power-chip.shield{color:#a8dcff}
+#powers .power-chip:is(.double,.mint){color:#ffe19d}
+#powers .power-chip.sail{color:#9ed5ff}
+#powers svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor}
+.power-glyph{stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.power-track{stroke-opacity:.25;stroke-width:2}
+.power-left{stroke-width:2.5;stroke-linecap:round;stroke-dasharray:var(--power-left,1) 1}
+#app:has(#powers:not([hidden])) #letterhud{bottom:calc(51px + env(safe-area-inset-bottom))}
+#app:has(#runnerhint:not([hidden])) #powers{bottom:calc(59px + env(safe-area-inset-bottom))}
+#app:has(#runnerhint:not([hidden])):has(#powers:not([hidden])) #letterhud{bottom:calc(102px + env(safe-area-inset-bottom))}
+#powerannounce{bottom:calc(54px + env(safe-area-inset-bottom));max-width:calc(100% - 18px);font-size:13px}
+#app:has(#letterhud:not([hidden])) #powerannounce{bottom:calc(96px + env(safe-area-inset-bottom))}
+#app:has(#runnerhint:not([hidden])) #powerannounce{bottom:calc(102px + env(safe-area-inset-bottom))}
+#app:has(#runnerhint:not([hidden])):has(#letterhud:not([hidden])):has(#powers:not([hidden])) #powerannounce{bottom:calc(145px + env(safe-area-inset-bottom))}
+#powers .power-chip.board{color:#f5c684}
+#powers .power-chip.glide{color:#c8eaff}
+@media(max-width:360px){
+ #powers{left:9px;right:9px;gap:4px}
+ #powers .power-chip{width:29px;height:29px}
+}
+#app:has(#learning:not([hidden])) #combo{visibility:hidden}
+
+.vocab-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:var(--muted);font-size:12px}.vocab-mode .chips{margin:0;gap:5px}.vocab-mode button{min-height:36px;min-width:55px}
