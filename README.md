@@ -10,7 +10,7 @@
 
 原名「词轨快线」。仅更换显示名称和图标，下载地址与学习进度不变。
 
-**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.13.5
+**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.13.6
 
 原创单人 3D 四六级跑酷游戏，竖屏优先。真实 Three.js 场景，离线构建，无帐号和数据库。
 

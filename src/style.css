@@ -116,11 +116,13 @@
 .letter-slots .found{color:#28174a;background:#e3c7ff;border-color:#ffecff;box-shadow:0 0 8px #af89e575}
 #letterhud strong{color:#f3e2ff}
 #letters-party,#impact{position:absolute;inset:0;pointer-events:none;z-index:3;text-align:center;overflow:hidden}
+#letters-party.is-fading{background:none;box-shadow:none}
+#letters-party.is-fading .word-ribbon b{animation:none}
 #letters-party{background:radial-gradient(ellipse at 50% 52%,#fff3a234,transparent 63%);box-shadow:inset 0 0 56px #f4df8642}
 .word-ribbon{position:absolute;top:max(11%,54px);left:50%;translate:-50% 0;min-width:min(220px,90%);max-width:94%;padding:9px 14px 12px;border:1.5px solid #ffecab;outline:1px solid #ffed9345;outline-offset:4px;border-radius:16px;background:linear-gradient(147deg,#322347f5,#14343ced);box-shadow:0 4px 22px #ffd36952;display:grid;gap:4px;color:#fff3b6}
 .word-ribbon small{letter-spacing:.13em;font-size:10px;font-weight:800}
-.word-ribbon div{display:flex;justify-content:center;gap:4px;}
-.word-ribbon b{min-width:.85em;border-radius:5px;background:#f9df8b;color:#392754;padding:2px 3px;text-shadow:0 1px #fff3ca;font-size:clamp(21px,6vw,34px);line-height:1.08;animation:letter-reveal .22s both;animation-delay:calc(var(--reveal)*35ms);}
+.word-ribbon div{display:flex;justify-content:center;gap:clamp(1px,calc(42px / var(--glyph-count, 1)),4px);}
+.word-ribbon b{min-width:.85em;border-radius:5px;background:#f9df8b;color:#392754;padding:2px clamp(1px,calc(32px / var(--glyph-count, 1)),3px);text-shadow:0 1px #fff3ca;font-size:clamp(12px,min(6vw,calc(64vw / var(--glyph-count, 1))),34px);line-height:1.08;animation:letter-reveal .22s both;animation-delay:calc(var(--reveal)*35ms);}
 .word-ribbon strong{color:#f6ecff;font-size:13px;white-space:nowrap;}
 @keyframes letter-reveal{from{opacity:.15;transform:translateY(14px) scale(.68)}to{opacity:1;transform:none}}
 #impact{background:radial-gradient(ellipse at center,transparent 32%,#c0472945 96%);}

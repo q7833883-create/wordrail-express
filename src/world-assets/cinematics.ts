@@ -8,6 +8,13 @@ export const ease=(lo:number,hi:number,x:number)=>{const t=cap((x-lo)/(hi-lo));r
 export const holdout=(lo:number,hi:number,x:number)=>1-ease(lo,hi,x);
 export const spellingText=(text:string)=>text.toLowerCase().replace(/[^a-z]/g,'');
 export const letterGlyph=(text:string,i:number)=>spellingText(text).charAt(i);
+// UI-only reading time after the runner has already resumed. Longer words
+// keep full contrast a little longer, then fade without moving the panel.
+export function wordRibbonOpacity(elapsed:number,length:number){
+ const long=length>=8;
+ return holdout(long?.5:.28,long?1.75:1.2,elapsed);
+}
+
 export const letterSize=1.09;
 export const letterHeight=(t:number,z:number)=>.085*Math.sin(t*3.8+z*.06);
 export type Cinematic={kind:'crash'|'party'|'none';x:number;y:number;z:number;wide:number;high:number;deep:number;pitch:number;yaw:number;bank:number;reach:number;salute:number;smile:number};
