@@ -1,0 +1,43 @@
+# 词轨快线 Android
+
+安装 [GitHub 上的正式 APK](https://github.com/q7833883-create/wordrail-express/releases/latest/download/wordrail.apk)。它把 Vite 的游戏、四六级词库和发音原样打进包内，不依赖 GitHub Pages，也不申请联网权限。Android 6.0+，建议使用更新过的 Android System WebView。网页词本和 App 词本各自保存在本地，不会互相导入。
+
+APK 在 GitHub 上自动发布，不会在手机上静默安装。下载新版后打开并覆盖安装，保留应用内词本和成绩。不要先卸载。正式包 ID 固定为 `me.kingwang.wordrail`；如已有同 ID 的正式包，必须继续使用它原来的密钥。
+
+## 维护者：仅第一次配置签名
+
+先备份长期使用的 PKCS12 密钥和密码，分开安全保存。若没有旧版 Android 签名，可在可信电脑生成新密钥：
+
+```sh
+umask 077
+keytool -genkeypair -storetype PKCS12 -keystore wordrail.p12 \
+  -alias wordrail -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Wordrail Express'
+```
+
+在仓库 **Settings → Secrets and variables → Actions** 添加这两个 **Repository secrets**，不要把值放进聊天、Issue 或源码：
+
+- `WORDRAIL_KEYSTORE_B64`：`wordrail.p12` 的 Base64 编码。
+- `WORDRAIL_KEYSTORE_PASSWORD`：生成密钥时输入的密码（PKCS12 使用同一密码）。
+
+如电脑已经登录了具有仓库管理权限的 GitHub CLI，可直接从本地文件写入，不必复制到网页：
+
+```sh
+base64 < wordrail.p12 | tr -d '\r\n' | gh secret set WORDRAIL_KEYSTORE_B64 --repo q7833883-create/wordrail-express
+gh secret set WORDRAIL_KEYSTORE_PASSWORD --repo q7833883-create/wordrail-express
+```
+
+合并到 `main` 后，Actions 自动运行网页测试、编译、打包、验证签名，再把固定文件名 `wordrail.apk` 和 SHA-256 校验文件发到 Releases。每次发布都跟踪对应的源码提交，Android 安装版本号递增。补配密钥后可从 **Actions → Build and publish Android APK → Run workflow** 对 `main` 重跑。不要重命名该工作流文件或更换签名密钥，否则可能无法覆盖安装。签名缺失或失败不会替换上一版可下载的正式包。
+
+## 本机打包测试版
+
+Linux、JDK 17+、Node 24、Android SDK Platform 35 及 Build Tools 35.0.0：
+
+```sh
+npm ci
+npm test
+npm run build
+bash android/build-apk.sh preview
+bash android/check-apk.sh android-out/wordrail-preview.apk me.kingwang.wordrail.preview
+```
+
+测试版用独立的包名和临时签名，可与正式版并存，但测试版之间不能保证覆盖安装，也不作为正式发布。测试版的数据不会转入正式版。
