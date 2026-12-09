@@ -7,6 +7,8 @@ import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
 import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
 import {Courier} from './world-assets/courier';
+import {FeatherWings} from './world-assets/feather-wings';
+import {wingFrame,wakePoints} from './world-assets/runner-motion';
 import {ScenicCanvas} from './world-assets/scenic-canvas';
 import {type Payout,capturePayout,payoutSpring} from './world-assets/payout';
 import {Payout3D} from './world-assets/payout-3d';
@@ -25,7 +27,7 @@ import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 export class World {
  readonly canvas:HTMLCanvasElement;
  private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
- private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
+ private wings?:FeatherWings;private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
@@ -60,6 +62,7 @@ export class World {
   // Subject shaders differ from the broad scenery grade. Stable compile
   // keys keep the instanced foreground and terrain shading reusable.
   const foreground=MAT.clone();applyStoryLight(foreground,true);
+  this.wings=new FeatherWings(this.hero.torso);
   lightTree(this.hero.root,true);
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
@@ -72,6 +75,7 @@ export class World {
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
  get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
+ get teacherX(){return this.ctx?.teacherX??this.teacher?.trackX??null}
  reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.spurPan=this.spurPull=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset();this.surfTerrain?.reset()}
  reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
  private resize(){
@@ -115,13 +119,14 @@ export class World {
   const hero=this.hero!,fx=this.trackReel!;
   const board=reel.crash===null&&reel.party===null?boardView(r):null;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
-  hero.tick(r,step,g);
+  hero.tick(r,step,g,reduced);
   if(board?.stance){
    // Render-only plants: stagger both flat soles onto the deck rather than
    // letting the normal running cycle appear to kick the board away.
    hero.root.position.y=r.y+SKATE.top-.154;
    hero.root.rotation.x=board.pitch;hero.root.rotation.z*=reduced?.14:.32;
-   hero.body.position.y=-.016;hero.body.rotation.x=0;
+   hero.body.position.set(0,-.016,0);hero.body.rotation.x=0;
+   hero.torso.rotation.z=0;
    hero.torso.rotation.x=-.115;hero.torso.rotation.y=-.092;
    for(let i=0;i<2;i++){
     const side=i?1:-1,a=i?.245:-.48,b=i?.29:.22;
@@ -143,6 +148,12 @@ export class World {
     }
    }
   }
+  const wings=wingFrame(r,reduced,reel.crash!==null||reel.party!==null);
+  if(wings&&!r.grounded&&!r.sliding&&!r.featherGliding){
+   hero.upper[0].rotation.z=-.32-.40*wings.open;
+   hero.upper[1].rotation.z=.32+.40*wings.open;
+  }
+  this.wings!.pose(wings,hero.bank);
   fx.apply(hero,r,reel,reduced);
   // Chase is independent of the question. Keep blocking only the
   // separate staged celebrations and standard crash animation.
@@ -150,6 +161,7 @@ export class World {
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
   if(board)skateboard(draw,board.x,board.z,board.y,board.pitch);
+  if(wings&&!locked)wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>draw.beam(ink,ax,ay,az,bx,by,bz,width));
   surfSidings(spurs,r);for(const e of r.entities){
    if(!entityVisible(e,r.z))continue;
    if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX,r.surf);continue}

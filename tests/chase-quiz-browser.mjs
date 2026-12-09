@@ -52,6 +52,8 @@ try{
  assert.equal(chase.teacherPursuits,1);
  await page.waitForFunction(at=>globalThis.__qa.elapsed>=at+.3,chase.elapsed,{timeout:3000});
  const later=await state();
+ assert.equal(Math.round(later.teacherX/2.6)+1,later.lane,'teacher and courier run on the same railway track');
+ assert(Math.abs(later.teacherX-later.x)<.36);
  assert(later.revealed&&later.teacherVisible&&later.teacherOnScreen&&later.teacherChasing);
  assert(Math.abs(later.teacherUntil-chase.teacherUntil)<.025,'the chase clock keeps running while choosing');
  assert(later.teacherUntil-later.elapsed<chase.teacherUntil-chase.elapsed-.27);

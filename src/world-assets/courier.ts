@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {PI} from './models';
 import type {Runner} from '../runner';
+import {runCadence,runLeg} from './runner-motion';
 const lerp=T.MathUtils.lerp;
 const smooth=(a:number,b:number,p:number)=>T.MathUtils.smoothstep(p,a,b);
 // "Tide courier": sun-warmed wax jacket, cool denim and patinated teal
@@ -160,6 +161,15 @@ export class Courier{
   b.seam(C.teal,[-.044,.326,-.417],[.044,.271,-.417],.018,.016);
   b.seam(C.teal,[.045,.333,-.417],[.045,.246,-.417],.018,.016);
   b.add('round',C.gold,0,.434,-.382,.075,.046,.034);
+  // Cast brass lower rail and tied cord: large enough to read while running.
+  for(const side of [-1,1]){
+   b.seam(C.packShade,[side*.106,.153,-.371],[side*.143,.172,-.371],.032,.024);
+   b.add('box',C.gold,side*.148,.172,-.377,.067,.045,.021,0,0,side*.24);
+   b.add('box',C.teal,side*.148,.172,-.390,.039,.021,.013,0,0,side*.24);
+  }
+  b.seam(C.gold,[-.112,.150,-.377],[.112,.150,-.377],.018,.014);
+  b.add('round',C.ochre,.214,.180,-.288,.120,.203,.141,0,0,.12);
+  b.add('round',C.stitch,.234,.254,-.280,.114,.055,.114);
  });
  this.head=bone(this.torso,0,.735,-.005,b=>{
   // An asymmetric cap, clouded dark hair and a squared-soft jaw rather
@@ -220,6 +230,7 @@ export class Courier{
   b.form(C.terracotta,[[-.277,.026,.029,.042,.140],[-.253,.058,.032,.041,.125],
    [-.164,.070,.037,.045,.091],[-.071,.063,.040,.045,.061],[.014,.053,.029,.007,.027]],.65,12);
   b.seam(C.stitch,[.071,-.224,-.067],[.144,-.242,-.075],.024,.019);
+  b.form(C.ochre,[[-.301,.021,.016,.049,.157],[-.277,.032,.029,.045,.146],[-.245,.057,.031,.041,.129]],.72,12);
  });
  for(const side of [-1,1]){
   const a=bone(this.body,side*.159,.96,-.005,b=>{
@@ -269,13 +280,13 @@ export class Courier{
  this.shadow.rotation.x=-PI/2;this.shadow.renderOrder=1;scene.add(this.shadow);
  }
  reset(){this.lastX=0;this.bank=0;this.airTuck=0;this.stride=0;this.wasTime=-1;this.tumble.rotation.x=0}
- tick(r:Runner,dt:number,surface:number){
+ tick(r:Runner,dt:number,surface:number,reduced=false){
  const t=r.elapsed, step=dt>0&&this.wasTime!==t?Math.min(dt,.065):0;
  if(this.wasTime<0)this.lastX=r.x;
  this.wasTime=t;
  const dx=step?(r.x-this.lastX)/step:0, air=Math.max(0,r.y-surface);
  this.bank=T.MathUtils.damp(this.bank,T.MathUtils.clamp(-dx*.035,-.29,.29),13,step);
- this.stride+=step*(10.6+Math.min(30,r.speed)*.19);
+ this.stride=(this.stride+step*runCadence(r.surf?.route?7.4:r.speed))%(PI*2);
  const phase=this.stride, move=Math.sin(phase),run=r.dead?.35:1;
  const p=r.rollProgress;
  const rolling=typeof p==='number'&&r.grounded;
@@ -284,22 +295,28 @@ export class Courier{
  this.airTuck=T.MathUtils.damp(this.airTuck,descending?.91:0,descending?42:28,step);
  const rollTuck=rolling?smooth(.00,.135,rollP)*(1-smooth(.735,.995,rollP)):0;
  const q=T.MathUtils.clamp(Math.max(this.airTuck,rollTuck),0,1);
+ const sprint=r.grounded&&!r.dead&&!rolling;
+ const paces=r.surf?.route?7.4:r.speed;
+ const gait=sprint?[runLeg(phase,0,paces,reduced),runLeg(phase,1,paces,reduced)]:null;
  const j=T.MathUtils.clamp(air*2.3,0,1)*(1-q),bounce=(.032+.044*Math.sin(phase*2))*(1-q)*(1-j);
 
  // Full forward rotation: top of the body goes into screen (negative scene
  // z); tuck, roll onto the shoulder/back, then use the soles to recover.
  // Spin is a function of simulation progress so it does not move while paused.
  const spin=rolling?-2*PI*smooth(.037,.935,rollP):this.airTuck*-.25;
- this.root.position.set(r.x,r.y+lerp(.087+bounce,.495,q),0);
+ const motion=reduced?.55:1,shift=Math.cos(phase)*.037*motion;
+ this.root.position.set(r.x,r.y+(gait?gait[0].hip-.96:lerp(-.133+bounce,.495,q)),0);
  this.root.rotation.z=this.bank*(1-.77*q)+Math.sin(t*42)*Math.min(1,r.stumble||0)*.029;
  this.tumble.rotation.x=spin;
- this.body.position.set(0,lerp(-.012,-.960,q),.335*q);
+ this.body.position.set(gait?shift:0,gait?0:lerp(-.012,-.960,q),.335*q);
  this.body.scale.set(1-.024*q,1-.150*q,1-.200*q);
- this.body.rotation.x=lerp(-.055-.079*j,-.037,q);
- this.torso.rotation.x=lerp(-.103+j*.073,-1.118,q);
- this.torso.rotation.y=move*.089*(1-j)*(1-q);
- this.head.rotation.z=-this.bank*.43*(1-q);this.head.rotation.x=lerp(.084,-.618,q);
- this.scarf.rotation.x=lerp(-.69+.22*Math.cos(phase*1.8),-.98,q);
+ this.body.rotation.x=gait?0:lerp(-.055-.079*j,-.037,q);
+ this.torso.rotation.x=gait?-.16-.054*Math.cos(2*phase)*motion:lerp(-.103+j*.073,-1.118,q);
+ this.torso.rotation.y=gait?Math.cos(phase)*.175*motion:move*.089*(1-j)*(1-q);
+ this.torso.rotation.z=gait?-shift*1.95:0;
+ this.head.rotation.z=-this.bank*.43*(1-q)-this.torso.rotation.z*.55;this.head.rotation.x=gait?-.58*this.torso.rotation.x:lerp(.084,-.618,q);
+ this.scarf.rotation.x=lerp(-.69+.20*Math.cos(phase*2)*motion,-.98,q);
+ this.scarf.rotation.z=gait?shift*3.5:0;
  for(let k=0;k<2;k++){
   const sg=k?1:-1,sw=move*sg;
   const h=sw*.81*run-.02,knee=.13+1.16*Math.max(0,-Math.cos(phase)*sg);
@@ -309,6 +326,12 @@ export class Courier{
   this.upper[k].rotation.x=lerp(sw*-.64-.21+j*.21,-1.10+sg*.17,q);
   this.upper[k].rotation.z=sg*lerp(.18+j*.42,.105,q);
   this.fore[k].rotation.x=lerp(.91+.16*sw,1.38+sg*.07,q);
+  if(gait){
+   const leg=gait[k],drive=Math.cos(phase)*sg;
+   this.thigh[k].rotation.x=leg.thigh;this.shin[k].rotation.x=leg.shin;this.sock[k].rotation.x=leg.foot;
+   this.upper[k].rotation.x=-.17+drive*(reduced?.43:.70);
+   this.fore[k].rotation.x=1.02+.27*drive*motion;
+  }
  }
  if(rolling&&q>.011)this.root.position.y+=this.settleOnSurface(r.y)*smooth(.018,.58,q);
  this.shadow.position.set(r.x,surface+.052,0);

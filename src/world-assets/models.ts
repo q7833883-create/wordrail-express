@@ -1,6 +1,7 @@
 import {STOP_PAINT,TRACK_PAINT,stopDepth,type TrackCue} from './gate-signs';
 import {SKATE} from './skate-board';
 import * as T from 'three';
+import {RAIL} from '../runner';
 export const PI=Math.PI;
 export const P={ink:0x243e46,teal:0x127c7e,sea:0x298f88,aqua:0x53d2b3,light:0xcde7ce,white:0xfff4d8,amber:0xffb326,orange:0xf8753f,red:0xce493e,rail:0x435c5a,steel:0xa6b5a6,slab:0x899b8b,sleeper:0x54675e};
 export type Shape='box'|'round'|'disc'|'post'|'wedge'|'gem'|'bush'|'coach'|'cab'|'bevel';
@@ -181,7 +182,7 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
 }
 export function ramp(b:Builder,x:number,z:number,y:number,L:number,descending:boolean){
  const dir=descending?-1:1, h=TRAIN_ROOF;
- b.add('wedge',0x69837b,x,y+h/2,z,2.28,h,L,0,descending?PI:0);
+ b.add('wedge',0x69837b,x,y+h/2,z,RAIL.rampHalfWidth*2,h,L,0,descending?PI:0);
  for(const side of [-1,1])b.beam(P.amber,x+side*1.04,y+.04,z-L*.50*dir,x+side*1.04,y+h+.04,z+L*.50*dir,.09,.10);
  const angle=Math.atan2(h,L)*dir;
  const count=Math.max(4,Math.round(L/1.2));

@@ -90,6 +90,7 @@ export class Teacher{
   plate.position.set(0,.004,.089);book.add(plate);
  }
  get onScreen(){return this.root.visible}
+ get trackX(){return this.root.visible?this.root.position.x:null}
  reset(){this.track.reset();this.root.visible=false}
  tick(r:Runner,blocked:boolean,enabled:boolean,reduced:boolean){
   const loc=this.track.sample(r,blocked,enabled);

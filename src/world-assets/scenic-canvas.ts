@@ -1,5 +1,5 @@
 /** Software fallback for disabled WebGL / low capability browsers. Same simulation, hazards, word gates and input. */
-import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
+import {RAIL,entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
 import {type Payout,paintPayout,payoutAlpha,payoutSpring} from './payout';
 import {paintTerrain} from './terrain-canvas';
 import {TERRAIN_CELL,clamp,cssHex} from './seasons';
@@ -9,6 +9,7 @@ import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,let
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
 import {boardView,SKATE} from './skate-board';
 import {paintSpringPad} from './spring-pad';
+import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
 const coachColors=[
@@ -47,9 +48,10 @@ export class ScenicCanvas{
   }
  }
  private visibleEntities:Entity[]=[];private chase=new TeacherTrack();private signs=new GateCards();
- private chaseDrawn=false;
+ private chaseDrawn=false;private stride=0;
  get teacherOnScreen(){return this.chaseDrawn}
- reset(){this.last=-1;this.level=0;this.spurPan=this.spurPull=0;this.chase.reset();this.chaseDrawn=false}
+ get teacherX(){return this.chaseDrawn?this.chase.x:null}
+ reset(){this.last=-1;this.stride=0;this.level=0;this.spurPan=this.spurPull=0;this.chase.reset();this.chaseDrawn=false}
  constructor(c:HTMLCanvasElement){this.canvas=c;const g=c.getContext('2d',{alpha:false});if(!g)throw new Error('No Canvas or WebGL graphics context');this.g=g}
  resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.baseD=this.d=7.38-.62*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.baseCY=this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
  p(x:number,y:number,s:number):Pt{const a=this.pitchCos,b=this.pitchSin,D=this.d-.14*this.spring,Y=this.cy+this.level,depth=Math.max(.2,(s+D)*a-(y-Y)*b);return{x:this.w/2+this.f*(x-this.cx)/depth,y:this.h/2-this.f*((y-Y)*a+(s+D)*b)/depth}}
@@ -204,6 +206,7 @@ export class ScenicCanvas{
  this.cx=r.x*.22+Math.max(this.spurPan,surf.minimum);
  this.d=this.baseD+this.spurPull*SURF_LENS.back;
  this.cy=this.baseCY+this.spurPull*SURF_LENS.lift;
+ this.stride=(this.stride+step*runCadence(r.surf?.route?7.4:r.speed))%(Math.PI*2);
  this.last=t;paintTerrain(this,r.z,t,startSeason,r.surf);
  const a=-5,e=151;this.poly('#807769',this.p(-4.72,-.19,a),this.p(4.72,-.19,a),this.p(4.72,-.19,e),this.p(-4.72,-.19,e));
  this.poly('#849188',this.p(-4.53,-.11,a),this.p(4.53,-.11,a),this.p(4.53,-.11,e),this.p(-4.53,-.11,e));
@@ -261,7 +264,7 @@ export class ScenicCanvas{
    this.poly(glass,this.p(sideX,2.16,mid-dz),this.p(sideX,2.16,mid+dz),this.p(sideX,1.67,mid+dz),this.p(sideX,1.67,mid-dz));
   }
  }
- else if(e.kind==='ramp'){const dir=e.variant===2?-1:1,n=z-L/2*dir,f=z+L/2*dir;this.poly('#78988b',this.p(x-1.14,0,n),this.p(x+1.14,0,n),this.p(x+1.14,2.55,f),this.p(x-1.14,2.55,f));for(const sg of [-1,1])this.line('#efb643',3,this.p(x+sg*1.06,.03,n),this.p(x+sg*1.06,2.58,f));for(let i=1;i<=6;i++){const u=i/7;this.line('#9aab99',1.3,this.p(x-.95,2.55*u,n+(f-n)*u),this.p(x+.95,2.55*u,n+(f-n)*u))}}
+ else if(e.kind==='ramp'){const dir=e.variant===2?-1:1,n=z-L/2*dir,f=z+L/2*dir;this.poly('#78988b',this.p(x-RAIL.rampHalfWidth,e.y,n),this.p(x+RAIL.rampHalfWidth,e.y,n),this.p(x+RAIL.rampHalfWidth,e.y+RAIL.roof,f),this.p(x-RAIL.rampHalfWidth,e.y+RAIL.roof,f));for(const sg of [-1,1])this.line('#efb643',3,this.p(x+sg*1.06,.03,n),this.p(x+sg*1.06,2.58,f));for(let i=1;i<=6;i++){const u=i/7;this.line('#9aab99',1.3,this.p(x-.95,2.55*u,n+(f-n)*u),this.p(x+.95,2.55*u,n+(f-n)*u))}}
  else if(e.kind==='bar'||e.kind==='hurdle'){if(e.kind==='hurdle'&&e.variant===8){
   this.box(x,.02,z-3,.12,.06,5,'#199e98','#55c9ba','#23796f');
   this.box(x,.02,z-6,1.86,.14,2,'#199e98','#55c9ba','#23796f');
@@ -299,7 +302,21 @@ export class ScenicCanvas{
  const board=stage?null:boardView(r),planted=board?.stance??false;
  const gliding=!stage&&r.featherGliding&&!r.sliding&&r.rollProgress===null;
  if(board)this.skateboard(board.x,board.y,board.z,board.pitch);
- const p=this.p(v.x,v.y+(board?(planted?SKATE.top:.087):0),-v.z),sz=this.f/(this.d+1.1-v.z),roll=stage?null:r.rollProgress,airTuck=r.sliding&&!r.grounded,q=planted?.08:gliding?.17:roll===null?Math.sin(t*(11.5+r.speed*.13)):.16;
+ const p=this.p(v.x,v.y+(board?(planted?SKATE.top:.087):0),-v.z),sz=this.f/(this.d+1.1-v.z),roll=stage?null:r.rollProgress,airTuck=r.sliding&&!r.grounded,q=planted?.08:gliding?.17:roll===null?Math.cos(this.stride):.16;
+ const stride=r.grounded&&!stage&&!planted&&!r.dead&&roll===null;
+ const pace=r.surf?.route?7.4:r.speed,gait=stride?[runLeg(this.stride,0,pace,reduced),runLeg(this.stride,1,pace,reduced)]:null;
+ const sway=stride?Math.cos(this.stride)*(reduced?.021:.038):0;
+ const wings=wingFrame(r,reduced,stage);
+ if(wings&&!(m==='gate'&&!verdict)){
+  wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>
+   this.line(cssHex(ink),Math.max(.6,width*sz),this.p(ax,ay,az),this.p(bx,by,bz)));
+ }
+ if(wings)for(const side of [-1,1]){
+  const project=(v:readonly [number,number,number])=>{
+   const [x,y,z]=wingPoint(v,side,wings);return this.p(r.x+x,r.y+y,-z);
+  };
+  for(const {points,ink} of WING_CANVAS)this.poly(cssHex(ink),...points.map(project));
+ }
  const puff=(r.elapsed-r.springBoostAt)/.35;
  if(!stage&&!reduced&&puff>=0&&puff<1){
   g.save();g.globalAlpha=1-puff;
@@ -319,10 +336,22 @@ export class ScenicCanvas{
  }else if(airTuck){g.rotate(.16);g.scale(.92,.72)}
 
  const leg=(sx:number,dy:number)=>{
+  const f=gait?.[sx===1?1:0];
+  if(f){
+   const local=(x:number,y:number,z:number)=>{const a=this.p(r.x+x+sway,r.y+y,z);return {x:(a.x-p.x)/sz,y:(a.y-p.y)/sz}};
+   this.line('#233d57',.195,local(sx*.151,f.hip,0),local(sx*.183,f.kneeY,f.kneeZ),local(sx*.165,f.footY,f.footZ));
+   this.line('#6e9b9f',.048,local(sx*.184,f.kneeY,f.kneeZ),local(sx*.166,f.footY+.075,f.footZ));
+   const shoe=(z:number)=>local(sx*.165,f.footY-.067-z*Math.sin(f.pitch),f.footZ+z*Math.cos(f.pitch));
+   this.line('#274658',.159,shoe(-.177),shoe(.092));
+   this.line('#f5aa66',.113,shoe(-.172),shoe(.083));
+   return;
+  }
   const tuck=gliding&&!planted ? .127 : 0;
   this.line('#203f59',.19,{x:sx*.14,y:-.86},{x:sx*.20,y:-.48+dy*.13-tuck*.50},{x:sx*.18,y:-.12+dy*.13-tuck});
   this.line('#ec8e51',.14,{x:sx*.18-.04,y:-.10+dy*.13-tuck},{x:sx*.18+.06,y:-.075+dy*.13-tuck});
- };leg(-1,q);leg(1,-q);
+ };
+ if(gait&&gait[0].footZ>gait[1].footZ){leg(-1,q);leg(1,-q)}else{leg(1,-q);leg(-1,q)}
+ if(gait){g.translate(sway,.765-gait[0].hip);g.rotate(-sway*1.25)}
  for(const sg of [-1,1]){
   const lift=party?(sg===1?v.salute*1.31:0):gliding?.27:planted?.13:v.reach*.35,span=stage?.23*v.reach:gliding?(reduced?.27:.38):planted?.17:0;
   this.line('#e99b44',.17,{x:sg*.26,y:-1.35},{x:sg*(.38+span),y:-1.08+sg*q*.19-lift*.57},{x:sg*(.34+span),y:-.95+sg*q*.20-lift});
@@ -339,7 +368,9 @@ export class ScenicCanvas{
   this.poly('#24465a',{x:-.193,y:-1.384},{x:.159,y:-1.387},{x:.212,y:-1.324},{x:.207,y:-1.016},{x:.136,y:-.953},{x:-.21,y:-.983});
   this.poly('#407f88',{x:-.18,y:-1.361},{x:.126,y:-1.363},{x:.174,y:-1.3},{x:.169,y:-1.035},{x:-.186,y:-1.035});
   this.line('#99c0aa',.013,{x:-.162,y:-1.331},{x:.113,y:-1.331},{x:.157,y:-1.291});
-  g.fillStyle='#ffe09c';g.fillRect(-.062,-1.25,.124,.055)
+  g.fillStyle='#ffe09c';g.fillRect(-.062,-1.25,.124,.055);
+  this.line('#efcb83',.021,{x:-.15,y:-1.047},{x:.121,y:-1.047});
+  this.poly('#ad6046',{x:.144,y:-1.55},{x:.169,y:-1.49},{x:.25+sway,y:-1.18},{x:.173+sway,y:-1.22});
  }
  g.fillStyle=front?'#c88664':'#65473c';g.beginPath();g.ellipse(0,-1.65,.215,.22,0,0,7);g.fill();
  g.fillStyle='#d16142';g.beginPath();g.ellipse(0,-1.8,.247,.14,0,0,7);g.fill();
