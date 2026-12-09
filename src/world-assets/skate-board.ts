@@ -1,4 +1,5 @@
 import {RAIL,type Runner} from '../runner';
+import {ease} from './runner-motion';
 
 /** Original track board proportions and paints; also used by Canvas so
  * the low-clearance silhouette and identifier agree across backends. */
@@ -17,6 +18,24 @@ export function boardView(r:Runner){
   pitch=Math.atan(((e.surf==='exit'?RAIL.roof+e.y:RAIL.roof)*(e.variant===2||e.surf==='exit'?-1:1))/(e.length??1));
   break;
  }
- const tumble=r.rollProgress;
- return {x:r.x,y:r.y,z:tumble===null?0:-.24*Math.sin(Math.PI*tumble),pitch,stance:!r.sliding&&tumble===null};
+ return {x:r.x,y:r.y,z:0,pitch};
+}
+
+
+// A staggered flat-foot stance. As the hips drop, both knees bend to
+// maintain the same two contacts on the deck; no root somersault.
+export function skatePose(r:Runner,reduced=false){
+ const p=r.crouchProgress,d=p===null?0:.81*ease(p/.17)*(1-ease((p-.73)/.27));
+ const air=!r.grounded?.055:0;
+ const hip=.758-.465*d/.81-air,forward=.05-.12*d;
+ const lean=-.14-.69*d/.81;
+ const legs=[.266,-.284].map((footZ,i)=>{
+  const z=footZ-forward,down=hip-.132,dist=Math.hypot(down,z),A=.374,B=.345;
+  const acos=(v:number)=>Math.acos(Math.max(-1,Math.min(1,v)));
+  const thigh=Math.atan2(-z,down)-acos((A*A+dist*dist-B*B)/(2*A*dist));
+  const shin=Math.PI-acos((A*A+B*B-dist*dist)/(2*A*B));
+  return {x:i?.178:-.178,thigh,shin,foot:-thigh-shin,kneeY:hip-A*Math.cos(thigh),kneeZ:forward-A*Math.sin(thigh),footZ};
+ });
+ const turn=Math.max(-1,Math.min(1,((r.targetLane-1)*RAIL.lane-r.x)/1.35))*(reduced?.4:1);
+ return {duck:d,hip,forward,lean,turn,legs};
 }

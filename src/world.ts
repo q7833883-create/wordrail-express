@@ -21,7 +21,7 @@ import {applyStoryLight,lightTree} from './world-assets/story-light';
 import {SurfInk} from './world-assets/surf-3d';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
 import {SurfTerrain} from './world-assets/surf-terrain';
-import {boardView,SKATE} from './world-assets/skate-board';
+import {boardView,skatePose,SKATE} from './world-assets/skate-board';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 
 export class World {
@@ -120,21 +120,23 @@ export class World {
   const board=reel.crash===null&&reel.party===null?boardView(r):null;
   hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
   hero.tick(r,step,g,reduced);
-  if(board?.stance){
-   // Render-only plants: stagger both flat soles onto the deck rather than
-   // letting the normal running cycle appear to kick the board away.
-   hero.root.position.y=r.y+SKATE.top-.154;
-   hero.root.rotation.x=board.pitch;hero.root.rotation.z*=reduced?.14:.32;
-   hero.body.position.set(0,-.016,0);hero.body.rotation.x=0;
-   hero.torso.rotation.z=0;
-   hero.torso.rotation.x=-.115;hero.torso.rotation.y=-.092;
+  if(reel.crash===null&&reel.party===null&&(board||r.crouchProgress!==null)){
+   const pose=skatePose(r,reduced);
+   hero.root.position.y=r.y+(board?SKATE.top:0)+pose.hip-.96;
+   hero.root.rotation.x=board?.pitch??0;
+   hero.root.rotation.z=-pose.turn*(.096-pose.duck*.043);
+   hero.tumble.rotation.x=0;
+   hero.body.position.set(0,0,pose.forward);hero.body.rotation.x=0;hero.body.scale.setScalar(1);
+   hero.torso.rotation.set(pose.lean,-.09+pose.turn*.12,pose.turn*.065);
+   hero.head.rotation.set(.115-pose.lean*.48,pose.turn*.07,0);
    for(let i=0;i<2;i++){
-    const side=i?1:-1,a=i?.245:-.48,b=i?.29:.22;
-    hero.thigh[i].rotation.x=a;hero.shin[i].rotation.x=b;hero.sock[i].rotation.x=-a-b;
-    hero.upper[i].rotation.x=i?-.23:-.40;hero.upper[i].rotation.z=side*.42;
-    hero.fore[i].rotation.x=.58;
+    const side=i?1:-1,f=pose.legs[i],d=pose.duck;
+    hero.thigh[i].rotation.x=f.thigh;hero.shin[i].rotation.x=f.shin;hero.sock[i].rotation.x=f.foot;
+    hero.upper[i].rotation.x=(i?-.26:-.34)+(i?-.18:.20)*d+pose.turn*side*.12;
+    hero.upper[i].rotation.z=side*(.49-.24*d);
+    hero.fore[i].rotation.x=.58+.34*d;
    }
-  }else if(board)hero.root.position.y+=.087;
+  }
   if(r.featherGliding&&!r.sliding&&r.rollProgress===null&&reel.crash===null&&reel.party===null){
    hero.torso.rotation.x=-.15;
    for(let i=0;i<2;i++){

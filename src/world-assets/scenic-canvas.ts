@@ -7,7 +7,7 @@ import {TRAIN_WIDTH,COIN_DIAMETER,windStrokes} from './models';
 import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCue,type GateVerdict} from './gate-signs';
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
-import {boardView,SKATE} from './skate-board';
+import {boardView,skatePose,SKATE} from './skate-board';
 import {paintSpringPad} from './spring-pad';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
@@ -299,10 +299,10 @@ export class ScenicCanvas{
  }
  if(!stationed)drawStation();
  const v=poseReel(r,reel,reduced),stage=v.kind!=='none',party=v.kind==='party',front=party&&Math.cos(v.yaw)<-.36;
- const board=stage?null:boardView(r),planted=board?.stance??false;
+ const board=stage?null:boardView(r),ride=!stage&&(board||r.crouchProgress!==null)?skatePose(r,reduced):null,planted=!!ride;
  const gliding=!stage&&r.featherGliding&&!r.sliding&&r.rollProgress===null;
  if(board)this.skateboard(board.x,board.y,board.z,board.pitch);
- const p=this.p(v.x,v.y+(board?(planted?SKATE.top:.087):0),-v.z),sz=this.f/(this.d+1.1-v.z),roll=stage?null:r.rollProgress,airTuck=r.sliding&&!r.grounded,q=planted?.08:gliding?.17:roll===null?Math.cos(this.stride):.16;
+ const p=this.p(v.x,v.y+(board?SKATE.top:0),-v.z),sz=this.f/(this.d+1.1-v.z),roll=stage?null:r.rollProgress,airTuck=!ride&&r.sliding&&!r.grounded,q=planted?.08:gliding?.17:roll===null?Math.cos(this.stride):.16;
  const stride=r.grounded&&!stage&&!planted&&!r.dead&&roll===null;
  const pace=r.surf?.route?7.4:r.speed,gait=stride?[runLeg(this.stride,0,pace,reduced),runLeg(this.stride,1,pace,reduced)]:null;
  const sway=stride?Math.cos(this.stride)*(reduced?.021:.038):0;
@@ -346,12 +346,26 @@ export class ScenicCanvas{
    this.line('#f5aa66',.113,shoe(-.172),shoe(.083));
    return;
   }
+  if(ride){
+   const f=ride.legs[sx===1?1:0];
+   const xy=(x:number,y:number,z:number)=>{const k=this.p(r.x+x,r.y+(board?SKATE.top:0)+y,z);return {x:(k.x-p.x)/sz,y:(k.y-p.y)/sz}};
+   this.line('#233d57',.183,xy(sx*.152,ride.hip,ride.forward),xy(f.x,f.kneeY,f.kneeZ),xy(f.x,.132,f.footZ));
+   this.line('#293e52',.147,xy(f.x,.062,f.footZ-.193),xy(f.x,.062,f.footZ+.108));
+   this.line('#ec9d60',.105,xy(f.x,.085,f.footZ-.154),xy(f.x,.085,f.footZ+.090));
+   return;
+  }
   const tuck=gliding&&!planted ? .127 : 0;
   this.line('#203f59',.19,{x:sx*.14,y:-.86},{x:sx*.20,y:-.48+dy*.13-tuck*.50},{x:sx*.18,y:-.12+dy*.13-tuck});
   this.line('#ec8e51',.14,{x:sx*.18-.04,y:-.10+dy*.13-tuck},{x:sx*.18+.06,y:-.075+dy*.13-tuck});
  };
  if(gait&&gait[0].footZ>gait[1].footZ){leg(-1,q);leg(1,-q)}else{leg(1,-q);leg(-1,q)}
  if(gait){g.translate(sway,.765-gait[0].hip);g.rotate(-sway*1.25)}
+ if(ride){
+  g.translate(ride.turn*.09,-ride.hip);
+  g.rotate(ride.turn*.075);
+  g.scale(1,1-ride.duck*.27);
+  g.translate(0,.86);
+ }
  for(const sg of [-1,1]){
   const lift=party?(sg===1?v.salute*1.31:0):gliding?.27:planted?.13:v.reach*.35,span=stage?.23*v.reach:gliding?(reduced?.27:.38):planted?.17:0;
   this.line('#e99b44',.17,{x:sg*.26,y:-1.35},{x:sg*(.38+span),y:-1.08+sg*q*.19-lift*.57},{x:sg*(.34+span),y:-.95+sg*q*.20-lift});
