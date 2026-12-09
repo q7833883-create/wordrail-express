@@ -271,8 +271,8 @@ export class Runner {
   teacherUntil=0;teacherPursuits=0;lastWall:WallContact|null=null;
   private wallSerial=0;private wallIntent:-1|0|1=0;private reviveGraceUntil=0;
   get teacherChasing(){return this.teacherUntil>this.elapsed}
-  private pursuitOffscreen(){return this.surfaceY>1.2||this.zones.some(q=>this.z>=q.start&&this.z<=q.end)}
-  get teacherVisible(){return this.teacherChasing&&!this.dead&&!this.pursuitOffscreen()}
+  private pursuitSheltered(){return this.surfaceY>1.2}
+  get teacherVisible(){return this.teacherChasing&&!this.dead&&!this.pursuitSheltered()}
   powerPickups=0;shieldBlocks=0;revives=0;coinPicks=0;
   lettersCollected=0;letterTarget=0;lastLetter:LetterEvent|null=null;
   private letterSerial=0;private activeLetter=0;private letterLastSlot=-Infinity;
@@ -547,9 +547,9 @@ export class Runner {
   }
   private tick(dt:number){
     const oldX=this.x,oldY=this.y,oldZ=this.z,wasGrounded=this.grounded,wasRoof=this.onRoof;
-    // When the camera hides the pursuer for a question or roof route, don't
-    // spend the chase timer off-screen. Actual wall contacts still refresh it.
-    if(this.teacherChasing&&this.pursuitOffscreen())this.teacherUntil+=dt;
+    // Roofs still suspend the chase. Word corridors are on the ground and
+    // do not hide the teacher or interrupt the same five-second clock.
+    if(this.teacherChasing&&this.pursuitSheltered())this.teacherUntil+=dt;
     this.elapsed+=dt;
     this.stumble=Math.max(0,this.stumble-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
     const slow=this.slowUntil>this.elapsed?POWER.slowFactor:1;

@@ -147,15 +147,44 @@ check('A distinct real obstacle while chased catches; a clean timer expiry resto
  stepTo(escaped,escaped.z+5);
  assert(!escaped.dead&&escaped.lastHit==='hurdle'&&escaped.teacherChasing);
 });
-check('Pursuit lasts five visible seconds and cannot silently expire during a question',()=>{
+check('A wall tap during a question starts a visible five-second chase without shortening or blocking the answer',()=>{
  assert.equal(CHASE.seconds,5);
- const a=fixture([]);go(a,2);advance(a,.4);a.action('right');advance(a,.12);
- assert(a.teacherVisible&&a.teacherUntil-a.elapsed>4.7);
- a.zones=[{id:0,kind:'quiz',start:4,end:36,line:32,reveal:5}];
- const left=a.teacherUntil-a.elapsed;advance(a,1.2);
- assert(a.teacherChasing&&!a.teacherVisible);
- assert(Math.abs((a.teacherUntil-a.elapsed)-left)<.03);
- stepTo(a,37);assert(a.teacherVisible&&a.teacherUntil-a.elapsed>4.5);
+ const a=fixture([]), zone={id:0,kind:'quiz',start:10,reveal:16,line:44,end:62};a.zones=[zone];
+ stepTo(a,zone.reveal+.05);go(a,2);advance(a,.24);assert.equal(a.lane,2);assert(!a.teacherVisible);
+ a.action('right');
+ assert(a.teacherVisible&&a.teacherChasing&&!a.dead);assert.equal(a.teacherPursuits,1);
+ const started=a.elapsed, deadline=a.teacherUntil;
+ assert(Math.abs(deadline-started-5)<1e-9);
+ // Pausing does not advance the runner, question position, or pursuit clock.
+ const pos=a.z;for(let i=0;i<90;i++)a.step(0);
+ assert.equal(a.z,pos);assert.equal(a.elapsed,started);assert.equal(a.teacherUntil,deadline);
+ go(a,0);stepTo(a,zone.line+.05);
+ assert(a.lane===0&&a.teacherChasing&&a.teacherVisible&&!a.dead);
+ assert.equal(a.teacherUntil,deadline);assert(deadline-a.elapsed<3.5);
+ stepTo(a,zone.end+.05);assert(!a.dead&&a.teacherVisible&&a.teacherUntil===deadline);
+});
+check('An existing pursuit keeps its original deadline and can expire naturally while a later question is still on the track',()=>{
+ const a=fixture([]), zone={id:0,kind:'teach',start:30,reveal:37,line:79,end:86};a.zones=[zone];
+ go(a,0);advance(a,.4);a.action('left');
+ const deadline=a.teacherUntil;
+ stepTo(a,zone.reveal+.05);
+ assert(a.teacherChasing&&a.teacherVisible&&a.teacherUntil===deadline);
+ advance(a,deadline-a.elapsed+.03);
+ assert(a.z>=zone.reveal&&a.z<zone.line&&a.elapsed>deadline);
+ assert(!a.dead&&!a.teacherChasing&&!a.teacherVisible);
+});
+check('The elevated rooftop still shelters the runner and preserves the chase clock',()=>{
+ const r=new Runner(721041,true);
+ stepTo(r,8);go(r,2);stepTo(r,40);assert(r.onRoof);
+ r.action('right');assert(r.teacherChasing&&!r.teacherVisible);
+ const left=r.teacherUntil-r.elapsed;
+ advance(r,.51);
+ assert(r.onRoof&&!r.teacherVisible);
+ assert(Math.abs(r.teacherUntil-r.elapsed-left)<.01);
+ stepTo(r,52);r.action('jump');stepTo(r,96);
+ assert(!r.dead&&r.y===0&&r.roofGapCrossings===1&&r.teacherVisible);
+ const deadline=r.teacherUntil;
+ stepTo(r,104);assert(r.teacherVisible&&r.teacherUntil===deadline);
 });
 check('Spring shoes boost only chosen jumps; timer expires, and a downward swipe still fast-falls',()=>{
  const target=()=>fixture([{kind:'power',variant:4,z:2.9}]);

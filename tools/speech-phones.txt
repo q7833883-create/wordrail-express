@@ -1,0 +1,92 @@
+# American citation forms for common heteronyms, exceptional spellings, and
+# lexical variants. Lowercase Flite/CMU phones, 1=stressed vowel, 0=unstressed.
+# These choices follow the Wordrail POS/meaning, independently of mixed ECDICT IPA.
+a : ey1
+the : dh iy1
+an : ae1 n
+to : t uw1
+of : ah1 v
+you : y uw1
+are : aa1 r
+been : b ih1 n
+i : ay1
+close : k l ow1 z
+use : y uw1 z
+used : y uw1 z d
+live : l ih1 v
+read : r iy1 d
+lead : l iy1 d
+led : l eh1 d
+wind : w ih1 n d
+winds : w ih1 n d z
+tear : t ih1 r
+sow : s aw1
+sewer : s uw1 er0
+desert : d eh1 z er0 t
+deserts : d eh1 z er0 t s
+bass : b ey1 s
+bow : b ow1
+buffet : b ax0 f ey1
+wound : w uw1 n d
+content : k aa1 n t eh0 n t
+present : p r eh1 z ax0 n t
+object : aa1 b jh eh0 k t
+resume : r ih0 z uw1 m
+wavelotus : r eh1 z ax0 m ey0
+invalid : ih1 n v ax0 l ih0 d
+entrance : eh1 n t r ax0 n s
+row : r ow1
+refuse : r ih0 f y uw1 z
+graduate : g r ae1 jh uw0 ax0 t
+associate : ax0 s ow1 s iy0 ey0 t
+moderate : m aa1 d er0 ax0 t
+frequent : f r iy1 k w ax0 n t
+digest : d ay1 jh eh0 s t
+export : eh1 k s p ao0 r t
+import : ih1 m p ao0 r t
+contest : k aa1 n t eh0 s t
+addict : ax0 d ih1 k t
+rebel : r eh1 b ax0 l
+convict : k aa1 n v ih0 k t
+insult : ih1 n s ah0 l t
+learned : l er1 n ih0 d
+beloved : b ih0 l ah1 v ih0 d
+dove : d ah1 v
+house : hh aw1 s
+progress : p r aa1 g r eh0 s
+project : p r aa1 jh eh0 k t
+minute : m ih1 n ax0 t
+polish : p ow1 l ih0 sh
+august : ao1 g ax0 s t
+colonel : k er1 n ax0 l
+epitome : ih0 p ih1 t ax0 m iy0
+hyperbole : hh ay0 p er1 b ax0 l iy0
+recipe : r eh1 s ax0 p iy0
+subtle : s ah1 t ax0 l
+debt : d eh1 t
+doubt : d aw1 t
+receipt : r ih0 s iy1 t
+queue : k y uw1
+island : ay1 l ax0 n d
+choir : k w ay1 er0
+rhythm : r ih1 dh ax0 m
+genre : zh aa1 n r ax0
+executive : ih0 g z eh1 k y ax0 t ih0 v
+psychology : s ay0 k aa1 l ax0 jh iy0
+mischievous : m ih1 s ch ax0 v ax0 s
+pronunciation : p r ax0 n ah0 n s iy0 ey1 sh ax0 n
+laboratory : l ae1 b r ax0 t ao0 r iy0
+vegetable : v eh1 jh t ax0 b ax0 l
+comfortable : k ah1 m f t er0 b ax0 l
+specific : s p ax0 s ih1 f ih0 k
+january : jh ae1 n y uw0 eh0 r iy0
+february : f eh1 b r uw0 eh0 r iy0
+wednesday : w eh1 n z d ey0
+often : ao1 f ax0 n
+library : l ay1 b r eh0 r iy0
+education : eh0 jh ax0 k ey1 sh ax0 n
+especially : ih0 s p eh1 sh ax0 l iy0
+schedule : s k eh1 jh uw0 l
+vehicle : v iy1 hh ih0 k ax0 l
+route : r uw1 t
+routed : r uw1 t ih0 d

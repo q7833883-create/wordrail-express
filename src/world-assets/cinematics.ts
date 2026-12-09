@@ -6,7 +6,8 @@ export const cap=(t:number)=>Math.min(1,Math.max(0,t));
 export const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 export const ease=(lo:number,hi:number,x:number)=>{const t=cap((x-lo)/(hi-lo));return t*t*(3-2*t)};
 export const holdout=(lo:number,hi:number,x:number)=>1-ease(lo,hi,x);
-export const letterGlyph=(text:string,i:number)=>text.toUpperCase().replace(/[^A-Z]/g,'').charAt(i)||'';
+export const spellingText=(text:string)=>text.toLowerCase().replace(/[^a-z]/g,'');
+export const letterGlyph=(text:string,i:number)=>spellingText(text).charAt(i);
 export const letterSize=1.09;
 export const letterHeight=(t:number,z:number)=>.085*Math.sin(t*3.8+z*.06);
 export type Cinematic={kind:'crash'|'party'|'none';x:number;y:number;z:number;wide:number;high:number;deep:number;pitch:number;yaw:number;bank:number;reach:number;salute:number;smile:number};
@@ -79,7 +80,7 @@ export class TeacherTrack {
 }
 export function eachMissionGlyph(reel:Reel,r:Pick<Runner,'x'|'y'>,reduced:boolean,emit:(glyph:string,x:number,y:number,z:number,scale:number,alpha:number)=>void){
  if(reel.party===null)return;
- const p=cap(reel.party),alpha=ease(.04,.22,p)*holdout(.75,.99,p),word=(reel.word||reel.letters).toUpperCase().replace(/[^A-Z]/g,'').slice(0,13);
+ const p=cap(reel.party),alpha=ease(.04,.22,p)*holdout(.75,.99,p),word=spellingText(reel.word||reel.letters).slice(0,13);
  if(alpha<.005||!word.length)return;
  const wave=reduced?0:Math.sin(p*PI),pitch=Math.min(.65,4.70/(word.length-1||1)),spread=reduced?1:mix(.65,1.06,ease(.07,.31,p))*holdout(.90,1.045,p);
  const xCenter=r.x*(1-.48*ease(.38,2.59,Math.abs(r.x)));

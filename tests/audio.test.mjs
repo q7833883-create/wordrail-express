@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {writeFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import {audioModule} from './audio-loader.mjs';
 
-const tsModule=readFileSync(new URL('../src/audio.ts',import.meta.url),'utf8');
-const source=tsModule.replace("import {recordings} from './recordings';","const recordings=new Set(['maintain']);")
- .replace('import.meta.env.BASE_URL',"'/'");
-const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
-const {AudioDeck,renderSfx}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {AudioDeck,renderSfx}=await import(audioModule({mock:true}).audio);
 const names=['coin','letter','complete','yes','no','train','chase','crash'], patches={};
 const clipDir=process.env.WORDRAIL_SFX_WAVS;
 if(clipDir)mkdirSync(clipDir,{recursive:true});
@@ -78,7 +74,7 @@ class MockContext {
 }
 class MockAudio extends Node{
  static instances=[];
- volume=1;paused=true;loop=false;playbackRate=1;startCount=0;
+ volume=1;paused=true;loop=false;playbackRate=1;startCount=0;duration=1.4;
  constructor(url){super();this.src=url;MockAudio.instances.push(this)}
  async play(){this.startCount++;this.paused=false}
  pause(){this.paused=true}
@@ -117,7 +113,12 @@ deck.playMusic(true);const music=MockAudio.instances.at(-1), vol=music.volume;
 assert(music.loop&&music.startCount===1);
 assert.equal(await deck.listen({word:'maintain'}),true);
 const speech=MockAudio.instances.at(-1);assert(speech.src.endsWith('/maintain.mp3'));assert(music.volume<vol);
-speech.finish();assert.equal(music.volume,vol,'recording ducks and restores music');
+assert.deepEqual(c.gains[1].gain.changes.at(-1),['target',.59,2,.019]);
+assert.deepEqual(c.gains[2].gain.changes.at(-1),['target',.48,2,.019]);
+assert.equal(first[0].targets[0].targets[0],c.gains[2],'coin uses the dedicated brighter-effect bus');
+assert.equal(completion.targets[0].targets[0],c.gains[0],'the celebration is not a near-field coin/whistle');
+speech.finish();await new Promise(ok=>setTimeout(ok,0));assert.equal(music.volume,vol,'recording ducks and restores music');
+assert.deepEqual(c.gains[2].gain.changes.at(-1),['target',1,2.07,.091],'duck release holds briefly before easing back');
 assert.equal(await deck.listen({word:'unknown'}),false);
 deck.speak({word:'maintain'});const reading=MockAudio.instances.at(-1);assert(!reading.paused);
 deck.setMix({...mix,voice:.37},true);assert.equal(reading.volume,.37,'mix remains live for spoken recording');
@@ -126,6 +127,58 @@ const mutedCount=c.sources.length;deck.coin(10);deck.letter(0);deck.trainWarning
 assert.equal(c.sources.length,mutedCount,'master mute does not start any new cue');
 deck.setMix({...mix,sfx:0},true);deck.letter(0);assert.equal(c.sources.length,mutedCount,'SFX slider at zero mutes cues independently');
 assert.equal(await deck.listen({word:'maintain'}),true,'SFX slider does not mute the vocabulary audio');
+deck.hush();
 for(const src of c.sources)src.onended?.();
 assert(c.sources.every(s=>s.disconnected),'finished cue nodes detach');
 console.log('PASS: cached picks, bounded audio burst, new-run reset, cue/mix controls, local speech and cleanup');
+
+// Two rapid book taps must be serial and a playing 1.4 s clip cannot be preempted to repeat at 1.1 s.
+const until=()=>new Promise(ok=>setTimeout(ok,0));
+deck.setMix(mix,true);
+const firstWord={word:'maintain'}, secondWord={word:'accelerate'};
+deck.speak(firstWord,'manual');await until();
+const firstReading=MockAudio.instances.at(-1);
+deck.speak(secondWord,'manual');await until();
+assert.equal(MockAudio.instances.at(-1),firstReading);assert.equal(firstReading.paused,false);
+firstReading.finish();await until();
+const secondReading=MockAudio.instances.at(-1);
+assert(secondReading.src.endsWith('/accelerate.mp3')&&!secondReading.paused);
+secondReading.finish();await until();
+assert.equal(await deck.listen(firstWord,1),true);
+const firstListen=MockAudio.instances.at(-1);
+assert.equal(deck.canReplay(firstWord,2.9),false,'do not restart a word still speaking');
+firstListen.finish();await until();
+assert.equal(deck.canReplay(firstWord,1.4),false,'do not start a replay with insufficient remaining gate time');
+assert.equal(deck.canReplay(firstWord,2.9),true);
+assert.equal(await deck.listen(firstWord,1),true);
+const replay=MockAudio.instances.at(-1);
+const next=deck.listen(secondWord,1);
+deck.clearListening(1);
+assert.equal(await next,false,'unstarted obsolete listening jobs disappear at the gate boundary');
+assert.equal(replay.paused,false,'no cut of an already audible word at an ordinary gate transition');
+replay.finish();await until();
+deck.speak(firstWord,'feedback');await until();
+const correction=MockAudio.instances.at(-1);
+deck.finishFeedback();assert.equal(correction.paused,false,'showing results does not cut a correction');
+correction.finish();await until();
+deck.hush();
+console.log('PASS: serial taps, gate repeat only after end, no obsolete queued listening, and full result correction');
+
+// On mobile browsers where HTML media volume can't be set, the music bus
+// uses a Web Audio envelope. The same deck keeps HTML pronunciation native.
+class RoutedMusicContext extends MockContext {
+ mediaSources=[];
+ createMediaElementSource(element){const n=Object.assign(new Node(),{element});this.mediaSources.push(n);return n}
+}
+globalThis.AudioContext=RoutedMusicContext;
+const routed=new AudioDeck();routed.setMix(mix,true);routed.unlock();routed.playMusic(true);
+const g=MockContext.last, m=MockAudio.instances.at(-1), musicBus=g.mediaSources[0].targets[0], ordinary=.9*.36*mix.music;
+assert.equal(g.mediaSources[0].element,m);
+assert.equal(m.volume,1,'use the graph rather than unreliable mobile element volume');
+assert.equal(musicBus.gain.value,ordinary);
+g.currentTime=1.25;assert.equal(await routed.listen({word:'maintain'}),true);
+assert.deepEqual(musicBus.gain.changes.at(-1),['target',.245*.36*mix.music,1.25,.019]);
+MockAudio.instances.at(-1).finish();await until();
+assert.deepEqual(musicBus.gain.changes.at(-1),['target',ordinary,1.32,.091]);
+routed.setMix(mix,false);assert.equal(musicBus.gain.value,0);
+console.log('PASS: voice-priority music and effects envelopes, mobile graph and bare-media fallback');

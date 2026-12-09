@@ -2,3 +2,7 @@ node_modules/
 dist/
 qa-output/
 *.log
+
+# Rebuilt on npm ci from the tracked voice-source parts.
+public/audio/words/*.mp3
+public/audio/us-v1/*.bin

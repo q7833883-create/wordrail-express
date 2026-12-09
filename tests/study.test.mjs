@@ -8,7 +8,7 @@ const {WORDS}=await import(wordsUrl);
 const {Runner,RAIL}=await import(url(compile('runner')));
 const {Lesson,LEARNING_DELAY,bank,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
-const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{}});
+const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});
 for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
 assert.equal(WORDS.length,new Set(WORDS.map(w=>w.id)).size);
 for(const w of WORDS){assert.equal(new Set([w.meaning,...w.options]).size,3);assert.ok(w.levels.length&&w.cue);if(w.question)assert.ok(w.question.toLowerCase().includes(w.word.toLowerCase()));}
@@ -34,10 +34,10 @@ persist(s2);assert.equal(load().records[w.id].stage,4);
 console.log('PASS: word inventory, level scopes, independent retry is clock-based, 1/3/7/14-day mastery');
 
 for(const tier of ['4','6']){
- const list=bank(tier), ordered=new Map(list.map((w,i)=>[w.id,i]));
+ const list=bank(tier);
  const attempts=Array.from({length:100},(_,seed)=>new Lesson(blank(),tier,seed,[]).teach(6,1));
  if(list.length>=1000){
-  assert(attempts.filter(w=>ordered.get(w.id)<400).length>=80,'frequent forms should dominate new reveals');
+  assert(attempts.filter(w=>highFrequency(w,tier)).length>=78,'frequent forms should dominate new reveals');
   assert(list.some(w=>w.generated),'the dictionary tail must stay eligible');
  }
  const frequent=list.find(w=>highFrequency(w,tier)), isolated=blank();
@@ -210,3 +210,78 @@ console.log('PASS: Chinese → English without an answer preview on actual norma
  }
 }
 console.log('PASS: the real tagged magnetic item has a deterministic, optional late introduction in both decks');
+// Sample independent ordinary runs from fresh profiles, not one save whose
+// seen-word filter would hide a narrow choice window. This guards the actual
+// first gates that players reach, rather than only an isolated teach() call.
+function opening(level,seed,{profile=blank(),training=false,count=7}={}){
+ const lesson=new Lesson(profile,level,seed,[],training), gates=[];
+ for(let i=0;i<count;i++){
+  const segment=1+3*i, q=lesson.quiz(segment,7.4+i*6.5);assert(q);
+  gates.push(q);lesson.finish(q.w,!training||i!==0,segment,q.guided);
+ }
+ return gates;
+}
+const trace=q=>[q.w.id,q.correct,q.mode,q.options];
+for(const level of ['4','6']){
+ const starters=new Set(), four=new Map();let frequent=0;
+ for(let i=0;i<72;i++){
+  const seed=Math.imul(i+1,2654435761)>>>0;
+  const routes=opening(level,seed), head=routes.slice(0,4);
+  assert.deepEqual(head.map(q=>q.difficulty),['easy','hard','easy','hard']);
+  assert(head.every(q=>q.guided&&q.w.levels.includes(level)));
+  assert(routes.slice(4,6).some(q=>q.mode==='zh2en'&&!q.guided));
+  starters.add(head[0].w.word.toLowerCase());
+  for(const q of head){
+   const k=q.w.word.toLowerCase();four.set(k,(four.get(k)??0)+1);
+   if(highFrequency(q.w,level))frequent++;
+  }
+ }
+ assert(starters.size>=60,'previous fixed opening slice yielded only 40/72 first words');
+ assert(four.size>=210,'previous four gates yielded 81 distinct words across the same independent seeds');
+ assert(Math.max(...four.values())<=7,'no small set of repeated early words can dominate replays');
+ assert(frequent>=228,'a clear majority of diversified choices must still be high-frequency');
+ assert.deepEqual(opening(level,0x23901fff).map(trace),opening(level,0x23901fff).map(trace),
+  'the same seed with the same starting profile is fully reproducible');
+ console.log('PASS: varied ordinary CET-'+level+' openers',JSON.stringify({runs:72,uniqueFirst:starters.size,uniqueFirstFour:four.size,
+  mostReplayed:Math.max(...four.values()),highFrequency:frequent,total:288}));
+}
+const fixed4=['maintain.upkeep','objective.impartial','maintain.upkeep','consume.useup','ex.minute','objective.impartial'];
+const fixed6=['alleviate.relieve','ex.help','alleviate.relieve','ec.sheet','preserve.protect','ex.help'];
+for(const [level,expected] of [['4',fixed4],['6',fixed6]]){
+ const save=blank(), fixed=opening(level,721041,{profile:save,training:true,count:6});
+ assert.deepEqual(fixed.map(q=>q.w.id),expected,'the demo retains exactly its existing first six words');
+ assert.equal(save.quizRecent,undefined,'practice does not modify ordinary run novelty history');
+}
+{
+ // Start a new Lesson from the saved profile, with the same RNG seed, to
+ // model replaying soon after exiting or refreshing the page.
+ const save=blank(), now=Date.now();
+ const list=bank('4'), cool=list.find(w=>w.id==='charge.battery'), other=list.find(w=>w.word==='magnetic');
+ assert(cool&&other);
+ for(const w of list)if(w!==cool&&w!==other)
+  save.records[w.id]={seen:now-10,attempts:4,correct:4,stage:4,due:Number.MAX_SAFE_INTEGER,missed:false};
+ save.quizRecent=['ChArGe'];
+ persist(save);
+ const sameProfile=load(), l=new Lesson(sameProfile,'4',44181,[]);
+ assert.equal(l.quiz(1,7.4).w.id,other.id,'a related recently-seen spelling yields to an unseen spelling after a reload');
+ assert.deepEqual(load().quizRecent,['magnetic','charge']);
+ assert.equal(l.quiz(4,13.9).w.id,cool.id,'cooldown does not permanently hide an alternate meaning');
+ const forced=list.find(w=>w.id==='charge.bill');
+ const replay=new Lesson(load(),'4',44181,[forced]);
+ assert.equal(replay.quiz(1,7.4).w.id,forced.id,'explicit practice bypasses the novelty filter');
+ assert(!due(forced,load()),'novelty cannot mutate learned mastery/deadlines');
+}
+{
+ // Bounded, de-duplicated persisted history across actual ordinary runs.
+ const save=blank(), emitted=new Set();
+ for(let run=0;run<24;run++){
+  const l=new Lesson(save,'4',131711+run,[]);
+  for(let gate=0;gate<4;gate++){
+   const q=l.quiz(1+3*gate,7.4+6.5*gate), k=q.w.word.toLowerCase();
+   assert(q.guided&&!emitted.has(k),'independent restarts continue the learner’s recent-word rotation');
+   emitted.add(k);
+  }
+ }
+ assert.equal(load().quizRecent.length,72);assert.equal(new Set(load().quizRecent).size,72);
+}
+console.log('PASS: bounded recent-spelling persistence, fresh replay variety, intentional review, and the exact fixed practice sequence');
