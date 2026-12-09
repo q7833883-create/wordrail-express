@@ -7,16 +7,26 @@ import {PowerRail,pickupBadges,powerHelp} from './power-hud';
 import {version as releaseVersion} from '../package.json';
 import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
-import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
+import {poseReel,quietReel,spellingText,wordRibbonOpacity} from './world-assets/cinematics';
 import { type Word } from './words';
 import { loadCardExample, examplePieces } from './card-examples';
 import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
+import {cetVoiceWord} from './pronunciation';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
 const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=by('screen'),hud=by('hud'), learning=by('learning'), card=by('wordcard'),lanes=by('lanes'), toast=by('toast'), hint=by('runnerhint'), countdown=by('countdown'), powerbox=by('powers'), powerannounce=by('powerannounce'), seasonHud=by('seasonHud'), combo=by('combo'), dailyHud=by('dailyhud');
 type Phase='title'|'help'|'words'|'cards'|'run'|'pause'|'count'|'over'|'settings'|'revive'|'party'|'impact';
 const wallFlash=by('wall-flash'),chaseAlert=by('chase-alert');
+function updateQuestionClearance(){
+ // The HUD and prompt use the same app-relative coordinate space.
+ if(!hud.hidden)app.style.setProperty('--hud-bottom',`${hud.offsetTop+hud.offsetHeight}px`);
+}
+const questionHudObserver=new ResizeObserver(updateQuestionClearance);
+questionHudObserver.observe(hud);
+questionHudObserver.observe(app);
+window.addEventListener('resize',updateQuestionClearance);
+
 let shownSwitches=0,shownWindClears=0,shownWindLaunch=-100;
 let surfContact=-100,surfJoint=0;
 let shownWall=0,shownPursuit=0,springCueAt=-100;
@@ -44,6 +54,7 @@ function surfHint(){
  return r.windSail?'经过蓝色风台 · 风帆自动起跳':u<next-SURF.padLength*.5?'右轨蓝台 · 踩到蓝色再上滑':'现在上滑 · 跳上红车';
 }
 const PARTY_SECONDS=1.82, CRASH_SECONDS=.88;
+let ribbonTail:{start:number;length:number}|undefined;
 let phase:Phase='title';
 let world:World|undefined,r:Runner,lesson:Lesson,seed=0,forced:Word[]=[], mode=false, runFromCards=false, began=0, cueTime=0,acc=0,last=performance.now(),frame=0,nextPart=120;
 let latestCoins=0, lastMiles=-1, filters='all', bookQuery='', bookPage=0, lastCount=-1;
@@ -51,6 +62,13 @@ const powerRail=new PowerRail(powerbox);
 const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
 const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
 const deck=new AudioDeck();deck.setMix(mix(save),save.sound);
+const cetVoiceWords=new Map<Level,Set<string>>();
+deck.useCETVoices(word=>{
+ const level=save.level;
+ let names=cetVoiceWords.get(level);
+ if(!names){names=new Set(bank(level).map(w=>cetVoiceWord(w.word)));cetVoiceWords.set(level,names)}
+ return names.has(cetVoiceWord(word))?level:undefined;
+});
 const seasonKey='wordrail.departure.v1';
 const routeShort=['春 · 草原','夏 · 海岸','秋 · 针叶林','冬 · 雪山'];
 const routeLong=['春季草原','夏季海岸','秋季针叶林','冬季雪山'];
@@ -64,11 +82,22 @@ const active=new Map<number,{zone:Zone;w:Word;quiz?:NonNullable<ReturnType<Lesso
 const html=(x:string)=>x.replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]!));
 const mark=`<span class="mark" aria-hidden="true"><img draggable="false" alt="" src="${new URL('../favicon.svg',import.meta.url).href}"></span>`;
 const speaker='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 7h3l4-3v10l-4-3H2zM12 6c1 1 1 5 0 6m3-8c2 3 2 7 0 10"/></svg>';
-const spokenPhonetic=(w:Word)=>{const us=deck.phonetic(w);return us?`美音 /${us}/`:w.phonetic?`参考音标 /${w.phonetic}/`:''};
+const spokenPhonetic=(w:Word)=>{
+ const us=deck.phonetic(w);
+ if(deck.usesCETVoice(w)){const ref=w.phonetic||us;return ref?`参考音标 /${ref}/`:''}
+ return us?`美音 /${us}/`:w.phonetic?`参考音标 /${w.phonetic}/`:'';
+};
 const ipa=(w:Word)=>{const label=spokenPhonetic(w);return label?`<small class="ipa">${html(label)}</small>`:''};
 const compare=(w:Word)=>{const related=confusables(w,save.level).slice(0,2);return related.length?`<small class="compare">易混对比：${related.map(v=>html(v.word)+'（'+html(v.meaning)+'）').join(' · ')}</small>`:''};
 const gear='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
-function set(s:Phase){phase=s;app.dataset.phase=s;hud.hidden=!['run','pause','count'].includes(s);screen.hidden=['run','count','party','impact'].includes(s);if(!['run','count'].includes(s)){learning.hidden=true;hint.hidden=true;powerannounce.hidden=powerbox.hidden=true;combo.hidden=true}countdown.hidden=s!=='count';
+function clearRibbonTail(){
+ if(!ribbonTail)return;
+ ribbonTail=undefined;
+ lettersParty.hidden=true;
+ lettersParty.classList.remove('is-fading');
+ lettersParty.style.removeProperty('opacity');
+}
+function set(s:Phase){clearRibbonTail();phase=s;app.dataset.phase=s;hud.hidden=!['run','pause','count'].includes(s);screen.hidden=['run','count','party','impact'].includes(s);if(!['run','count'].includes(s)){learning.hidden=true;hint.hidden=true;powerannounce.hidden=powerbox.hidden=true;combo.hidden=true}countdown.hidden=s!=='count';
  letterhud.hidden=s!=='run'||!mission;lettersParty.hidden=s!=='party';impact.hidden=s!=='impact';railWarning.hidden=true;wallFlash.hidden=true;chaseAlert.hidden=true;
  app.classList.toggle('slowmo',false);syncMusic()}
 const studyBank=()=>bank(save.level,save.vocabularyMode);
@@ -82,7 +111,7 @@ function splash(){
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.chaseEnabled=false;world.reset?.()}
  const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORD RUN</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORD RUN</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
   const difficulty=b.dataset.vocabMode as VocabularyMode;
@@ -188,7 +217,7 @@ function answered(w:Word,correct:boolean,guided:boolean){
  return w;
 }
 function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=true,preview=false){
- learning.hidden=false;card.hidden=false;card.className=preview?'teach quick-teach':e.quiz?'question':'teach';
+ clearRibbonTail();learning.hidden=false;card.hidden=false;card.className=preview?'teach quick-teach':e.quiz?'question':'teach';
  const autoSpeak=mix(save).autoSpeak, quiz=e.quiz, m=quiz?.mode;
  const audio=m==='audio2zh', reversed=m==='zh2en'||m==='cloze';
  const wave='<span class="listening-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
@@ -398,7 +427,8 @@ function checkMission(){
  const sailReward=r.windSail?'':' · 风帆 ×1';
  r.windSail=true;
  const bonus=25;r.coins+=bonus;by('coins').textContent=String(r.coins);
- lettersParty.innerHTML=`<div class="word-ribbon"><small>WORD COMPLETE · 字母拼齐</small><div>${[...spellingText(word.word)].map((c,i)=>`<b style="--reveal:${i}">${html(c)}</b>`).join('')}</div><strong class="word-meaning">${html(word.meaning)}</strong><span class="word-bonus">+${bonus} 金币${sailReward}${spellReward?' · '+html(spellReward.label.replace('奖励 · ','')):''}</span></div>`;
+ const glyphs=spellingText(word.word);
+ lettersParty.innerHTML=`<div class="word-ribbon" style="--glyph-count:${glyphs.length}"><small>WORD COMPLETE · 字母拼齐</small><div>${[...glyphs].map((c,i)=>`<b style="--reveal:${i}">${html(c)}</b>`).join('')}</div><strong class="word-meaning">${html(word.meaning)}</strong><span class="word-bonus">+${bonus} 金币${sailReward}${spellReward?' · '+html(spellReward.label.replace('奖励 · ','')):''}</span></div>`;
  lettersParty.style.setProperty('--party','0');
  if(world){world.partyLetters=spellingText(word.word);world.wordPartyProgress=0;}
  set('party');deck.wordComplete();delayedSpeech=reduced()?.96:1.46;
@@ -726,7 +756,13 @@ function tick(now:number){
    if(mission){const picked=mission.word.toLowerCase(),old=Array.isArray(save.spellingRecent)?save.spellingRecent:[];
     save.spellingRecent=[picked,...old.filter(v=>typeof v==='string'&&v!==picked)].slice(0,12);persist(save);
    }
+   const length=mission?spellingText(mission.word).length:0;
    const reward=spellReward;spellReward=undefined;parkMission();set('run');updateCombo();acc=0;
+   if(length){
+    ribbonTail={start:r.elapsed,length};
+    lettersParty.classList.add('is-fading');
+    lettersParty.hidden=false;
+   }
    if(reward){giveWordPower(reward,r);powerannounce.dataset.theme=reward.kind;powerannounce.textContent=reward.label;powerannounce.hidden=false;powerCue=r.elapsed+1.45;}
   }
  }
@@ -769,6 +805,11 @@ function tick(now:number){
     const near=(e.z-(e.length??0)*.5-r.z)/(r.speed+e.incoming.speed);
     return near>=0&&near<2.35;
    }):undefined;
+   if(ribbonTail){
+    const alpha=wordRibbonOpacity(r.elapsed-ribbonTail.start,ribbonTail.length);
+    if(alpha<=0||danger||!learning.hidden)clearRibbonTail();
+    else lettersParty.style.opacity=String(alpha);
+   }
    railWarning.hidden=!danger;
    if(danger&&danger.id!==lastRailWarning){lastRailWarning=danger.id;deck.trainWarning();}
    const rolling=r.rollProgress!==null;if(rolling&&!wasRolling)deck.roll();wasRolling=rolling;
@@ -849,9 +890,14 @@ if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(locat
   r.entities.push({id:-554,kind:'power',variant:4,x:0,y:.95,z:8,length:0});
  },__qaTrafficRun:()=>{
   start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
- },__qaLetterRun:()=>{
-  const a=bank('4').find(w=>w.word==='a'&&w.pos==='art.');
-  if(a)start([],true,721041,a);
+ },__qaLetterRun:(long=false)=>{
+  // Test from the final pickup; these fixtures never enter a learner's deck.
+  const word=long?'extraordinary':'a';
+  start([],true,721041,{id:'qa.final-letter',word,pos:long?'adj.':'art.',meaning:long?'非凡的':'一个',levels:['4'],cue:word,options:['多个','零个'],rank:1});
+  if(long){
+   r.lettersCollected=word.length-1;lastLetterCount=r.lettersCollected;
+   for(const e of r.entities)if(e.kind==='letter')e.variant=r.lettersCollected;
+  }
  },__qaStartReview:(id:string,qaSeed:number)=>{
   const w=bank(save.level).find(x=>x.id===id);if(w)start([w],true,qaSeed);
  }});

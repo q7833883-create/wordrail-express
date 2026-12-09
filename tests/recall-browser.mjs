@@ -27,7 +27,7 @@ async function setup({id,stageNum=2,sound=true,reject=false,small=false}={}){
   localStorage.setItem(k,JSON.stringify({level:'4',sound,intro:true,best:0,records}));
   if(reject){
    const p=HTMLMediaElement.prototype.play;
-   const unavailable=url=>/\/audio\/(words\/|us-v1\/)/.test(url);
+   const unavailable=url=>/\/audio\/(words\/|us-v1\/|cet-v1\/)/.test(url);
    HTMLMediaElement.prototype.play=function(){return unavailable(this.src)?Promise.reject(new Error('test: blocked pronunciation')):p.call(this)};
    const fetchAsset=globalThis.fetch.bind(globalThis);
    globalThis.fetch=(url,...options)=>unavailable(String(url))?Promise.reject(new Error('test: blocked pronunciation fetch')):fetchAsset(url,...options);
@@ -48,32 +48,32 @@ async function accessQuiz({p},id,seed){
 }
 async function close(o){assert.deepEqual(o.errors,[]);await o.context.close()}
 try{
- const a=await setup({id:'evidence.support'});
- const first=await accessQuiz(a,'evidence.support',audioSeed);
+ const a=await setup({id:'abundant.plentiful'});
+ const first=await accessQuiz(a,'abundant.plentiful',audioSeed);
  assert.equal(first.mode,'audio2zh');
- assert(!((await a.p.locator('#wordcard').textContent()).includes('evidence')));
+ assert(!((await a.p.locator('#wordcard').textContent()).includes('abundant')));
  assert.equal(await a.p.locator('.lane-tag').count(),3);
  const requests=await a.p.evaluate(()=>performance.getEntriesByType('resource').map(x=>x.name));
- assert(requests.some(u=>new URL(u).pathname.endsWith('/words/evidence.mp3')),'local audio really loaded');
+ assert(requests.some(u=>/\/cet-v1\/[46]\/abundant\.mp3$/.test(new URL(u).pathname)),'local audio really loaded');
  await close(a);console.log('PASS: local audio plays and English is hidden on a listening gate');
- const b=await setup({id:'evidence.support',reject:true});
- const fallback=await accessQuiz(b,'evidence.support',audioSeed);
+ const b=await setup({id:'abundant.plentiful',reject:true});
+ const fallback=await accessQuiz(b,'abundant.plentiful',audioSeed);
  assert.equal(fallback.mode,'en2zh');
- assert.match(await b.p.locator('#wordcard').textContent(),/evidence/i);
+ assert.match(await b.p.locator('#wordcard').textContent(),/abundant/i);
  await close(b);console.log('PASS: blocked pronunciation falls back before the choice window');
- const c=await setup({id:'maintain.upkeep',small:true});
- const cloze=await accessQuiz(c,'maintain.upkeep',clozeSeed);
+ const c=await setup({id:'principal.main',small:true});
+ const cloze=await accessQuiz(c,'principal.main',clozeSeed);
  assert.equal(cloze.mode,'cloze');
- assert.match(await c.p.locator('#wordcard').textContent(),/____ the equipment/);
- assert.equal(await c.p.getByText('maintain',{exact:true}).count(),1);
+ assert.match(await c.p.locator('#wordcard').textContent(),/the ____ reason/);
+ assert.equal(await c.p.getByText('principal',{exact:true}).count(),1);
  assert.deepEqual(await c.p.evaluate(()=>globalThis.__qa.gateOptions),cloze.options);
  assert.equal(await c.p.locator('#lanes').evaluate(e=>getComputedStyle(e).clip),'rect(0px, 0px, 0px, 0px)');
  await close(c);console.log('PASS: reviewed cloze fits at 320px');
- const d=await setup({id:'adapt.adjust',stageNum:1,sound:false});
- const r=await accessQuiz(d,'adapt.adjust',audioSeed);
- assert.equal(r.mode,'zh2en');assert(r.options.includes('adopt'));
- assert.match(await d.p.locator('#wordcard').textContent(),/适应/);
- await close(d);console.log('PASS: muted zh→en review uses confusable choices');
+ const d=await setup({id:'principal.main',stageNum:1,sound:false});
+ const r=await accessQuiz(d,'principal.main',audioSeed);
+ assert.equal(r.mode,'zh2en');assert(r.options.includes('principal'));
+ assert.match(await d.p.locator('#wordcard').textContent(),/主要的/);
+ await close(d);console.log('PASS: muted zh→en review has distinct options');
  const e=await setup();
  await e.p.getByRole('button',{name:'试跑线路'}).tap();
  await e.p.waitForFunction(()=>globalThis.__qa?.z>3);

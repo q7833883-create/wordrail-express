@@ -1,5 +1,7 @@
 import type {GraphicsMode} from './graphics-budget';
-import {WORDS,type Word} from './words';
+import {WORDS,type Word} from './words.ts';
+import {selectCET} from './cet-selection.ts';
+const ACTIVE_WORDS=selectCET(WORDS);
 export type Level='4'|'6';
 export type VocabularyMode='normal'|'hard';
 export type CardMark='again'|'know';
@@ -71,7 +73,7 @@ const hardBanks=new Map<Level,Word[]>();
 export function bank(level:Level,mode:VocabularyMode='normal'){
  let list=banks.get(level);
  if(!list){
-  list=WORDS.filter(w=>w.levels.includes(level)).sort((a,b)=>(freq(a)-freq(b))||a.word.localeCompare(b.word,'en')||a.id.localeCompare(b.id));
+  list=ACTIVE_WORDS.filter(w=>w.levels.includes(level)).sort((a,b)=>(freq(a)-freq(b))||a.word.localeCompare(b.word,'en')||a.id.localeCompare(b.id));
   banks.set(level,list);highRanks.set(level,new Set(list.filter(w=>Number.isFinite(freq(w))).slice(0,Math.ceil(list.length*.25)).map(w=>w.id)));
  }
  if(mode==='normal')return list;
@@ -134,7 +136,7 @@ function posBank(level:Level,pos:string,mode:VocabularyMode){
 }
 function meaningsOf(word:string){
  const k=word.toLowerCase();let s=senses.get(k);
- if(!s){s=new Set(WORDS.filter(w=>w.word.toLowerCase()===k).map(w=>w.meaning));senses.set(k,s)}
+ if(!s){s=new Set(ACTIVE_WORDS.filter(w=>w.word.toLowerCase()===k).map(w=>w.meaning));senses.set(k,s)}
  return s;
 }
 export function clash(a:string,b:string){
@@ -163,7 +165,11 @@ export function pickDistractors(w:Word,level:Level,rnd:()=>number,mode:Vocabular
   if(chosen.length===2)break;
   if(c.id!==w.id&&c.meaning.length<=12&&!banned(c.meaning,chosen))chosen.push(c.meaning)
  }}
- if(chosen.length<2)return [...w.options]; // authored backstop for rare parts of speech
+ if(chosen.length<2)for(const c of bank(level,mode)){
+  if(chosen.length===2)break;
+  if(c.id!==w.id&&c.meaning.length<=6&&!banned(c.meaning,chosen))chosen.push(c.meaning);
+ }
+ if(chosen.length<2)return [...w.options]; // backstop for rare parts of speech
  return [chosen[0],chosen[1]];
 }
 type JobKind='missed'|'forced'|'first'|'due'|'demo';
@@ -179,7 +185,7 @@ const clusters=[
  'stationary stationery station','ensure insure assure','adverse averse diverse'
 ].map(g=>[...new Set(g.split(' '))]);
 const wordsByTerm=new Map<string,Word>();
-for(const word of WORDS)if(!wordsByTerm.has(word.word.toLowerCase()))wordsByTerm.set(word.word.toLowerCase(),word);
+for(const word of ACTIVE_WORDS)if(!wordsByTerm.has(word.word.toLowerCase()))wordsByTerm.set(word.word.toLowerCase(),word);
 export function confusables(w:Word,level:Level){
  const k=w.word.toLowerCase();
  return [...new Set(clusters.filter(g=>g.includes(k)).flat())].filter(x=>x!==k)
@@ -196,13 +202,13 @@ const contextual:Record<string,[string,string]>={
  'assess.evaluate':['repair','hide'], 'principal.main':['indirect','unexpected'],
  'complement.enhance':['replace','obscure']
 };
-function wordFoils(foils:[string,string]|undefined,mode:VocabularyMode){
- return foils&&(mode==='normal'||foils.every(w=>!starterTerms.has(normalizeTerm(w))))?foils:undefined;
+function wordFoils(foils:[string,string]|undefined){
+ return foils?.every(w=>!starterTerms.has(normalizeTerm(w)))?foils:undefined;
 }
 function englishClue(w:Word,level:Level,rnd:()=>number,mode:VocabularyMode):[string,string]|undefined{
  // assure/ensure/insure are intentionally comparison-only: spellings differ but
  // several of their senses are interchangeable in a context-free question.
- if(['ensure','insure','assure'].includes(w.word))return wordFoils(contextual[w.id],mode);
+ if(['ensure','insure','assure'].includes(w.word))return wordFoils(contextual[w.id]);
  const sourceGlosses=[w.meaning,...(w.otherGlosses??[])];
  const norm=(v:string)=>v.toLowerCase();
  const blocked=new Set([w.word,...w.aliases??[]].map(norm));
@@ -211,7 +217,7 @@ function englishClue(w:Word,level:Level,rnd:()=>number,mode:VocabularyMode):[str
   ![x.meaning,...(x.otherGlosses??[])].some(m=>sourceGlosses.some(ours=>semanticClash(m,ours)));
  const choices=confusables(w,level).filter(x=>posKey(x.pos)===posKey(w.pos)&&usable(x));
  const first=choices[0]?.word;
- const reviewed=wordFoils(contextual[w.id],mode);
+ const reviewed=wordFoils(contextual[w.id]);
  if(first&&choices[1])return [first,choices[1].word];
  if(reviewed&&first){const other=reviewed.find(v=>v!==first);if(other)return [first,other]}
  if(reviewed)return [...reviewed];
@@ -240,7 +246,7 @@ export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListe
  }
  if(!r||r.missed||r.stage<1)return;
  if(r.stage>=2&&n<.30&&canListen&&!w.question)return {mode:'audio2zh' as const};
- const reviewed=wordFoils(contextual[w.id],mode);
+ const reviewed=wordFoils(contextual[w.id]);
  if(r.stage>=2&&n<.60&&w.question&&reviewed){
   const at=w.question.toLowerCase().indexOf(w.word.toLowerCase());
   if(at>=0)return {mode:'cloze' as const,prompt:w.question.slice(0,at)+'____'+w.question.slice(at+w.word.length),foils:reviewed};
@@ -393,7 +399,9 @@ export class Lesson{
   this.magneticPending=!training&&random(seed^0x71c9e3)()<.40;
   this.refreshDue(0,true);
   const byId=new Map(this.queue.map(q=>[q.w.id,q]));
-  for(const w of force)if(w.levels.includes(level)&&vocabularyEligible(w,this.vocabularyMode)){
+  const allowed=force.length?new Map(bank(level,this.vocabularyMode).map(w=>[w.id,w])):undefined;
+  for(const input of force){
+   const w=allowed?.get(input.id);if(!w)continue;
    if(fromCards&&!this.cardOrder.has(w.id))this.cardOrder.set(w.id,this.cardOrder.size);
    const existing=byId.get(w.id);
    if(existing)existing.kind='forced';
@@ -408,7 +416,7 @@ export class Lesson{
  }
  private wanted():Difficulty{return this.lastDifficulty==='easy'?'hard':'easy'}
  private practiceFresh(fresh:Word[],cycle:number){
-  const preferred=this.level==='4'?'maintain':'alleviate';
+  const preferred=this.level==='4'?'federal':'alleviate';
   const fixed=this.count===0&&cycle===0?fresh.find(v=>v.word===preferred):undefined;
   if(fixed)return fixed;
   const wanted=this.wanted(), match=fresh.filter(w=>wordDifficulty(w,this.level)===wanted);

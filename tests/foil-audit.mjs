@@ -2,7 +2,7 @@ import ts from 'typescript';import fs from 'node:fs';
 const u=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const c=f=>ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const w=u(c(new URL('../src/words.ts',import.meta.url)));
-const load=f=>import(u(c(f).replace("'./words'",JSON.stringify(w))));
+const load=f=>import(u(c(f).replace("'./cet-selection.ts'",JSON.stringify(new URL('../src/cet-selection.ts',import.meta.url).href)).replace(/'\.\/words(?:\.ts)?'/,JSON.stringify(w))));
 const here=new URL('../src/study.ts',import.meta.url), now=await load(here);
 const baseline=process.argv[2]?await load(process.argv[2]):null;
 for(const [version,s] of [...(baseline?[['1.3',baseline]]:[]),['1.4',now]]){
