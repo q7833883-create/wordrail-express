@@ -1,0 +1,32 @@
+# Wordrail 1.0: project-authored pronunciation hints for the taught sense.
+# One primary stressed vowel, 0-coded unstressed vowel, Flite CMU phone syntax.
+address : ax0 d r eh1 s
+conduct : k ax0 n d ah1 k t
+contrast : k aa1 n t r ae0 s t
+estimate : eh1 s t ax0 m ey0 t
+discount : d ih1 s k aw0 n t
+frequent : f r iy1 k w ax0 n t
+permit : p er0 m ih1 t
+record : r ih0 k ao1 r d
+separate : s eh1 p ax0 r ey0 t
+survey : s er1 v ey0
+transfer : t r ae0 n s f er1
+transport : t r ae0 n s p ao1 r t
+abstract : ae1 b s t r ae0 k t
+advocate : ae1 d v ax0 k ey0 t
+approximate : ax0 p r aa1 k s ax0 m ax0 t
+attribute : ax0 t r ih1 b y uw0 t
+confine : k ax0 n f ay1 n
+conflict : k ax0 n f l ih1 k t
+construct : k ax0 n s t r ah1 k t
+contract : k ax0 n t r ae1 k t
+convert : k ax0 n v er1 t
+coordinate : k ow0 ao1 r d ax0 n ey0 t
+elaborate : ih0 l ae1 b r ax0 t
+exploit : ih0 k s p l oy1 t
+extract : ih0 k s t r ae1 k t
+impact : ih1 m p ae0 k t
+implement : ih1 m p l ax0 m eh0 n t
+prospect : p r aa1 s p eh0 k t
+reject : r ih0 jh eh1 k t
+update : ah0 p d ey1 t

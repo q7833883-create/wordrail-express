@@ -1,0 +1,402 @@
+import type {GraphicsMode} from './graphics-budget';
+import {WORDS,type Word} from './words';
+export type Level='4'|'6';
+export type Study={seen:number;attempts:number;correct:number;stage:number;due:number;missed:boolean;ef?:number;lapse?:number;rt?:number;recheck?:boolean};
+export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
+export type Daily={day:string;answered:number;correct:number;fresh:number};
+export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;
+ graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[]};
+const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
+export const LEARNING_DELAY=20*60_000;
+export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});
+export function load():Save{
+ const defaults:Save={level:'4',sound:true,intro:false,best:0,records:{}};
+ try {const v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&typeof v==='object'?{...defaults,...v,level:v.level==='6'?'6':'4',records:v.records&&typeof v.records==='object'?v.records:{}}:defaults} catch{return defaults}
+}
+export function mix(s:Save):Mix{
+ const m=s.mix&&typeof s.mix==='object'?s.mix:{} as Partial<Mix>, n=(v:unknown,d:number)=>typeof v==='number'&&v>=0&&v<=1?v:d;
+ return {music:n(m.music,DEFAULT_MIX.music),sfx:n(m.sfx,DEFAULT_MIX.sfx),voice:n(m.voice,DEFAULT_MIX.voice),autoSpeak:m.autoSpeak!==false};
+}
+/** Local calendar day, so a streak follows the learner's own midnight. */
+export function dayKey(t=Date.now()){const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+export function today(s:Save,t=Date.now()):Daily{
+ const k=dayKey(t);if(!s.daily||s.daily.day!==k)s.daily={day:k,answered:0,correct:0,fresh:0};return s.daily;
+}
+export function goalOf(s:Save){return s.goal&&s.goal>=5&&s.goal<=200?s.goal:30}
+/** Current streak; a streak is still alive today if yesterday's goal was met. */
+export function streakOf(s:Save,t=Date.now()){
+ if(!s.lastGoalDay||!s.streakDays)return 0;
+ const k=s.lastGoalDay;return k===dayKey(t)||k===dayKey(t-day)?s.streakDays:0;
+}
+/** Counts a gate answer towards today's goal. Returns true when the goal was just reached. */
+export function tally(s:Save,correct:boolean,fresh=false,t=Date.now()){
+ const d=today(s,t), before=d.answered>=goalOf(s);
+ d.answered++;if(correct)d.correct++;if(fresh)d.fresh++;
+ const reached=!before&&d.answered>=goalOf(s);
+ if(reached){const k=dayKey(t);s.streakDays=s.lastGoalDay===dayKey(t-day)?(s.streakDays??0)+1:s.lastGoalDay===k?(s.streakDays??1):1;s.lastGoalDay=k}
+ persist(s);return reached;
+}
+export function persist(s:Save){try{localStorage.setItem(KEY,JSON.stringify(s))}catch{/* muted private storage */}}
+const generalRank=(w:Word)=>typeof w.rank==='number'&&w.rank>0&&w.rank<1_000_000_000?w.rank:Infinity;
+const freq=(w:Word)=>{
+ const corpus=(w as Word&{examRank?:number}).examRank;
+ return typeof corpus==='number'&&corpus>0&&Number.isFinite(corpus)?corpus:10_000+generalRank(w);
+};
+const banks=new Map<Level,Word[]>(), highRanks=new Map<Level,Set<string>>();
+export function bank(level:Level){
+ let list=banks.get(level);
+ if(!list){
+  list=WORDS.filter(w=>w.levels.includes(level)).sort((a,b)=>(freq(a)-freq(b))||a.word.localeCompare(b.word,'en')||a.id.localeCompare(b.id));
+  banks.set(level,list);highRanks.set(level,new Set(list.filter(w=>Number.isFinite(freq(w))).slice(0,Math.ceil(list.length*.25)).map(w=>w.id)));
+ }
+ return list;
+}
+export function highFrequency(w:Word,level:Level){bank(level);return highRanks.get(level)!.has(w.id)}
+function nextReviewAt(r?:Study){
+ if(!r?.seen||r.stage>=4)return Infinity;
+ // Keep existing positive timestamps. Early releases stored zero for a
+ // preview, so give those records the same short learning interval.
+ return Number.isFinite(r.due)&&r.due>0?r.due:r.seen+LEARNING_DELAY;
+}
+export function due(w:Word,s:Save,t=Date.now()){return nextReviewAt(s.records[w.id])<=t}
+export function see(w:Word,s:Save,t=Date.now()){
+ const r=s.records[w.id];if(r?.seen)return;
+ s.records[w.id]={seen:t,attempts:0,correct:0,stage:0,due:t+LEARNING_DELAY,missed:false};persist(s)
+}
+export type RecallEvidence={remaining:number;seconds:number};
+export const recallRating=(e?:RecallEvidence)=>!e?'normal':e.remaining>.55?'easy':e.remaining<.20?'hard':'normal';
+export function logAnswer(w:Word,s:Save,success:boolean,t=Date.now(),guided=false,evidence?:RecallEvidence){
+ const r=s.records[w.id]??(s.records[w.id]={seen:t,attempts:0,correct:0,stage:0,due:t+LEARNING_DELAY,missed:false});
+ const first=r.correct===0, wasMissed=r.missed;
+ r.attempts++;
+ if(guided&&success){persist(s);return}
+ if(evidence&&!guided&&Number.isFinite(evidence.seconds)&&evidence.seconds>=0)r.rt=Math.round(evidence.seconds*1000);
+ const rating=recallRating(evidence);
+ r.recheck=success&&rating==='hard'&&r.stage<4;
+ if(!success){r.missed=true;r.stage=0;r.due=t+LEARNING_DELAY;r.lapse=(r.lapse??0)+1;r.ef=Math.max(.75,(r.ef??1)-.1)}
+
+ else{
+  r.correct++;r.missed=false;
+  if(rating==='easy')r.ef=Math.min(1.35,(r.ef??1)+.1);
+  if(first||wasMissed){r.stage=0;r.due=t+day}
+  else if(r.stage<4&&t>=r.due){
+   if(rating==='hard')r.due=t+day;
+   else{r.stage++;r.due=r.stage===4?Number.MAX_SAFE_INTEGER:t+delays[r.stage]*day*(rating==='easy'?1.35:Math.max(.85,r.ef??1))}
+  }
+ }
+ persist(s);
+}
+export function random(seed:number){let n=seed|0;return ()=>{n=(n+0x6d2b79f5)|0;let t=Math.imul(n^(n>>>15),1|n);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296}}
+// --- Distractors -----------------------------------------------------------
+// Fixed per-word distractors (often unrelated concrete nouns) let a player
+// learn to reject familiar wrong labels instead of recalling the meaning.
+// Draw plausible same-part-of-speech meanings from nearby frequency instead.
+const posKey=(p:string)=>(p.trim().split(/[\s,&/]+/)[0]||'').replace(/\.$/,'').toLowerCase();
+const bigrams=(s:string)=>{const out=new Set<string>(),t=s.replace(/[的地得了着（）()·，,；;…\s]/g,'');for(let i=0;i<t.length-1;i++)out.add(t.slice(i,i+2));if(t.length===1)out.add(t);return out};
+// High-risk Chinese synonym families observed during the 1.3 acceptance pass.
+const families=[
+ '适应 适合 习惯 适应于','维护 保养 修理 维修 维持','弥补 补偿 补充 补足','评估 估算 评价 估价 评判','确保 保证 担保','消减 减轻 缓和 缓解 减缓 减少','忽略 无视 忽视 漠视','计算 估算 测算 算出','促进 推动 推进','取消 撤销 废止','采用 采纳 选用','反差 差异 不同 区别','入口 进口','出口 输出','完成 实现 达成 达到','扩大 扩张 扩展','方式 方法 办法 途径','利益 好处 益处','犹豫 迟疑 踌躇','讨论 议论','成果 结果 成效','形势 情势 局势 情况','获得 取得 获取 得到','预留 保留 留出','弃用 放弃 抛弃 舍弃','影响 效果 作用'
+].map(x=>new Set(x.split(' ')));
+export const semanticClash=(a:string,b:string)=>clash(a,b)||families.some(g=>g.has(a)&&g.has(b));
+const posBanks=new Map<string,Map<string,Word[]>>(), senses=new Map<string,Set<string>>();
+function posBank(level:Level,pos:string){
+ let m=posBanks.get(level);
+ if(!m){m=new Map();for(const w of bank(level)){const k=posKey(w.pos);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(w)}posBanks.set(level,m)}
+ return m.get(posKey(pos))??[];
+}
+function meaningsOf(word:string){
+ const k=word.toLowerCase();let s=senses.get(k);
+ if(!s){s=new Set(WORDS.filter(w=>w.word.toLowerCase()===k).map(w=>w.meaning));senses.set(k,s)}
+ return s;
+}
+export function clash(a:string,b:string){
+ if(!a||!b)return true;if(a===b||a.includes(b)||b.includes(a))return true;
+ const x=bigrams(a);for(const g of bigrams(b))if(x.has(g))return true;return false;
+}
+/** Two plausible wrong meanings. Curated items sometimes keep a hand-picked foil. */
+export function pickDistractors(w:Word,level:Level,rnd:()=>number):[string,string]{
+ // Keep context-verified alternatives where the entire phrase fixes a sense.
+ if(w.question&&!w.generated)return [...w.options];
+ const pool=posBank(level,w.pos), own=new Set([...meaningsOf(w.word),...(w.otherGlosses??[])]), stem=w.word.toLowerCase().slice(0,4);
+ const banned=(m:string,chosen:string[])=>semanticClash(m,w.meaning)||[...own].some(o=>semanticClash(o,m))||chosen.some(c=>semanticClash(c,m));
+ const chosen:string[]=[];
+ if(!w.generated&&rnd()<.5){const f=w.options[rnd()<.5?0:1];if(!banned(f,chosen))chosen.push(f)}
+ if(pool.length>8){
+  const at=Math.max(0,pool.indexOf(w)), span=Math.min(pool.length,240);
+  for(let tries=0;tries<40&&chosen.length<2;tries++){
+   const near=tries<28, i=near?Math.max(0,Math.min(pool.length-1,at+Math.round((rnd()*2-1)*span/2))):Math.floor(rnd()*pool.length);
+   const c=pool[i];if(!c||c.id===w.id||c.word.toLowerCase().startsWith(stem)||w.word.toLowerCase().startsWith(c.word.toLowerCase().slice(0,4)))continue;
+   if(c.meaning.length>12||banned(c.meaning,chosen))continue;
+   chosen.push(c.meaning);
+  }
+ }
+ for(const f of w.options)if(chosen.length<2&&!banned(f,chosen))chosen.push(f);
+ if(chosen.length<2){for(const c of pool){
+  if(chosen.length===2)break;
+  if(c.id!==w.id&&c.meaning.length<=12&&!banned(c.meaning,chosen))chosen.push(c.meaning)
+ }}
+ if(chosen.length<2)return [...w.options]; // authored backstop for rare parts of speech
+ return [chosen[0],chosen[1]];
+}
+type JobKind='missed'|'forced'|'first'|'due'|'demo';
+type Job={w:Word;earliest:number;kind:JobKind};
+export type QuizMode='en2zh'|'audio2zh'|'zh2en'|'cloze';
+export type Difficulty='easy'|'hard';
+export type Quiz={w:Word;correct:number;options:string[];review:boolean;guided?:true;mode:QuizMode;prompt?:string;difficulty:Difficulty};
+const clusters=[
+ 'adapt adopt adept','aboard abroad board','altitude attitude aptitude','complement compliment compliance',
+ 'accept except expect','access assess excess','affect effect effort','economic economical ecological',
+ 'desert dessert deserve','personal personnel parental','principle principal principled',
+ 'conscious conscience conscientious','precede proceed preclude','sensitive sensible sensory',
+ 'stationary stationery station','ensure insure assure','adverse averse diverse'
+].map(g=>[...new Set(g.split(' '))]);
+const wordsByTerm=new Map<string,Word>();
+for(const word of WORDS)if(!wordsByTerm.has(word.word.toLowerCase()))wordsByTerm.set(word.word.toLowerCase(),word);
+export function confusables(w:Word,level:Level){
+ const k=w.word.toLowerCase();
+ return [...new Set(clusters.filter(g=>g.includes(k)).flat())].filter(x=>x!==k)
+  .map(x=>wordsByTerm.get(x)).filter((x):x is Word=>!!x&&x.levels.includes(level));
+}
+// Each option set was reviewed against the exact cloze INCLUDING its Chinese sense.
+const contextual:Record<string,[string,string]>={
+ 'maintain.upkeep':['ship','remove'], 'address.tackle':['describe','hide'],
+ 'charge.bill':['refund','transfer'], 'charge.battery':['discharge','remove'],
+ 'conduct.carryout':['cancel','avoid'], 'issue.publish':['withdraw','ignore'],
+ 'decline.refuse':['accept','forward'], 'achieve.reach':['abandon','defer'],
+ 'adopt.use':['question','compare'], 'adapt.adjust':['object','refer'],
+ 'reserve.setaside':['move','clean'], 'reflect.mirror':['absorb','block'],
+ 'assess.evaluate':['repair','hide'], 'principal.main':['indirect','unexpected'],
+ 'complement.enhance':['replace','obscure']
+};
+function englishClue(w:Word,level:Level,rnd:()=>number):[string,string]|undefined{
+ // assure/ensure/insure are intentionally comparison-only: spellings differ but
+ // several of their senses are interchangeable in a context-free question.
+ if(['ensure','insure','assure'].includes(w.word))return contextual[w.id];
+ const sourceGlosses=[w.meaning,...(w.otherGlosses??[])];
+ const norm=(v:string)=>v.toLowerCase();
+ const blocked=new Set([w.word,...w.aliases??[]].map(norm));
+ const usable=(x:Word)=>x.id!==w.id&&/^[a-z-]{2,14}$/i.test(x.word)&&
+  ![x.word,...x.aliases??[]].some(v=>blocked.has(norm(v)))&&
+  ![x.meaning,...(x.otherGlosses??[])].some(m=>sourceGlosses.some(ours=>semanticClash(m,ours)));
+ const choices=confusables(w,level).filter(x=>posKey(x.pos)===posKey(w.pos)&&usable(x));
+ const first=choices[0]?.word;
+ const reviewed=contextual[w.id];
+ if(first&&choices[1])return [first,choices[1].word];
+ if(reviewed&&first){const other=reviewed.find(v=>v!==first);if(other)return [first,other]}
+ if(reviewed)return [...reviewed];
+ // Prefer shape neighbours (including the curated clusters above). When
+ // none fit, use a different same-POS word of similar rank and length.
+ if(w.word.length>14||w.meaning.length<2||!['n','v','adj','adv'].includes(posKey(w.pos)))return undefined;
+ const pool=posBank(level,w.pos), at=pool.indexOf(w), seen=new Set<string>(), ranked:{word:string;score:number}[]=[];
+ const spelling=bigrams(norm(w.word));
+ for(let pass=0;pass<48&&pool.length;pass++){
+  const c=pool[(Math.max(0,at)+pool.length+Math.round((rnd()*2-1)*Math.min(110,pool.length-1)))%pool.length];
+  const key=norm(c.word), delta=Math.abs(c.word.length-w.word.length);
+  if(seen.has(key)||delta>4||!usable(c))continue;
+  seen.add(key);const grams=bigrams(key);let same=0;for(const g of grams)if(spelling.has(g))same++;
+  ranked.push({word:c.word,score:4*same/Math.max(1,grams.size+spelling.size-same)-.12*delta});
+ }
+ ranked.sort((a,b)=>b.score-a.score);
+ const options=[...choices.map(v=>v.word),...ranked.map(v=>v.word)].filter((v,i,a)=>a.findIndex(x=>norm(x)===norm(v))===i);
+ return options.length>=2?[options[0],options[1]]:undefined;
+}
+export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListen:boolean,guided=false,preferReverse=false){
+ const r=s.records[w.id], n=rnd();
+ if(guided)return;
+ if(preferReverse){
+  const foils=englishClue(w,level,rnd);
+  if(foils)return {mode:'zh2en' as const,prompt:w.meaning,foils};
+ }
+ if(!r||r.missed||r.stage<1)return;
+ if(r.stage>=2&&n<.30&&canListen&&!w.question)return {mode:'audio2zh' as const};
+ if(r.stage>=2&&n<.60&&w.question&&contextual[w.id]){
+  const at=w.question.toLowerCase().indexOf(w.word.toLowerCase());
+  if(at>=0)return {mode:'cloze' as const,prompt:w.question.slice(0,at)+'____'+w.question.slice(at+w.word.length),foils:contextual[w.id]};
+ }
+ if(n<.35||r.stage>=2&&n<.7){
+  const foils=englishClue(w,level,rnd);if(foils)return {mode:'zh2en' as const,prompt:w.meaning,foils};
+ }
+ return;
+}
+
+const reviewEvery=5, firstGap=12, demoGap=6, term=(w:Word)=>w.word.toLowerCase();
+const priority:Record<JobKind,number>={forced:0,demo:1,missed:2,due:2,first:3};
+const functionWord=(w:Word)=>['art','det','pron','prep','conj','aux','num','interj'].includes(posKey(w.pos));
+
+/** Practical pacing cue, not a formal exam-level or mastery classification. */
+export function wordDifficulty(w:Word,level:Level):Difficulty{
+ const size=w.word.normalize('NFD').replace(/[^a-z]/gi,'').length,
+  corpus=generalRank(w), exam=w.examRank??Infinity;
+ if(functionWord(w)&&exam<=850)return 'easy';
+ if(exam<130&&size<9)return 'easy';
+ return (size>=9&&exam>=130)||(size>=5&&corpus>=(level==='4'?2500:3000))||
+  (size>=7&&exam>=1200)?'hard':'easy';
+}
+export class Lesson{
+ private queue:Job[]=[];private introduced=new Set<string>();private tested=new Set<string>();
+ private cycle=-1;private count=0;private gates=0;private lastReviewGate=0;private lastDueScan=0;
+ private lastTerm='';private lastDifficulty?:Difficulty;private previousReverse=false;
+ private random:()=>number;private foil:()=>number;private modal:()=>number;
+ private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
+ answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
+ constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false){
+  this.random=random(seed^0x55434);this.foil=random(seed^0x9e3779b);this.modal=random(seed^0xd00d4);
+  this.magneticPending=!training&&random(seed^0x71c9e3)()<.40;
+  this.refreshDue(0,true);
+  const byId=new Map(this.queue.map(q=>[q.w.id,q]));
+  for(const w of force)if(w.levels.includes(level)){
+   const existing=byId.get(w.id);
+   if(existing)existing.kind='forced';
+   else {
+    const q:Job={w,earliest:0,kind:'forced'};this.queue.push(q);byId.set(w.id,q);
+   }
+  }
+ }
+ private updateCycle(elapsed:number){
+  const c=Math.floor(elapsed/120);if(c!==this.cycle){this.cycle=c;this.count=0}
+  return c;
+ }
+ private wanted():Difficulty{return this.lastDifficulty==='easy'?'hard':'easy'}
+ private fresh(cycle:number){
+  const queued=new Set(this.queue.map(q=>q.w.id));
+  const fresh=bank(this.level).filter(w=>!this.save.records[w.id]?.seen&&
+   !this.introduced.has(w.id)&&!queued.has(w.id)&&term(w)!==this.lastTerm);
+  if(!fresh.length)return;
+  const preferred=this.level==='4'?'maintain':'alleviate';
+  const fixed=this.training&&this.count===0&&cycle===0?fresh.find(v=>v.word===preferred):undefined;
+  if(fixed)return fixed;
+  const wanted=this.wanted(), match=fresh.filter(w=>wordDifficulty(w,this.level)===wanted);
+  if(this.magneticPending&&this.gates>=8&&this.gates<=14&&wanted==='hard'){
+   // A low-key occasion to discover the word effect, not an extra review or
+   // a tutorial giveaway. Only use the real tagged item if still unseen.
+   this.magneticPending=false;
+   const magnetic=match.find(w=>w.id==='ec.magnetic');if(magnetic)return magnetic;
+  }
+  // Alternate prospectively within each exam frequency band. The global tail
+  // stays reachable; a nearly-complete individual deck may exhaust one band.
+  let tier=match.length?match:fresh;
+  const firstPair=!this.training&&this.gates>0&&this.gates<=2;
+  if(firstPair){
+   // Ensure the first one or two exposures can later support a real reverse
+   // question: exclude fragile one-character glosses and grammatical fillers.
+   const possible=tier.filter(w=>contextual[w.id]||w.meaning.length>=2&&w.word.length<=14&&
+    /^[a-z-]+$/i.test(w.word)&&['n','v','adj','adv'].includes(posKey(w.pos)));
+   if(possible.length>=12)tier=possible;
+  }
+  const varied=tier.filter(w=>!functionWord(w)&&generalRank(w)>=160);
+  const ranked=varied.length>=12?varied:tier, draw=this.random();
+  let pool=draw<.96?ranked:tier;
+  let span=draw<.82?Math.min(36,pool.length):draw<.96?Math.min(160,pool.length):pool.length;
+  if(this.gates<=6&&wanted==='hard'){
+   // A warmup of "part / word / question" looks all easy. Early challenging
+   // slots prefer genuinely less familiar, reviewed contextual senses.
+   const reviewed=ranked.filter(w=>!w.generated&&w.question&&
+    (w.word.length>=8||generalRank(w)>=2800));
+   if(reviewed.length>=4){pool=reviewed;span=Math.min(22,reviewed.length)}
+  }
+  const pick=Math.floor(this.random()*span), first=pool[pick];
+  if(firstPair){
+   for(let i=0;i<Math.min(8,span);i++){
+    const candidate=pool[(pick+i)%span], foils=englishClue(candidate,this.level,this.modal);
+    if(foils){this.earlyFoils.set(candidate.id,foils);return candidate}
+   }
+  }
+  return first;
+ }
+ private introduce(w:Word){
+  this.introduced.add(w.id);this.learned.set(w.id,w);this.lastDifficulty=wordDifficulty(w,this.level);
+  this.count++;see(w,this.save);
+ }
+ private schedule(w:Word,earliest:number,kind:JobKind){
+  this.queue=this.queue.filter(q=>q.w.id!==w.id);
+  this.queue.push({w,earliest,kind});
+ }
+ private refreshDue(segment:number,force=false){
+  const now=Date.now();if(!force&&now-this.lastDueScan<30_000)return;
+  this.lastDueScan=now;
+  const queued=new Set(this.queue.map(q=>q.w.id));
+  for(const w of bank(this.level)){
+   if(!queued.has(w.id)&&!this.tested.has(w.id)&&due(w,this.save,now))
+    this.queue.push({w,earliest:segment,kind:this.save.records[w.id]?.missed?'missed':'due'});
+  }
+ }
+ teach(elapsed:number,segment:number){
+  const c=this.updateCycle(elapsed);
+  if(this.count>=5)return;
+  const w=this.fresh(c);if(!w)return;
+  this.introduce(w);this.schedule(w,segment+firstGap,'first');
+  return w;
+ }
+ private take(segment:number,keep:(j:Job)=>boolean,preferFirst=false){
+  let index=-1, best=Infinity, when=Infinity;
+  for(let i=0;i<this.queue.length;i++){
+   const q=this.queue[i];
+   if(q.earliest>segment||this.tested.has(q.w.id)||!keep(q))continue;
+   const same=term(q.w)===this.lastTerm, match=wordDifficulty(q.w,this.level)===this.wanted();
+   // Explicit selections and the one tutorial correction take precedence.
+   // Reviews then favor a different term, an alternating difficulty when
+   // feasible, and stable old-to-new deadline order within that class.
+   const fixed=q.kind==='forced'||q.kind==='demo';
+   const group=(preferFirst&&q.kind==='first'?-1:priority[q.kind]);
+   const value=(fixed?0:20)+(same?40:0)+group*8+(match||q.kind==='missed'||q.kind==='due'?0:3);
+   const dueAt=nextReviewAt(this.save.records[q.w.id]);
+   if(value<best||(value===best&&dueAt<when)){index=i;best=value;when=dueAt}
+  }
+  return index<0?undefined:this.queue.splice(index,1)[0];
+ }
+ private present(job:Job,guided?:true):Quiz{
+  const w=job.w,difficulty=wordDifficulty(w,this.level), prior=this.optionLanes.get(w.id);
+  const lanes=[0,1,2].filter(l=>l!==prior), correct=lanes[Math.floor(this.random()*lanes.length)];
+  this.optionLanes.set(w.id,correct);this.lastTerm=term(w);this.lastDifficulty=difficulty;
+  // The first independent recall deliberately offers Chinese → English even
+  // at stage zero. A guided presentation never reveals the English answer
+  // and then immediately poses the reverse task on the same gate.
+  const wantReverse=!guided&&job.kind!=='forced'&&!this.previousReverse;
+  const ready=wantReverse?this.earlyFoils.get(w.id):undefined;
+  const next=ready?{mode:'zh2en' as const,prompt:w.meaning,foils:ready}:
+   chooseQuizMode(w,this.save,this.level,this.modal,this.canListen(w),guided,wantReverse);
+  if(!guided)this.earlyFoils.delete(w.id);
+  if(!guided)this.previousReverse=next?.mode==='zh2en';
+  const candidates=next?.foils?[...next.foils]:pickDistractors(w,this.level,this.foil);
+  if(this.random()<.5)candidates.reverse();
+  const options=[0,1,2].map(l=>l===correct?(next?.foils?w.word:w.meaning):candidates.shift()!);
+  return {w,correct,options,difficulty,mode:next?.mode??'en2zh',prompt:next?.prompt,
+   review:!guided,...(guided?{guided}:{})};
+ }
+ quiz(segment:number,elapsed?:number):Quiz|undefined{
+  if(elapsed===undefined){
+   const job=this.take(segment,()=>true);return job?this.present(job):undefined;
+  }
+  this.gates++;
+  let job=this.take(segment,q=>q.kind==='forced'||q.kind==='demo');
+  if(job)return this.present(job);
+  if(this.gates-this.lastReviewGate>=reviewEvery){
+   this.refreshDue(segment);
+   // Keep one retrieval early after exposure on a brand-new save. Later slots
+   // put overdue items ahead of same-session introductory checks.
+   job=this.take(segment,q=>term(q.w)!==this.lastTerm,this.lastReviewGate===0);
+   if(job){this.lastReviewGate=this.gates;return this.present(job);}
+  }
+  const w=this.fresh(this.updateCycle(elapsed));
+  if(w){this.introduce(w);return this.present({w,earliest:segment,kind:'first'},true)}
+  // A finished deck only serves genuine due or explicitly scheduled cards.
+  // Do not pull a future-due item out of its memory interval to fill a gate.
+  this.refreshDue(segment);
+  job=this.take(segment,()=>true);return job?this.present(job):undefined;
+ }
+ finish(w:Word,yes:boolean,segment:number,guided=false,evidence?:RecallEvidence){
+  this.answered++;logAnswer(w,this.save,yes,Date.now(),guided,evidence);
+  if(yes){this.correct++;this.streak++;if(!guided)this.misses.delete(w.id)}
+  else{this.streak=0;this.misses.set(w.id,w)}
+  if(guided){
+   // At most one unaided introduction check, interleaved through the scarce
+   // review slots. The fixed tutorial keeps one short demonstration retry.
+   const demo=this.training&&this.gates===1;
+   if((yes||demo)&&this.introduced.has(w.id)&&!this.tested.has(w.id))
+    this.schedule(w,segment+(demo?demoGap:firstGap),demo?'demo':'first');
+   return;
+  }
+  this.tested.add(w.id);this.queue=this.queue.filter(q=>q.w.id!==w.id);
+ }
+ recap(){return [...new Map([...this.misses.values(),...this.learned.values()].map(w=>[w.id,w])).values()].slice(0,3)}
+}

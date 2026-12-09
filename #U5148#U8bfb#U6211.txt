@@ -1,0 +1,7 @@
+词轨快线 1.6.2｜源码与可部署版
+
+Windows 试玩：安装 Node.js 22.12+（建议 24），解压后双击 START-WINDOWS.cmd。
+这个启动器直接运行随包的 dist，不用先装 npm 依赖。其他系统也可运行 node tools/serve-dist.mjs。
+修改源码：在本目录运行 npm ci，再运行 npm run dev；用 npm run build 重新生成 dist。
+部署网站：上传 dist 文件夹内的全部内容到静态主机。不要直接双击 dist/index.html。
+包内包含原始词库、音效、测试、依赖锁定文件及词库/音频来源说明；不含 node_modules、存档或原网站绑定。

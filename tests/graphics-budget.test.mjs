@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {GraphicsBudget,graphicsMode} from '../src/graphics-budget.ts';
+const dimensions=[3,390,844];
+const sample=(g,ms,n)=>{let changes=0;while(n-->0)changes+=Number(g.sample(ms));return changes};
+const phone=new GraphicsBudget(true), desktop=new GraphicsBudget(false);
+const baseline=phone.ratio(...dimensions);
+assert.equal(baseline,1.16);
+assert.equal(desktop.ratio(...dimensions),1.54);
+assert(baseline**2/1.54**2<.58,'high-DPR phone renders at least 42% fewer pixels initially');
+assert.equal(sample(phone,16.67,140),0);
+assert.equal(sample(phone,27.7,18),0,'a brief hitch does not resize');
+assert.equal(sample(phone,250,1),0,'idle/background gap ignored');
+assert.equal(sample(phone,27.7,35),1,'sustained dropped frames reduce internal resolution');
+assert(phone.ratio(...dimensions)<baseline);
+assert.equal(sample(phone,27.7,40),0,'cooldown avoids repeated buffer allocations');
+assert.equal(sample(phone,27.7,70),1);
+const lowest=phone.ratio(...dimensions);
+assert(lowest>=.82&&lowest<.9);
+assert.equal(sample(phone,33.33,90),0,'safe minimum floor');
+assert.equal(sample(phone,16.67,240),0,'no oscillation during a session');
+assert.equal(sample(desktop,33.33,90),0);
+phone.setMode('smooth');assert.equal(phone.ratio(...dimensions),.84);
+assert.equal(sample(phone,33.33,90),0);
+phone.setMode('auto');assert.equal(phone.ratio(...dimensions),baseline);
+assert.equal(phone.ratio(.8,390,844),.8,'never upsample low-DPR devices');
+console.log('PASS: mobile graphics budget responds to sustained load, not transient pauses; manual mode and desktop behavior stay deterministic');
+const cinema=new GraphicsBudget(false,'cinema');
+assert.equal(cinema.ratio(1,1280,720),3,'standard HD viewport can render native UHD in Cinema');
+assert.equal(cinema.ratio(1,1920,1080),2);
+assert.equal(cinema.ratio(3,3440,1440,3072),3072/3440,'hardware edge limit wins');
+for(const [w,h] of [[1000,937],[1920,1080],[450,960],[1100,1100]]){
+ const p=cinema.ratio(1,w,h);
+ assert(Math.max(w,h)*p<=3840.01&&w*h*p*p<=3840*2160+.01);
+}
+assert.equal(new GraphicsBudget(true,'cinema').ratio(3,390,844),2,'no costly 4K upscale on a phone');
+assert.equal(sample(cinema,26,36),1);
+assert(cinema.ratio(1,1280,720)<3);
+assert.equal(sample(cinema,26,35),0,'Cinema also holds quality changes apart');
+console.log('PASS: Cinema has a tested UHD cap, respects hardware and adapts downward');
+
+assert.equal(graphicsMode(undefined),'cinema','fresh installs open Film on WebGL');
+assert.equal(graphicsMode('cinema',false),'auto','compatibility renderer cannot enter UHD');
+assert.equal(graphicsMode(undefined,false),'auto');
+assert.equal(graphicsMode('smooth',false),'smooth','saved smooth mode is respected on either renderer');
+assert.equal(graphicsMode('auto'),'auto','manual auto remains selectable and persistent');

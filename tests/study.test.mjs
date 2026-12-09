@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+const compile=(f)=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
+const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const wordsUrl=url(compile('words'));
+const {WORDS}=await import(wordsUrl);
+const {Runner,RAIL}=await import(url(compile('runner')));
+const {Lesson,LEARNING_DELAY,bank,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
+const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{}});
+for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
+assert.equal(WORDS.length,new Set(WORDS.map(w=>w.id)).size);
+for(const w of WORDS){assert.equal(new Set([w.meaning,...w.options]).size,3);assert.ok(w.levels.length&&w.cue);if(w.question)assert.ok(w.question.toLowerCase().includes(w.word.toLowerCase()));}
+const save=blank(), lesson=new Lesson(save,'4',15,[]);
+const a=lesson.teach(10,2);assert(a);
+assert.equal(lesson.quiz(13),undefined);
+const quiz=lesson.quiz(14);assert.equal(quiz.w.id,a.id);assert.equal(quiz.mode,'zh2en');assert.equal(quiz.options[quiz.correct],a.word);
+assert.equal(load().records[a.id].attempts,0);
+const wrongAt=Date.now();lesson.finish(a,false,14);
+const wrong=load().records[a.id];
+assert.equal(wrong.attempts,1);assert(wrong.missed);assert(wrong.due>=wrongAt+LEARNING_DELAY);
+assert.equal(lesson.quiz(120),undefined,'an independent miss is not requeued inside the same run');
+assert(!due(a,load(),wrong.due-1));assert(due(a,load(),wrong.due));
+
+const s2=blank(), w=bank('6').find(w=>w.id!==a.id);
+see(w,s2,base);assert(!due(w,s2,base));assert(due(w,s2,base+LEARNING_DELAY));
+logAnswer(w,s2,true,base);assert(!due(w,s2,base));assert.equal(s2.records[w.id].due,base+oneDay);
+logAnswer(w,s2,true,base+500);assert.equal(s2.records[w.id].stage,0);
+let t=base;
+for (const days of [1,3,7,14]){t+=oneDay*days;assert(due(w,s2,t));logAnswer(w,s2,true,t)}
+assert.equal(s2.records[w.id].stage,4);assert(!due(w,s2,t));
+persist(s2);assert.equal(load().records[w.id].stage,4);
+console.log('PASS: word inventory, level scopes, independent retry is clock-based, 1/3/7/14-day mastery');
+
+for(const tier of ['4','6']){
+ const list=bank(tier), ordered=new Map(list.map((w,i)=>[w.id,i]));
+ const attempts=Array.from({length:100},(_,seed)=>new Lesson(blank(),tier,seed,[]).teach(6,1));
+ if(list.length>=1000){
+  assert(attempts.filter(w=>ordered.get(w.id)<400).length>=80,'frequent forms should dominate new reveals');
+  assert(list.some(w=>w.generated),'the dictionary tail must stay eligible');
+ }
+ const frequent=list.find(w=>highFrequency(w,tier)), isolated=blank();
+ const l=new Lesson(isolated,tier,41,[frequent]);
+ const q=l.quiz(1);l.finish(q.w,true,1);
+ assert.equal(l.quiz(100),undefined,'there is no automatic success echo');
+ assert.equal(new Lesson(isolated,tier,42,[]).quiz(1),undefined,'restarting cannot pull a one-day review forward');
+ assert.equal(isolated.records[q.w.id].stage,0);
+}
+{
+ const isolated=blank(), l=new Lesson(isolated,'4',721041,[],true);
+ assert.equal(l.quiz(1),undefined,'strict callers never get a preview automatically');
+ const first=l.quiz(1,7.4);
+ assert(first.guided);assert.equal(first.w.word,'maintain');assert.equal(first.mode,'en2zh');
+ assert.equal(isolated.records[first.w.id].attempts,0,'opening a lane never counts as an answer');
+ l.finish(first.w,true,1,first.guided);
+ assert.equal(l.answered,1);assert.equal(l.correct,1);assert.equal(l.streak,1);
+ const guidedRecord=load().records[first.w.id];
+ assert.equal(guidedRecord.attempts,1);assert.equal(guidedRecord.correct,0);
+ assert.equal(guidedRecord.stage,0);assert.equal(guidedRecord.due,guidedRecord.seen+LEARNING_DELAY);
+ assert(!due(first.w,load(),guidedRecord.due-1));
+ assert(due(first.w,load(),guidedRecord.due),'a player who exits after the guide can find the word when due');
+ assert.equal(l.quiz(6),undefined,'the tutorial waits for a separate question before one unaided check');
+ const second=l.quiz(4,13.8);assert(second.guided&&second.w.id!==first.w.id);
+ l.finish(second.w,false,4,second.guided);
+ const recall=l.quiz(7,21.5);
+ assert.equal(recall.w.id,first.w.id);assert.equal(recall.guided,undefined);
+ assert.equal(recall.mode,'zh2en');assert.equal(recall.prompt,first.w.meaning);
+ assert.equal(recall.options[recall.correct],first.w.word);assert.notEqual(recall.correct,first.correct);
+ l.finish(recall.w,true,7,recall.guided);
+ assert.equal(isolated.records[recall.w.id].correct,1);
+ assert(isolated.records[recall.w.id].due>Date.now()+oneDay-1000);
+ assert.equal(l.quiz(15),undefined,'no automatic hard replay after the demonstration check');
+}
+{
+ const recordedAt=Date.now(), cohort=bank('4');
+ const table=Object.fromEntries(cohort.map(w=>[w.id,{seen:recordedAt-1000,attempts:4,correct:4,stage:2,due:recordedAt+oneDay,missed:false}]));
+ const isolated={...blank(),records:table};
+ const l=new Lesson(isolated,'4',509,[]);
+ for(let i=0;i<12;i++)assert.equal(l.quiz(10+i,70+i*3),undefined,'a finished deck with no due words must not pull reviews forward');
+ const focus=cohort[0];const user=new Lesson(isolated,'4',300,[focus]);
+ assert.equal(user.quiz(1,7.4).w.id,focus.id,'explicit wordbook practice can opt into an early check');
+ assert.equal(isolated.records[focus.id].stage,2);
+}
+{
+ const isolated=blank(), w=bank('6')[0], t=Date.now();
+ isolated.records[w.id]={seen:t-10,attempts:7,correct:4,stage:2,due:t-1,missed:true};
+ const l=new Lesson(isolated,'6',3,[]);
+ l.finish(w,true,2,true);
+ assert.deepEqual(isolated.records[w.id],{seen:t-10,attempts:8,correct:4,stage:2,due:t-1,missed:true},
+   'a preview can never erase a real miss or advance cross-day mastery even if asked to practice a familiar card');
+ const [old,newer]=bank('6').slice(1,3);
+ isolated.records[old.id]={seen:t-200,attempts:2,correct:2,stage:1,due:t-100,missed:false};
+ isolated.records[newer.id]={seen:t-150,attempts:2,correct:2,stage:1,due:t-40,missed:false};
+ delete isolated.records[w.id];
+ const queued=new Lesson(isolated,'6',9,[]);
+ assert.equal(queued.quiz(1).w.id,old.id);
+ assert.equal(queued.quiz(2).w.id,newer.id);
+}
+for(const level of ['4','6']){
+ const isolated=blank(), l=new Lesson(isolated,level,72,[]);let last,guides=0,reverse=0;
+ const independent=new Set(), first=new Map(), pace=[];
+ for(let i=0;i<36;i++){
+  const segment=1+3*i, z=l.quiz(segment,7.4+i*6.4);
+  assert(z,'ordinary play fills every safe quiz zone');
+  assert.notEqual(z.w.word.toLowerCase(),last,'avoid the preceding spelling');
+  assert(z.w.levels.includes(level));last=z.w.word.toLowerCase();
+  if(z.guided){guides++;assert(!first.has(z.w.id));first.set(z.w.id,i)}
+  else{
+   assert(!independent.has(z.w.id),'no card gets a second unaided test in a short run');independent.add(z.w.id);
+   assert(i-first.get(z.w.id)>=4,'the same term is separated by at least three other gates');
+   if(z.mode==='zh2en'){reverse++;assert.equal(z.prompt,z.w.meaning);assert.equal(z.options[z.correct],z.w.word)}
+  }
+  pace.push(z.difficulty);l.finish(z.w,i%7!==0,segment,z.guided);
+ }
+ assert.equal(guides,29);assert.equal(independent.size,7);assert(reverse>=3);
+ assert.deepEqual(pace.slice(0,8),['easy','hard','easy','hard','easy','hard','easy','hard']);
+}
+console.log('PASS: 58 of 72 standard gates introduce distinct words; 14 spaced unaided checks and no quick repeated misses');
+
+// Follow real seeded runner boundaries using only physical public controls.
+// Drive the first five gates to ensure the normal, non-fixture flow really
+// alternates difficulty and shows a non-guided Chinese prompt for English.
+function routeStudy(level,seed){
+ const r=new Runner(seed,false),l=new Lesson(blank(),level,seed,[]),onRoad=[];
+ const actions=new Set();let section=-1, next=undefined, active, moved=false;
+ const go=(lane)=>{while(r.targetLane!==lane)r.action(r.targetLane<lane?'right':'left')};
+ for(let step=0;step<8400&&!r.dead&&onRoad.length<6;step++){
+  const s=r.sections.find(p=>r.z>=p.start&&r.z<p.end);assert(s);
+  if(s.id!==section){
+   section=s.id;actions.clear();next=undefined;moved=false;
+   if(s.name==='词义道岔'){
+    const zone=r.zones.find(z=>z.start===s.start);
+    assert(zone);
+    const q=l.quiz(s.id,r.elapsed);
+    assert(q);active={q,zone,section:s.id};onRoad.push({q,section:s.id,at:r.elapsed});
+   }else{
+    const group=r.entities.filter(e=>['bar','hurdle','ramp','train'].includes(e.kind)&&e.z>s.start&&e.z<s.end);
+    const belongs=(e,n)=>Math.abs(e.x-(n-1)*RAIL.lane)<.1;
+    const cost=[0,1,2].map(n=>group.reduce((num,e)=>num+(belongs(e,n)?e.kind==='train'||e.kind==='ramp'?200:1:0),Math.abs(n-r.lane)*.005));
+    if(Math.min(...cost)<100)go(cost.indexOf(Math.min(...cost)));
+    else {
+     const early=group.filter(e=>e.kind==='train'&&e.z<s.start+40);
+     const late=group.filter(e=>e.kind==='train'&&e.z>=s.start+55);
+     const a=[0,1,2].find(n=>early.every(e=>!belongs(e,n)));
+     const b=[0,1,2].find(n=>late.every(e=>!belongs(e,n)));
+     assert(a!==undefined&&b!==undefined);go(a);next={at:s.start+36,lane:b};
+    }
+   }
+  }
+  if(next&&r.z>next.at){go(next.lane);next=undefined}
+  if(active?.section===s.id){
+   if(!moved&&r.z>=active.zone.reveal){
+    go(onRoad.length===1&&seed%2?(active.q.correct+1)%3:active.q.correct);
+    moved=true;
+   }
+   if(r.z>=active.zone.line){
+    l.finish(active.q.w,r.lane===active.q.correct,s.id,active.q.guided);active=undefined;
+   }
+  }else for(const e of r.entities){
+   if(actions.has(e.id)||Math.abs(e.x-(r.targetLane-1)*RAIL.lane)>.1||e.z<s.start||e.z>s.end)continue;
+   const gap=e.z-(e.length??0)*.5-r.z;
+   if(gap>0&&gap/r.speed<=(e.kind==='hurdle'?.28:e.kind==='bar'?.18:-1)){r.action(e.kind==='bar'?'slide':'jump');actions.add(e.id)}
+  }
+  r.step(RAIL.tick);
+ }
+ assert.equal(r.dead,false,JSON.stringify({seed,section,z:r.z,hit:r.lastHit}));
+ assert.equal(onRoad.length,6);
+ const first=onRoad.slice(0,4);
+ assert.deepEqual(first.map(a=>a.q.difficulty),['easy','hard','easy','hard']);
+ assert(first.every(a=>a.q.guided&&a.q.mode==='en2zh'));
+ assert.equal(new Set(first.map(a=>a.q.w.id)).size,4);
+ const at=onRoad.findIndex(a=>a.q.mode==='zh2en');
+ assert(at>=4&&at<6,'Chinese to English appears after exposure but by gate six: '+JSON.stringify({level,seed,road:onRoad.map(x=>[x.section,x.q.w.word,x.q.w.meaning,x.q.mode,x.q.guided])}));
+ const reverse=onRoad[at];
+ assert(!reverse.q.guided&&reverse.q.w.id===first[seed%2].q.w.id);
+ assert.equal(reverse.q.prompt,reverse.q.w.meaning);
+ assert(!reverse.q.prompt.includes(reverse.q.w.word));
+ assert.equal(reverse.q.options[reverse.q.correct],reverse.q.w.word);
+ assert(reverse.section-first[seed%2].section>=12);
+ return {level,seed,sections:onRoad.map(x=>x.section),seconds:+reverse.at.toFixed(2),reverseGate:at+1,first:first.map(x=>x.q.w.word)};
+}
+const traces=[];
+for(const tier of ['4','6'])for(const seed of [1,44,97,44219,99817,0xfedb34aa])traces.push(routeStudy(tier,seed));
+console.log('PASS: Chinese → English without an answer preview on actual normal Runner routes:',JSON.stringify(traces));
+
+{
+ const routes=(level,seed,past=false)=>{
+  const saved=blank(), real=bank(level).find(w=>w.id==='ec.magnetic');assert(real);
+  if(past)see(real,saved);
+  const lesson=new Lesson(saved,level,seed,[]), out=[];
+  for(let i=0;i<16;i++){
+   const segment=1+i*3,q=lesson.quiz(segment,7.4+6.5*i);assert(q);
+   if(q.w.id===real.id)out.push([i+1,q.mode,q.guided,q.difficulty]);
+   lesson.finish(q.w,true,segment,q.guided);
+  }
+  return out;
+ };
+ for(const level of ['4','6']){
+  const draws=Array.from({length:40},(_,seed)=>[seed,routes(level,seed)]);
+  const fresh=draws.filter(([,q])=>q.some(([,_,guided])=>guided));
+  assert(fresh.length>=8&&fresh.length<=26,'seeded, deliberately uncommon encounter');
+  for(const [,q] of fresh){
+   const guides=q.filter(([,_,guided])=>guided);
+   assert.equal(guides.length,1);assert(guides[0][0]>=8&&guides[0][0]<=14);
+   assert.equal(guides[0][3],'hard');
+  }
+  const seed=fresh[0][0];assert.deepEqual(routes(level,seed),fresh[0][1]);
+  assert.deepEqual(routes(level,seed,true),[],'no bias toward an already-seen word');
+ }
+}
+console.log('PASS: the real tagged magnetic item has a deterministic, optional late introduction in both decks');

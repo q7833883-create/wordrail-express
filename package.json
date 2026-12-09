@@ -1,0 +1,31 @@
+{
+  "name": "wordrail-express",
+  "version": "1.6.2",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --experimental-strip-types tests/runner.test.mjs && node tests/study.test.mjs && node tests/distractors.test.mjs && node tests/recall.test.mjs && node tests/journey.mjs && node --experimental-strip-types tests/seasons.test.mjs && node tests/audio.test.mjs && node tests/word-eggs.test.mjs && node --experimental-strip-types tests/gate-anchor.test.mjs && node --experimental-strip-types tests/graphics-budget.test.mjs && node --experimental-strip-types tests/story-light.test.mjs && node tests/render-surfaces.test.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:browser": "node tests/browser.mjs",
+    "test:recall-browser": "node tests/recall-browser.mjs",
+    "test:experience": "node tests/experience-browser.mjs",
+    "test:audio-browser": "node tests/audio-browser.mjs",
+    "test:gates": "node tests/gate-browser.mjs",
+    "test:spring": "node tests/spring-browser.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

@@ -1,0 +1,139 @@
+/** WORDRAIL / 四季列车: original outdoor railway through four seasonal biomes.
+ * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
+ */
+import * as T from 'three';
+import type {Runner} from './runner';
+import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
+import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,trackMarkings,stationSign,springSparks} from './world-assets/models';
+import {Harbor} from './world-assets/harbor';
+import {Courier} from './world-assets/courier';
+import {ScenicCanvas} from './world-assets/scenic-canvas';
+import {type Payout,capturePayout,payoutSpring} from './world-assets/payout';
+import {Payout3D} from './world-assets/payout-3d';
+import {Teacher} from './world-assets/teacher';
+import {TrackReel} from './world-assets/reel-3d';
+import {letterGlyph,type Reel} from './world-assets/cinematics';
+import {trackCue,paintBoxes} from './world-assets/gate-signs';
+import {GateInk} from './world-assets/gate-signs-3d';
+import {applyStoryLight,lightTree} from './world-assets/story-light';
+
+export class World {
+ readonly canvas:HTMLCanvasElement;
+ private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
+ private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
+ private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
+ private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
+ private sizeWatcher?:ResizeObserver;
+ private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
+ private reduced=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined;
+ learningMarker:'gate'|'sign'|null=null;learningZ=NaN;startSeason=0;gateVerdict:{correct:number;chosen:number}|null=null;gateOptions:readonly string[]|null=null;
+ crashProgress:number|null=null;wordPartyProgress:number|null=null;missionLetters='';partyLetters='';chaseEnabled=true;
+ constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto'){this.canvas=canvas;
+  const phone=window.innerWidth<=900&&(window.matchMedia?.('(pointer: coarse)').matches||navigator.maxTouchPoints>0);
+  this.budget=new GraphicsBudget(phone,mode);
+  if(typeof ResizeObserver!=='undefined'){
+   this.sizeWatcher=new ResizeObserver(()=>{this.viewportDirty=true;});this.sizeWatcher.observe(canvas);
+  }
+  window.addEventListener('resize',()=>{this.viewportDirty=true;});
+  let gl:WebGL2RenderingContext|null=null;try{gl=canvas.getContext('webgl2',{alpha:false,antialias:!phone,powerPreference:'high-performance',stencil:false})}catch{}
+  if(!gl){this.ctx=new ScenicCanvas(canvas);this.setGraphicsMode(mode);this.resize();return}
+  try{this.gl=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:!phone,powerPreference:'high-performance',precision:'highp'});}catch(e){
+   // Some GPUs expose a context but not the required extensions. Keep the input canvas, paint on a pointer-transparent sibling.
+   const spare=document.createElement('canvas');spare.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';canvas.insertAdjacentElement('afterend',spare);this.ctx=new ScenicCanvas(spare);this.setGraphicsMode(mode);this.resize();return;
+  }
+  this.bufferLimit=Math.min(3840,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||3840);
+  this.gl.outputColorSpace=T.SRGBColorSpace;this.gl.toneMapping=T.NoToneMapping;
+  this.gl.setClearColor(0xc9e0ce);this.scene=new T.Scene();this.scene.fog=new T.Fog(0xc5e0d2,42,147);
+  // The camera stays more than a metre from playable objects, even on
+  // roof jumps. A nearer-than-needed .12 clip wastes distant depth precision.
+  this.cam=new T.PerspectiveCamera(60,1,.60,210);
+  const ambient=new T.HemisphereLight(0xd4edff,0xb19b8a,1.38);this.scene.add(ambient);
+  const sunlight=new T.DirectionalLight(0xffe8be,2.22);sunlight.position.set(-26,38,30);this.scene.add(sunlight);
+  const skyfill=new T.DirectionalLight(0xb8d8ff,.46);skyfill.position.set(34,24,-35);this.scene.add(skyfill);
+  this.env=new Harbor(this.scene,sunlight,ambient);this.hero=new Courier(this.scene);this.rewardEffect=new Payout3D(this.scene);this.teacher=new Teacher(this.scene);this.trackReel=new TrackReel(this.scene);this.gateInk=new GateInk(this.scene);
+  // Subject shaders differ from the broad scenery grade. Stable compile
+  // keys keep the instanced foreground and terrain shading reusable.
+  const foreground=MAT.clone();applyStoryLight(foreground,true);
+  lightTree(this.hero.root,true);
+  for(const cell of this.env.groups)lightTree(cell);
+  lightTree(this.scene);
+  const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);this.resize();
+ }
+ get needsResize(){return this.viewportDirty||this.ratioDirty}
+ get renderScale(){return this.ratio}
+ setGraphicsMode(mode:GraphicsMode){this.budget.setMode(graphicsMode(mode,!this.ctx));this.ratioDirty=true;}
+ observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
+ get backend(){return this.ctx?'canvas':'webgl2'}
+ reset(){this.first=true;this.tPrev=-1;this.camX=0;this.level=0;this.payout=undefined;this.learningMarker=null;this.learningZ=NaN;this.gateVerdict=null;this.gateOptions=null;this.crashProgress=this.wordPartyProgress=null;this.partyLetters=this.missionLetters='';this.teacher?.reset();this.ctx?.reset();this.hero?.reset()}
+ reward(r:Runner,streak=1){this.payout=capturePayout(r,streak)}
+ private resize(){
+  if(!this.needsResize)return;
+  const measure=this.viewportDirty;
+  this.viewportDirty=this.ratioDirty=false;
+  const w=measure?(this.canvas.clientWidth||window.innerWidth):this.width,h=measure?(this.canvas.clientHeight||window.innerHeight):this.height;
+  const ratio=Math.min(this.budget.ratio(window.devicePixelRatio,w,h,this.bufferLimit),this.ctx?(this.budget.mobile?1.16:1.5):Infinity), dimensionsChanged=w!==this.width||h!==this.height;
+  if(!dimensionsChanged&&ratio===this.ratio)return;
+  this.width=w;this.height=h;this.aspect=w/h;this.ratio=ratio;
+  if(this.ctx){this.ctx.resize(w,h,ratio);return}
+  const gl=this.gl!,c=this.cam!;gl.setDrawingBufferSize(w,h,ratio);
+  if(!dimensionsChanged)return;
+  // Ensure three running lanes remain in frame at the player's feet even on tall portrait screens.
+  const portrait=T.MathUtils.clamp((.77-this.aspect)/.286,0,1);
+  const tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,this.aspect)));
+  c.fov=T.MathUtils.radToDeg(2*Math.atan(tv));c.aspect=this.aspect;c.updateProjectionMatrix();
+  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-.62*portrait+Math.max(0,.42-this.aspect)*2.2;
+  this.y0=this.cameraDistance*Math.tan(this.pitch+Math.atan(tv*.56));
+ }
+ render(r:Runner,dt:number){
+  this.resize();const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
+  const reel:Reel={crash:this.crashProgress,caught:r.dead&&r.lastHit==='caught',party:locked||this.crashProgress!==null?null:this.wordPartyProgress,letters:this.missionLetters,word:this.partyLetters,chase:this.chaseEnabled};
+  if(this.ctx){this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
+  // Use the same roof/ramp contact as physics and Canvas, without rescanning
+  // all entities or independently rounding the supported roof width.
+  const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
+  if(this.first){this.camX=r.x*.21;this.level=g*.67;this.first=false}
+  this.camX=T.MathUtils.damp(this.camX,r.x*.22,5.8,step);
+  this.level=T.MathUtils.damp(this.level,g*.66,g>this.level?3.8:3.2,step);
+  const spring=this.payout?payoutSpring(r.elapsed-this.payout.at,reduced):0;
+  c.position.set(this.camX,this.y0+this.level+.035*spring,this.cameraDistance-.14*spring);
+  this.cameraLook.set(this.camX*.46,c.position.y-20*Math.tan(this.pitch),c.position.z-20);
+  c.lookAt(this.cameraLook);c.updateMatrixWorld();
+  this.env!.tick(r.z,r.elapsed,c,this.startSeason);
+  const hero=this.hero!,fx=this.trackReel!;
+  hero.root.scale.setScalar(1);hero.root.rotation.x=hero.root.rotation.y=0;hero.tumble.position.y=0;
+  hero.tick(r,step,g);fx.apply(hero,r,reel,reduced);
+  this.teacher?.tick(r,locked||(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
+  draw.begin();fx.begin();for(const e of r.entities){
+   if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
+   const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;
+   switch(e.kind){case 'train':train(draw,e.x,z,e.y,L,e.variant??0,!!e.incoming);
+    if(e.incoming)fx.headlight(e.x,z-L*.5,e.y,r.z>=e.incoming.start);
+    break;
+   case 'ramp':ramp(draw,e.x,z,e.y,L,e.variant===2);break;
+   case 'hurdle':hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
+   case 'coin':coin(draw,e.x,z,e.y+.055*Math.sin(r.elapsed*3.1+e.id),r.elapsed);break;
+   case 'power':power(draw,e.x,z,e.y,e.variant??0,r.elapsed);break;
+   case 'letter':fx.pickup(letterGlyph(reel.letters,e.variant??0),e.x,e.y,z,r.elapsed);break;
+   }
+  }
+  const zz=this.learningZ-r.z,open=this.learningMarker==='gate'&&zz>=-3&&zz<136;
+  const cue=open?trackCue(zz):null;
+  if(cue)trackMarkings(draw,cue);
+  else if(this.learningMarker==='sign'&&zz>-3&&zz<136)stationSign(draw,zz);
+  this.gateInk!.render(cue,this.gateOptions,this.gateVerdict);
+  if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
+  draw.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
+ }
+ /** Geometry snapshot for viewport tests, not a drawing path. */
+ gateLayout(r:Runner){
+  if(this.learningMarker!=='gate'||!this.gateOptions||!Number.isFinite(this.learningZ))return null;
+  const physical=this.learningZ-r.z;if(physical< -3||physical>136)return null;
+  const rect=this.canvas.getBoundingClientRect();
+  const cue=trackCue(physical);
+  const project=(x:number,y:number,z:number)=>{
+   if(this.ctx)return this.ctx.p(x,y,z);
+   this.v.set(x,y,-z).project(this.cam!);return {x:(1+this.v.x)*rect.width*.5,y:(1-this.v.y)*rect.height*.5};
+  };
+  return {depth:cue.depth,physical,span:cue.span,mode:'rails' as const,options:[...this.gateOptions],...paintBoxes(project,cue)};
+ }
+}
