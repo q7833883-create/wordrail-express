@@ -33,7 +33,7 @@ assert.match(studyCss,/#letters-party\.is-fading\{background:none;box-shadow:non
 console.log('PASS: long spelling labels retain contrast then fade after play resumes; no full-screen lighting tail');
 
 // Prompt and answer feedback share a location while maintaining a live HUD gap.
-assert.match(studyCss,/--question-top:max\(clamp\(92px,24dvh,208px\),var\(--hud-bottom,[^;]+?\) \+ 12px\)/);
+assert.match(studyCss,/--question-top:max\(clamp\(78px,calc\(24dvh - 14px\),194px\),var\(--hud-bottom,[^;]+?\) \+ 12px\)/);
 assert.match(studyCss,/#wordcard\{position:absolute;left:50%;top:var\(--question-top\)/);
 assert.match(studyCss,/#toast:is\(\[data-theme=good\],\[data-theme=fix\]\)\{top:var\(--question-top\)/);
 console.log('PASS: prompt and answer feedback share a sightline below the live HUD');

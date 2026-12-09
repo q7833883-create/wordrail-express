@@ -334,6 +334,6 @@
 /* Keep the prompt and its result in the same sightline above the answer gates.
    Leave room for the actual top HUD, including a display cutout or larger text. */
 #app{
- --question-top:max(clamp(92px,24dvh,208px),var(--hud-bottom,calc(64px + env(safe-area-inset-top))) + 12px);
+ --question-top:max(clamp(78px,calc(24dvh - 14px),194px),var(--hud-bottom,calc(64px + env(safe-area-inset-top))) + 12px);
 }
 #toast:is([data-theme=good],[data-theme=fix]){top:var(--question-top)}
