@@ -108,6 +108,11 @@ function advance(r,seconds){for(let n=Math.round(seconds/t);n>0&&!r.dead;n--)r.s
 function singleHurdle(variant,x=0){
  return fixture([{kind:'hurdle',x,y:0,z:18,length:.88,variant}]);
 }
+function slamPad(r,ring){
+ stepTo(r,ring-11);r.action('jump');
+ stepTo(r,ring-7.1);r.action('slide');
+ stepTo(r,ring-4.8);
+}
 check('Rolling over a green plate or carrying a magnet one lane away opens the gate; running past leaves it closed',()=>{
  const rolled=singleHurdle(8);
  stepTo(rolled,10.5);rolled.action('slide');stepTo(rolled,20);
@@ -119,9 +124,9 @@ check('Rolling over a green plate or carrying a magnet one lane away opens the g
  const standing=singleHurdle(8);stepTo(standing,20);
  assert.equal(standing.lastHit,'hurdle');assert.equal(standing.coinPicks,0);
 });
-check('A jump on the wind pad boosts takeoff and pays once for clearing its hurdle',()=>{
+check('A stomp landing on the wind spring pad rebounds and pays once for clearing its hurdle',()=>{
  const wind=singleHurdle(9),plain=singleHurdle(0);
- for(const r of [wind,plain]){stepTo(r,12);r.action('jump');stepTo(r,13);}
+ for(const r of [wind,plain])slamPad(r,18);
  assert(wind.vy>plain.vy);
  assert.equal(wind.coins,0,'takeoff alone earns no coins');
  for(const r of [wind,plain])stepTo(r,21);
@@ -134,8 +139,8 @@ check('A wind sail launches only at a matching pad and is spent once, while a ne
  stepTo(automatic,14);assert(!automatic.grounded&&!automatic.windSail);
  stepTo(automatic,21);assert.equal(automatic.coins,4);
  const manual=singleHurdle(9);manual.windSail=true;
- stepTo(manual,10.3);manual.action('jump');stepTo(manual,21);
- assert.equal(manual.coins,4);assert(manual.windSail,'timing a manual jump saves the sail');
+ slamPad(manual,18);stepTo(manual,21);
+ assert.equal(manual.coins,4);assert(manual.windSail,'landing a manual stomp saves the sail');
  const adjacent=singleHurdle(9,RAIL.lane);adjacent.windSail=true;stepTo(adjacent,21);
  assert(adjacent.grounded&&adjacent.windSail);assert.equal(adjacent.coins,0);
  const missed=singleHurdle(9);stepTo(missed,21);
@@ -143,7 +148,7 @@ check('A wind sail launches only at a matching pad and is spent once, while a ne
 });
 check('A rider who changes lane after launch earns no wind hurdle bonus',()=>{
  const r=singleHurdle(9);
- stepTo(r,12);r.action('jump');stepTo(r,13);r.action('right');stepTo(r,21);
+ slamPad(r,18);r.action('right');stepTo(r,21);
  assert.equal(r.lane,2);assert.equal(r.lastHit,'');assert.equal(r.coins,0);
 });
 check('A wind pad in a quiz cannot spend a sail or start a launch',()=>{
@@ -157,7 +162,9 @@ check('Railway challenge pays 12 extra coins once for using both mechanisms, in 
   let earned=0;
   variants.forEach((variant,i)=>{
    const gate=18+i*20;
-   stepTo(r,gate-6);r.action(variant===8?'slide':'jump');stepTo(r,gate+3);
+   if(variant===8){stepTo(r,gate-6);r.action('slide');}
+   else slamPad(r,gate);
+   stepTo(r,gate+3);
    earned+=(variant===8?1:4)+(i===1?12:0);
    assert.equal(r.coins,earned,'reward after obstacle '+(i+1));
   });
@@ -267,7 +274,13 @@ check('Spring shoes boost only chosen jumps; timer expires, and a downward swipe
  for(const r of routes)assert(r.entities.every(e=>e.kind!=='power'||e.variant!==4||r.zones.every(q=>e.z>q.end||e.z<q.start)));
 });
 check('Spring descent onto either visible roof edge settles on the roof instead of starting a teacher pursuit',()=>{
- for(const dir of [-1,1])for(const shift of [84,86,87]){
+ // Measure the lip crossing of the new free spring arc; test actual edge
+ // tolerance on either side of it, not the old jump's absolute frame number.
+ const reference=fixture([{kind:'power',variant:4,z:2.9,y:.95}]);stepTo(reference,3.4);reference.action('jump');
+ let lipTick=0;
+ do{reference.step(t);lipTick++;}while(lipTick<145&&(reference.vy>=0||reference.y>=RAIL.roof));
+ assert(lipTick<145);
+ for(const dir of [-1,1])for(const shift of [lipTick-11,lipTick-9,lipTick-8]){
   const r=fixture([{kind:'power',variant:4,z:2.9,y:.95}]);
   stepTo(r,3.4);assert(r.springUntil>r.elapsed);
   r.entities.push({id:-552,kind:'train',x:dir*RAIL.lane,y:0,z:r.z+20,length:24});
@@ -279,7 +292,7 @@ check('Spring descent onto either visible roof edge settles on the roof instead 
  }
  const side=fixture([{kind:'power',variant:4,z:2.9,y:.95}]);stepTo(side,3.4);
  side.entities.push({id:-552,kind:'train',x:RAIL.lane,y:0,z:side.z+20,length:24});side.action('jump');
- for(let i=0;i<115;i++){if(i===92)side.action('right');side.step(t);}
+ for(let i=0;i<115;i++){if(i===lipTick-3)side.action('right');side.step(t);}
  assert(!side.onRoof&&side.teacherPursuits===1&&side.lastHit==='graze','landing below the lip still scrapes the train side');
 });
 check('A shield stays intact at the wall, then can block one catch while a second distinct collision still ends the run',()=>{
@@ -348,8 +361,12 @@ function firstMeeting(dodge){
  assert(train.z-(train.length??0)*.5>predecessor.end&&m.start>predecessor.end);
  stepTo(r,160);go(r,0);stepTo(r,196);go(r,1);stepTo(r,predecessor.end+.03);
  const shown=r.elapsed;assert(!r.dead&&train.z===fullStart&&r.lane===1);
+ // Pass beside an optional board if this seed places it on the collision
+ // lane: this experiment measures an unprotected nose, not a board rescue.
+ const board=r.entities.find(e=>e.kind==='power'&&e.variant===5&&e.x===0&&e.z>r.z+4&&e.z<m.start);
+ if(board){go(r,0);stepTo(r,board.z+1.06);go(r,1);}
  stepTo(r,m.start+6);
- assert(!r.dead&&train.z<fullStart-2&&train.z>m.start+(train.length??0)*.5);
+ assert(!r.dead&&!r.boardRiding&&train.z<fullStart-2&&train.z>m.start+(train.length??0)*.5);
  const frozen=train.z;r.step(0);assert.equal(train.z,frozen);
  if(dodge){go(r,2);moved=true}
  stepTo(r,m.start+63);

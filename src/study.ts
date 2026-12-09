@@ -5,7 +5,7 @@ export type Study={seen:number;attempts:number;correct:number;stage:number;due:n
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
 export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;
- graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[]};
+ graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
 export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});

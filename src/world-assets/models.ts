@@ -1,4 +1,5 @@
 import {STOP_PAINT,TRACK_PAINT,stopDepth,type TrackCue} from './gate-signs';
+import {SKATE} from './skate-board';
 import * as T from 'three';
 export const PI=Math.PI;
 export const P={ink:0x243e46,teal:0x127c7e,sea:0x298f88,aqua:0x53d2b3,light:0xcde7ce,white:0xfff4d8,amber:0xffb326,orange:0xf8753f,red:0xce493e,rail:0x435c5a,steel:0xa6b5a6,slab:0x899b8b,sleeper:0x54675e};
@@ -183,27 +184,18 @@ export function ramp(b:Builder,x:number,z:number,y:number,L:number,descending:bo
   b.add('box',i%2?0x9faf9b:0x849e8e,x,y+h*a+.026,z+dir*(a-.5)*L,1.92,.035,.12,angle)}
  for(const s of [-1,1])for(const a of [.22,.60]){const yy=y+h*a+.052,zz=z+dir*(a-.5)*L;b.beam(P.white,x+(.29*s),yy-.06,zz-dir*.12,x,yy+.04,zz+dir*.22,.08,.09)}
 }
-// The same segmented hoop, fan blades and lift arrows are projected by both renderers.
+// The same segmented hoop is projected by both renderers. The old fan and
+// floating upward arrows would contradict the new spring pad's stomp cue.
 type WindStroke=(color:number,x1:number,y1:number,z1:number,x2:number,y2:number,z2:number,width:number)=>void;
 const hoopCorners=Array.from({length:9},(_,i)=>{
  const angle=(i+.5)*Math.PI/4;
  return {x:1.05*Math.cos(angle),y:.98*Math.sin(angle)};
 });
-export function windStrokes(x:number,z:number,padZ:number,ringY:number,time:number,state:'launched'|'cleared'|undefined,stroke:WindStroke){
+export function windStrokes(x:number,z:number,ringY:number,state:'launched'|'cleared'|undefined,stroke:WindStroke){
  const rim=state==='cleared'?0xa9f2b1:state==='launched'?0xfdf5d2:0x5486c9;
  for(let i=0;i<8;i++){
   const a=hoopCorners[i],b=hoopCorners[i+1];
   stroke(i%2?rim:0xffdd80,x+a.x,ringY+a.y,z,x+b.x,ringY+b.y,z,.14);
- }
- if(padZ<-3)return;
- for(let i=0;i<3;i++){
-  const angle=time*4.5+i*2*Math.PI/3,dx=Math.cos(angle),dz=Math.sin(angle);
-  stroke(0xb6edff,x+.14*dx,.24,padZ+.14*dz,x+.72*dx,.24,padZ+.72*dz,.18);
- }
- for(let i=0;i<2;i++){
-  const lift=.52+i*.39+Math.sin(time*3)*.09;
-  stroke(0xe0f9ff,x-.28,lift,padZ,x,lift+.21,padZ,.075);
-  stroke(0xe0f9ff,x,lift+.21,padZ,x+.28,lift,padZ,.075);
  }
 }
 export function hurdle(b:Builder,x:number,z:number,y:number){
@@ -256,9 +248,34 @@ export function coin(b:Builder,x:number,z:number,y:number,t:number){
   fx(.076+k*.025,.108),y+k*.041,fz(.076+k*.025,.108),.022,.022);
 }
 
+export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){
+ const s=Math.sin(pitch),c=Math.cos(pitch),d=SKATE;
+ const add=(shape:Shape,ink:number,a:number,h:number,l:number,w:number,thick:number,len:number,rx=0,ry=0,rz=0)=>{
+  b.add(shape,ink,x+a,y+h*c+l*s,z+l*c-h*s,w,thick,len,rx+pitch,ry,rz);
+ };
+ for(const end of SIDES){
+  add('box',d.truck,0,.152,end*d.axle,.27,.052,.192);
+  add('box',d.truck,0,d.wheelY,end*d.axle,.552,.046,.05);
+  for(const side of SIDES){
+   add('disc',d.tire,side*d.wheelX,d.wheelY,end*d.axle,d.wheel*2,.101,d.wheel*2,0,0,PI/2);
+   add('disc',d.hub,side*(d.wheelX+.052),d.wheelY,end*d.axle,d.wheel*1.27,.014,d.wheel*1.27,0,0,PI/2);
+  }
+ }
+ add('bevel',d.deck,0,.173,0,d.width,d.length,.048,PI/2);
+ add('bevel',d.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
+ add('bevel',d.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
+ // Blunt upward tails stay clear of both the actor's planted stance and the
+ // rails. The thin print is part of the deck, not a trail effect.
+ for(const end of SIDES){
+  add('box',d.cream,0,.235,end*.516,.45,.008,.035);
+  add('bevel',d.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
+ }
+ add('box',0xeaa1a1,0,.236,0,.437,.006,.048,0,-.25);
+}
+
 export function power(b:Builder,x:number,z:number,y:number,variant:number,t:number){
- const kind=variant>=0&&variant<=4?variant|0:2, c=[0xff7355,0x4adae9,0xfac950,0xb58cff,0x68deaf][kind];
- const accent=[0xfeab7f,0x9cf7e1,0xffe7a5,0xeadcff,0xffe29b][kind], dark=[0x4f222b,0x0b4860,0x554121,0x2f2257,0x184c41][kind];
+ const kind=variant>=0&&variant<=5?variant|0:2, c=[0xff7355,0x4adae9,0xfac950,0xb58cff,0x68deaf,SKATE.rose][kind];
+ const accent=[0xfeab7f,0x9cf7e1,0xffe7a5,0xeadcff,0xffe29b,SKATE.cream][kind], dark=[0x4f222b,0x0b4860,0x554121,0x2f2257,0x184c41,SKATE.frame][kind];
  const hover=.108*Math.sin(t*3.9+z*.082), turn=.17*Math.sin(t*2.6+z*.028);
  const cy=y+hover,co=Math.cos(turn),si=Math.sin(turn),px=(u:number,f:number)=>x+u*co-f*si,pz=(u:number,f:number)=>z-u*si-f*co;
  // All bonuses have a large open diamond housing. Their different
@@ -286,6 +303,13 @@ export function power(b:Builder,x:number,z:number,y:number,variant:number,t:numb
   path(c,.048,[[-.168,.110],[-.039,.110]]);path(c,.048,[[-.168,.036],[-.039,.036]]);
   path(0xffe4a1,.048,[[-.034,-.114],[-.134,-.16],[.048,-.186],[-.118,-.222],[.060,-.256]]);
   path(c,.050,[[-.213,-.276],[.162,-.276]]);
+ }else if(kind===5){
+  path(accent,.069,[[-.295,.094],[-.219,.009],[-.116,-.003],[.191,.062],[.255,.102],[.292,.211]],.222);
+  path(c,.047,[[-.147,.105],[-.01,.127],[.103,.144]],.222);
+  for(const [u,v] of [[-.128,-.117],[.145,-.054]]){
+   b.add('disc',accent,px(u,.232),cy+v,pz(u,.232),.139,.029,.139,PI/2,0,-turn);
+   b.add('disc',dark,px(u,.255),cy+v,pz(u,.255),.054,.017,.054,PI/2,0,-turn);
+  }
  }else{
   path(accent,.072,[[-.235,.131],[-.183,.194],[-.08,.194],[-.039,.132],[-.06,.072],[-.227,-.092],[-.236,-.167],[-.038,-.167]]);
   path(accent,.056,[[.047,.06],[.208,-.128]]);path(accent,.056,[[.047,-.128],[.208,.06]]);

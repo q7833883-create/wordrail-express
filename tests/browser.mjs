@@ -89,7 +89,7 @@ try {
  report.push('First guided preview in under 8.4 s; three scene-bound gate options (no HUD menu); two-lane wrong answer and correction');
  await lane(1);await range(166.9);
  assert((await state()).magnetUntil>(await state()).elapsed);
- assert.match(await p.locator('#powers').textContent(),/磁铁/);
+ assert.match(await p.locator('[data-perk=magnet]').getAttribute('aria-label'),/磁铁/);
  await lane(2);
  const q2=await reachQuestion(1);
  assert(q2.elapsed<15.3&&q2.answer.w.id!==q1.answer.w.id);
@@ -106,7 +106,7 @@ try {
  await p.waitForFunction(()=>globalThis.__qa?.seen===3,null,{timeout:9000});
  assert.equal((await state()).correct,2);report.push('After an intervening different word, the missed word returns without a hint on a different lane');
  await lane(1);await range(370);
- assert((await state()).shield);assert.match(await p.locator('#powers').textContent(),/护盾/);
+ assert((await state()).shield);assert.match(await p.locator('[data-perk=shield]').getAttribute('aria-label'),/护盾/);
  await lane(0);
  await p.waitForFunction(()=>globalThis.__qa?.lastPower?.event==='used',null,{timeout:4500});
  assert.equal((await state()).phase,'run');assert.equal((await state()).shield,false);

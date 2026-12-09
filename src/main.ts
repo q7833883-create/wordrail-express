@@ -1,7 +1,10 @@
 import './style.css';
-import { Runner,CHASE,WIND_PAD_OFFSET,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
+import { Runner,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
 import { SURF } from './surf';
+import {firstDriveCue,firstGateEnd} from './onboarding';
+import {PowerRail,pickupBadges,powerHelp} from './power-hud';
+import {version as releaseVersion} from '../package.json';
 import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
@@ -43,11 +46,14 @@ const PARTY_SECONDS=1.82, CRASH_SECONDS=.88;
 let phase:Phase='title';
 let world:World|undefined,r:Runner,lesson:Lesson,seed=0,forced:Word[]=[], mode=false, began=0, cueTime=0,acc=0,last=performance.now(),frame=0,nextPart=120;
 let latestCoins=0, lastMiles=-1, filters='all', bookQuery='', bookPage=0, lastCount=-1;
+const powerRail=new PowerRail(powerbox);
+const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
+const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
 const deck=new AudioDeck();deck.setMix(mix(save),save.sound);
 const seasonKey='wordrail.departure.v1';
 const routeShort=['春 · 草原','夏 · 海岸','秋 · 针叶林','冬 · 雪山'];
 const routeLong=['春季草原','夏季海岸','秋季针叶林','冬季雪山'];
-let startSeason:0|1|2|3=0, currentSeason=-1, powerState='', powerAt=-1, powerCue=0;
+let startSeason:0|1|2|3=0, currentSeason=-1, powerAt=-1, powerCue=0;
 try{const n=Number(localStorage.getItem(seasonKey));if(n>=0&&n<=3&&Number.isInteger(n))startSeason=n as typeof startSeason}catch{}
 let processedZone=-1,wasRolling=false,wasGrounded=true,airSince=0;
 // Per-run bookkeeping for the result screen, revive and the coin bank.
@@ -70,23 +76,24 @@ function dailyCard(){
  return `<div class="daily" style="--p:${p.toFixed(3)}"><div class="ring" aria-hidden="true"><b>${d.answered}</b><small>/${goal}</small></div><div class="daily-copy"><strong>${p>=1?'今日目标已达成':'今日目标'}</strong><small>${streak?`连续打卡 <b>${streak}</b> 天`:'达成目标开始连续打卡'} · 金库 <b>${(save.bank??0).toLocaleString('zh-CN')}</b></small></div><button id="settings" class="gear" aria-label="设置">${gear}</button></div>`;
 }
 function splash(){
- set('title'); frame=0;
+ set('title'); frame=0;delete app.dataset.beginner;
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.chaseEnabled=false;world.reset?.()}
  const list=bank(save.level), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">● v1.8.0 公开试玩</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>从春日草原跑到冬日雪山，<br>躲列车，甩开英语老师，换道记词。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span><small>简单词与难词穿插 · 到期再复习</small></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span><small>START RUN</small></button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span>${save.intro?'':'<small>先练换道</small>'}</button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-depart]').forEach(b=>b.onclick=()=>{
   deck.click();startSeason=Number(b.dataset.depart) as typeof startSeason;
   try{localStorage.setItem(seasonKey,String(startSeason))}catch{}
   splash();screen.querySelector<HTMLButtonElement>(`[data-depart="${startSeason}"]`)?.focus({preventScroll:true});
  });
- by<HTMLButtonElement>('start').onclick=()=>save.intro?start():help(true);
+ by<HTMLButtonElement>('start').onclick=()=>start([],false,undefined,undefined,!save.intro);
+ by<HTMLButtonElement>('first-drive').onclick=()=>start([],false,undefined,undefined,true);
  by<HTMLButtonElement>('book').onclick=()=>{bookQuery='';bookPage=0;book()};by<HTMLButtonElement>('how').onclick=()=>help(false);
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
  by<HTMLButtonElement>('settings').onclick=()=>{getAudio();settings(splash)};
 }
-function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>磁铁 · 护盾 · 双倍金币 · 沙漏 · 弹簧鞋<br><small>弹簧鞋持续 8 秒，上滑跳得更高；下滑还能速降</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>踩上蓝色风台时起跳，穿过前方风环<br><small>拼齐字母可获得一张风帆，贴地经过风台时会自动起飞</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
+function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>弹簧鞋跳得更高；轨道滑板挡一次撞击<br><small>风羽票：空中再跳后滑翔，下滑结束</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>跳起后在弹簧垫上方下滑，反弹穿环<br><small>风帆经过机关垫会自动起飞；列车冲浪仍在蓝台上起跳</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
 function syncMusic(){deck.playMusic(save.sound&&phase==='run')}
 // ---------------------------------------------------------------- settings
@@ -112,13 +119,13 @@ function settings(back:()=>void){
 }
 let settingsBack:(()=>void)|undefined;
 // ---------------------------------------------------------------- run
-function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word){
+function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,beginner=false){
  if(!world){set('help');screen.innerHTML='<div class="panel"><h2>这个浏览器未能启用 3D</h2><p>请用支持 WebGL 2 的新版浏览器打开，或在浏览器设置中启用硬件加速。</p><button class="primary" id="back">返回</button></div>';by<HTMLButtonElement>('back').onclick=splash;return}
- getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;save.intro=true;persist(save);
- seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined);lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w));
+ getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;
+ seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined,beginner);app.dataset.beginner=r.beginner?'true':'false';lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w));
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
  shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;surfContact=-100;surfJoint=0;
- currentSeason=-1;powerAt=-1;powerState='';powerCue=0;wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
+ currentSeason=-1;powerAt=-1;powerCue=0;pendingPowerHelp.clear();powerRail.reset();wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
  eggsUsed.clear();shownWall=0;shownPursuit=0;springCueAt=-100;missionsThisRun=0;coinPickupPrev=0;grazeAt=-1;lastRailWarning=-1;cinematicTime=0;delayedSpeech=0;
  const recentTerms=new Set(Array.isArray(save.spellingRecent)?save.spellingRecent.slice(0,12):[]);
  const routeWords=bank(save.level).filter(w=>!recentTerms.has(w.word.toLowerCase()));
@@ -129,10 +136,10 @@ function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word)
  const rnd=random(seed^0x11e77e2),front=difficult.slice(0,160),sample=difficult.slice(160).filter(()=>rnd()<.025).slice(0,95);
  letterDeck=qaMission?[qaMission]:spellingLineup(routeWords,[...front,...sample],rnd,worthReview);
  nextSpellAt=0;spellReward=undefined;
- nextMission();
+ if(r.beginner){mission=undefined;lastLetterCount=0;pendingParty=false;world.missionLetters='';updateLetters()}else nextMission();
  maxStreak=0;reviveUsed=false;banked=false;bestBefore=save.best;feedback=undefined;goalHit=today(save).answered>=goalOf(save);card.hidden=false;
  toast.hidden=learning.hidden=hint.hidden=true;by('coins').textContent='0';by('distance').innerHTML='0 <span>m</span>';set('run');deck.tick(0);updateCombo();updateDaily();
- hint.textContent='滑动屏幕 · 方向键 / WASD';hint.hidden=false;
+ if(r.beginner)openingCue('move');
 }
 function note(message:string,duration:number,theme=''){toast.textContent=message;toast.dataset.theme=theme;toast.hidden=false;cueTime=r.elapsed+duration}
 const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -181,17 +188,17 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
  const step=(save.records[e.w.id]?.lapse??0)>=3&&!audio;
  if(world)world.gateOptions=preview||!quiz?null:quiz.options;
  if(preview){
-  const guided=!!quiz?.guided;
-  card.innerHTML=guided?`<small>速记 · 先看一眼</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}`
+  const guided=!!quiz?.guided, first=r.beginner&&e.zone.id===0;
+  card.innerHTML=guided?`<small>速记 · 先看一眼</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${first?'':ipa(e.w)}`
    :`<small>复习 · 先看一眼</small><b>${audio||reversed?title:html(target)}</b>`;
   lanes.innerHTML='';if(announce&&guided&&autoSpeak)deck.speak(e.w);return;
  }
  if(quiz){
   const idx=target.toLowerCase().indexOf(e.w.word.toLowerCase());
   const spell=idx<0?html(target):html(target.slice(0,idx))+'<em>'+html(target.slice(idx,idx+e.w.word.length))+'</em>'+html(target.slice(idx+e.w.word.length));
-  const heading=m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
+  const heading=r.beginner&&e.zone.id===0?'跑进答案那条轨':m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
   const context=m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
-  card.innerHTML=`<small>${heading} · ${html(e.w.pos)}${quiz.difficulty==='hard'?' · 进阶词':''}</small><b>${audio||reversed?title:spell}</b>${context}${audio?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
+  card.innerHTML=`<small>${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
   lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag${reversed?' en':''}" data-lane="${i}">${html(option)}</div>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
@@ -219,6 +226,7 @@ function events(before:number){
   const {zone,quiz,w}=e;
   if(quiz && before<zone.line&&r.z>=zone.line&&!r.dead){
    const actual=r.x<-1.3?0:r.x>1.3?2:1, correct=actual===quiz.correct;
+   if(r.beginner&&zone.id===0&&!save.intro){save.intro=true;persist(save)}
    e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!quiz.guided);
    // Hold the labels in place briefly: green for the right meaning, red for a wrong pick.
    [...lanes.children].forEach((tag,i)=>tag.classList.add(i===quiz.correct?'ok':i===actual?'bad':'dim'));
@@ -264,10 +272,9 @@ function events(before:number){
  }else if(feedback&&r.elapsed<feedback.until){learning.hidden=false;displayId=-1;displayPreview=false}
  else {learning.hidden=true;card.hidden=false;feedback=undefined;displayId=-1;displayPreview=false;if(world){world.learningMarker=null;world.gateOptions=null;world.gateVerdict=null}}
 }
-const powerCopy={magnet:'吸币磁铁',shield:'护盾',double:'双倍金币',slow:'时停沙漏',spring:'弹簧鞋'} as const;
 function challengeProgress(){
  if(r.switchOpens&&r.windClears)return `双机关挑战已完成 · +${RAIL_CHALLENGE_BONUS} 金币`;
- return `双机关挑战 · 开闸 ${r.switchOpens?'✓':'0/1'} · 借风穿环 ${r.windClears?'✓':'0/1'}`;
+ return `双机关挑战 · 开闸 ${r.switchOpens?'✓':'0/1'} · 反弹穿环 ${r.windClears?'✓':'0/1'}`;
 }
 function updateMechanismFeedback(){
  const opened=r.switchOpens>shownSwitches,cleared=r.windClears>shownWindClears;
@@ -275,14 +282,14 @@ function updateMechanismFeedback(){
  let message='';
  if(r.windLaunchAt>shownWindLaunch){
   shownWindLaunch=r.windLaunchAt;
-  message='乘风起跳 · 沿原轨穿环';
+  message=r.elapsed-r.ringPadBounceAt<.16?'弹起 · 沿原轨穿环':'沿原轨穿环';
   deck.springJump();
  }
  if(opened)message='闸门开启';
- if(cleared)message=`借风穿环 +${WIND_CLEAR_BONUS}`;
+ if(cleared)message=`穿环 +${WIND_CLEAR_BONUS}`;
  if(opened||cleared){
   if(!completedBefore&&r.switchOpens&&r.windClears)message+=` · 双机关 +${RAIL_CHALLENGE_BONUS}`;
-  else if(!r.windClears)message+=' · 再试试风台';
+  else if(!r.windClears)message+=' · 再试试弹簧垫';
   else if(!r.switchOpens)message+=' · 再找绿色踏板';
  }
  shownSwitches=r.switchOpens;shownWindClears=r.windClears;
@@ -295,27 +302,37 @@ function updateRouteHUD(){
  const here=seasonFor(r.z,startSeason);
  if(here!==currentSeason){
   seasonHud.textContent=routeLong[here];seasonHud.dataset.season=String(here);
-  if(currentSeason>=0&&phase==='run'){powerannounce.dataset.theme='season';powerannounce.textContent=`进入 ${routeLong[here]}`;powerannounce.hidden=false;powerCue=r.elapsed+1.8}
   currentSeason=here;
  }
- const leftMagnet=Math.max(0,Math.ceil(r.magnetUntil-r.elapsed)),leftDouble=Math.max(0,Math.ceil(r.doubleUntil-r.elapsed)),leftSlow=Math.max(0,Math.ceil(r.slowUntil-r.elapsed));
- const leftSpring=Math.max(0,Math.ceil(r.springUntil-r.elapsed));
- const key=`${leftMagnet}/${r.shield}/${leftDouble}/${leftSlow}/${leftSpring}/${r.featherTicket}/${r.mintStamp}/${r.windSail}`;
- if(key!==powerState||(powerbox.hidden&&!!(leftMagnet||r.shield||leftDouble||leftSlow||leftSpring||r.featherTicket||r.mintStamp||r.windSail))){
-  powerState=key;
-  const slots=[r.windSail?'<span class="power-chip wind">风帆 <b>风台自动起飞</b></span>':'',r.featherTicket?'<span class="power-chip spring">风羽票 <b>空中再跳</b></span>':'',r.mintStamp?'<span class="power-chip double">铸币章 <b>滚取金币 +5</b></span>':'',leftMagnet?`<span class="power-chip magnet">磁铁 <b>${leftMagnet}s</b></span>`:'',r.shield?'<span class="power-chip shield">护盾 <b>1 次</b></span>':'',leftDouble?`<span class="power-chip double">金币 <b>×2 · ${leftDouble}s</b></span>`:'',leftSlow?`<span class="power-chip slow">沙漏 <b>${leftSlow}s</b></span>`:'',leftSpring?`<span class="power-chip spring">弹簧鞋 <b>${leftSpring}s</b></span>`:''];
-  powerbox.hidden=!slots.some(Boolean);powerbox.innerHTML=slots.join('');
- }
- app.classList.toggle('slowmo',leftSlow>0&&phase==='run');
+ const list=pickupBadges(r);
+ const visible=phase==='run'&&(!r.beginner||r.z>=firstGateEnd);
+ for(const key of powerRail.update(list,r.elapsed,visible))if(!seenPowerHelp.has(key))pendingPowerHelp.add(key);
+ for(const key of pendingPowerHelp)if(!list.some(b=>b.key===key))pendingPowerHelp.delete(key);
+ app.classList.toggle('slowmo',r.slowUntil>r.elapsed&&phase==='run');
  const event=r.lastPower;
  if(event&&event.at>powerAt){
-  powerAt=event.at;powerannounce.dataset.theme=event.kind;
-  powerannounce.textContent=event.event==='used'?'护盾抵挡了一次碰撞':event.kind==='spring'?'弹簧鞋 · 上滑跳得更高':`${powerCopy[event.kind]}已生效`;
-  powerannounce.hidden=false;powerCue=r.elapsed+1.7;
-  if(event.event==='used')deck.shieldBreak();else deck.power(event.kind as PowerSound);
-  pop(powerannounce,[{opacity:0,translate:'-50% 10px'},{opacity:1,translate:'-50% 0'}],260);
+  powerAt=event.at;
+  if(event.event==='used'){
+   deck.shieldBreak();
+   if(learning.hidden){powerannounce.dataset.theme=event.kind;powerannounce.textContent=event.kind==='board'?'滑板挡下撞击':'护盾挡住了一次撞击';powerannounce.hidden=false;powerCue=r.elapsed+1.23}
+  }else deck.power(event.kind==='board'?'shield':event.kind as PowerSound);
  }
- if(r.elapsed>powerCue)powerannounce.hidden=true;
+ if(visible&&learning.hidden&&pendingPowerHelp.size&&(powerannounce.hidden||r.elapsed>=powerCue)){
+  const first=pendingPowerHelp.values().next().value;
+  if(first){
+   pendingPowerHelp.delete(first);seenPowerHelp.add(first);save.powerHints=[...seenPowerHelp];persist(save);
+   powerannounce.dataset.theme=first;powerannounce.textContent=powerHelp(first);
+   powerannounce.hidden=false;powerCue=r.elapsed+2.1;
+  }
+ }
+ if(!learning.hidden||r.elapsed>powerCue)powerannounce.hidden=true;
+}
+const finePointer=matchMedia('(pointer:fine)');
+function openingCue(step:'move'|'jump'){
+ const keyboard=finePointer.matches;
+ const label=step==='move'?(keyboard?'← →　换道':'左右滑　换道'):(keyboard?'↑　跳过矮栏':'上滑　跳过矮栏');
+ if(hint.textContent!==label)hint.textContent=label;
+ hint.dataset.step=step;hint.hidden=false;
 }
 function freeze(){if(phase!=='run'&&phase!=='count')return;deck.hush();
  for(const e of active.values())if(e.quiz?.mode==='audio2zh'){e.quiz.mode='en2zh';displayId=-1}
@@ -327,7 +344,7 @@ function pauseScreen(){
  by<HTMLButtonElement>('resume').onclick=resume;
  by<HTMLButtonElement>('sound').onclick=()=>{save.sound=!save.sound;persist(save);if(save.sound)getAudio();else{deck.setMix(mix(save),false)}pauseScreen()};
  by<HTMLButtonElement>('opensettings').onclick=()=>settings(pauseScreen);
- by<HTMLButtonElement>('restart').onclick=()=>{settle();start(forced,mode)};by<HTMLButtonElement>('exit').onclick=()=>{settle();splash()};
+ by<HTMLButtonElement>('restart').onclick=()=>{settle();start(forced,mode,undefined,undefined,r.beginner&&r.z<firstGateEnd)};by<HTMLButtonElement>('exit').onclick=()=>{settle();splash()};
 }
 function resume(){if(phase!=='pause')return;getAudio();began=performance.now();lastCount=-1;set('count');countdown.textContent='3'}
 function saveBest(){if(r){save.best=Math.max(save.best,Math.floor(r.z));persist(save)}}
@@ -352,11 +369,11 @@ function updateLetters(pulse=false){
  letterhud.hidden=phase!=='run'||!learning.hidden;
  const l=[...spellingText(mission.word)];
  letterhud.setAttribute('aria-label',`字母 ${n} / ${total}`);
- letterhud.innerHTML=`<span>拼词奖励</span><div class="letter-slots">${l.map((c,i)=>`<b class="${i<n?'found':''}">${i<n?html(c):'·'}</b>`).join('')}</div><strong>${n}/${total}</strong>`;
+ letterhud.innerHTML=`<div class="letter-slots">${l.map((c,i)=>`<b class="${i<n?'found':''}">${i<n?html(c):'·'}</b>`).join('')}</div><strong>${n}/${total}</strong>`;
  if(pulse)pop(letterhud,[{scale:'.97'},{scale:'1.075',offset:.38},{scale:'1'}],270);
 }
 function checkMission(){
- if(r.dead)return;
+ if(r.dead||r.beginnerQuiet){letterhud.hidden=true;return;}
  if(!mission&&letterDeck.length&&r.elapsed>=nextSpellAt&&learning.hidden)nextMission();
  if(!mission)return;
  if(lastLetterCount!==r.lettersCollected){
@@ -364,7 +381,8 @@ function checkMission(){
   lastLetterCount=r.lettersCollected;updateLetters(true);
   if(lastLetterCount>=mission.word.length)pendingParty=true;
  }
- letterhud.hidden=!learning.hidden;
+ const nearby=r.entities.some(e=>e.kind==='letter'&&e.z-r.z<27&&e.z>=r.z-1&&r.z>=(e.appearsAt??0));
+ letterhud.hidden=!learning.hidden||!nearby&&r.elapsed-(r.lastLetter?.at??-100)>2.1;
  if(!pendingParty||!learning.hidden||r.surf?.active||r.zones.some(v=>r.z<=v.end&&v.start-r.z<Math.max(12,r.speed*.65)))return;
  const word=mission;spellReward=spellExtra(word.id);pendingParty=false;cinematicTime=0;gesture=undefined;acc=0;
  const sailReward=r.windSail?'':' · 风帆 ×1';
@@ -537,7 +555,7 @@ function tick(now:number){
    const before=r.z;r.step(1/120);if(r.dead)crashed();else events(before);
    acc-=1/120;
   }
-  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,surf:r.surf,surfTransferOpen:r.surfTransferOpen,mission:mission?.word,missionsThisRun,windSail:r.windSail,windLaunchAt:r.windLaunchAt,windClears:r.windClears,switchOpens:r.switchOpens,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
+  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,beginner:r.beginner,beginnerQuiet:r.beginnerQuiet,surf:r.surf,surfTransferOpen:r.surfTransferOpen,mission:mission?.word,missionsThisRun,windSail:r.windSail,windLaunchAt:r.windLaunchAt,ringPadBounceAt:r.ringPadBounceAt,windClears:r.windClears,switchOpens:r.switchOpens,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,boardRiding:r.boardRiding,boardUntil:r.boardUntil,featherGliding:r.featherGliding,featherTicket:r.featherTicket,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
   if(Math.floor(r.z)!==lastMiles){lastMiles=Math.floor(r.z);by('distance').innerHTML=lastMiles+' <span>m</span>'}
   if(r.coins!==latestCoins){latestCoins=r.coins;by('coins').textContent=String(r.coins)}
   if(coinPickupPrev!==r.coinPicks){deck.coin(r.elapsed,r.coinPicks-coinPickupPrev);coinPickupPrev=r.coinPicks;pop(by('coins'),[{scale:1.17,color:'#fff0a5'},{scale:1,color:'#fff'}],125);}
@@ -579,20 +597,33 @@ function tick(now:number){
    wasGrounded=r.grounded;
    const slow=r.slowUntil>r.elapsed;deck.setRate(slow?.9:1+(r.speed-13.2)/(25-13.2)*.06);
   }
+  const opening=r.beginner?firstDriveCue(r.z):null;
+  const quiet=r.beginnerQuiet?'true':'false';
+  if(app.dataset.beginner!==quiet)app.dataset.beginner=quiet;
   const routeCue=learning.hidden?surfHint():'';
+  const ringPad=!routeCue&&learning.hidden&&r.windClears===0?r.entities.find(e=>{
+   const ahead=e.z-WIND_PAD_OFFSET-r.z;
+   return e.kind==='hurdle'&&e.variant===9&&!e.windState&&Math.abs(e.x-r.x)<1.05&&
+     ahead>=-WIND_PAD_HALF&&ahead<r.speed*1.25;
+  }):undefined;
   if(r.dead||phase!=='run'){/* hint hidden above */}
-  else if(routeCue){hint.textContent=routeCue;hint.hidden=false}
-  else if(learning.hidden&&r.windClears===0&&r.entities.some(e=>
-   e.kind==='hurdle'&&e.variant===9&&Math.abs(e.x-r.x)<1.05&&e.z-WIND_PAD_OFFSET>=r.z&&e.z-WIND_PAD_OFFSET-r.z<r.speed*1.55)){
-   hint.textContent=r.windSail?'风帆就绪 · 贴地经过蓝台':'蓝台上起跳 · 沿原轨穿环';hint.hidden=false;
+  else if(opening==='move'||opening==='jump')openingCue(opening);
+  else if(r.beginner&&r.z<firstGateEnd){hint.hidden=true;delete hint.dataset.step}
+  else if(routeCue){hint.textContent=routeCue;hint.hidden=false;delete hint.dataset.step}
+  else if(ringPad){
+   const ahead=ringPad.z-WIND_PAD_OFFSET-r.z;
+   hint.textContent=r.windSail?'风帆就绪 · 经过垫子自动弹起':r.grounded?
+    ahead>Math.max(4.2,r.speed*.40)?'前方弹簧垫':'现在起跳':
+    ahead>Math.max(WIND_PAD_HALF+.35,r.speed*.18)?'靠近垫子再下滑':'现在下滑 · 砸垫反弹';
+   hint.hidden=false;
   }
   else if(mode&&r.z>=11&&r.z<48&&(r.targetLane===2||r.z<25)){hint.textContent='右轨 · 沿金币上检修坡道';hint.hidden=false}
   else if(mode&&r.z>=48&&r.z<60&&r.onRoof){hint.textContent='车顶间隙 · 上滑起跳';hint.hidden=false}
-  else if((r.elapsed>5||r.windLaunchAt>=0)&&r.revives===0)hint.hidden=true;
+  else if(!routeCue&&r.revives===0){hint.hidden=true;delete hint.dataset.step}
   else if(r.revives>0&&r.elapsed>r.lastHitTime+3)hint.hidden=true;
   if(r.elapsed>cueTime)toast.hidden=true;
-  if(phase==='run'&&r.stumble>0&&r.lastHitTime>grazeAt&&r.lastHit!=='shield'&&!r.dead){
-   grazeAt=r.lastHitTime;deck.graze();if(learning.hidden&&toast.hidden){note('擦碰！老师追近了',.8,'graze');pop(toast,[{opacity:.4,translate:'-4px 0'},{opacity:1,translate:'0 0'}],230)}
+  if(phase==='run'&&r.stumble>0&&r.lastHitTime>grazeAt&&r.lastHit!=='shield'&&r.lastHit!=='board'&&!r.dead){
+   grazeAt=r.lastHitTime;deck.graze();if(learning.hidden&&toast.hidden&&r.teacherChasing){note('擦碰！老师追近了',.8,'graze');pop(toast,[{opacity:.4,translate:'-4px 0'},{opacity:1,translate:'0 0'}],230)}
   }
   if(r.elapsed>=nextPart){if(learning.hidden&&phase==='run')note(`学习小节完成 · 已答对 ${lesson.correct} 题`,1.8);nextPart+=120}
  }
@@ -616,7 +647,18 @@ try{world=new World(canvas,graphicsMode(save.graphics))}catch(e){console.warn('W
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){
- Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaSpringRun:()=>{
+ Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaBoardRun:()=>{
+  start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
+  r.entities.splice(0,r.entities.length,
+   {id:-551,kind:'power',variant:5,x:0,y:.95,z:8,length:0},
+   {id:-552,kind:'train',variant:0,x:0,y:0,z:29,length:12});
+ },__qaFeatherRun:()=>{
+  start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
+  r.entities.splice(0);r.grantStudyPrize(2);
+ },__qaRingPadRun:()=>{
+  start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
+  r.entities.splice(0,r.entities.length,{id:-553,kind:'hurdle',variant:9,x:0,y:0,z:32,length:.80});
+ },__qaSpringRun:()=>{
   start([],true,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
   r.entities.push({id:-554,kind:'power',variant:4,x:0,y:.95,z:8,length:0});
  },__qaTrafficRun:()=>{

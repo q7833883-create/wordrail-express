@@ -23,7 +23,7 @@ try{
   };
   await p.evaluate(()=>globalThis.__qaSpringRun());
   await p.locator('.power-chip.spring').waitFor({timeout:12000});
-  assert.match(await p.locator('.power-chip.spring').innerText(),/弹簧鞋\s*8s/);
+  assert.match(await p.locator('.power-chip.spring').getAttribute('aria-label'),/弹簧鞋，剩余 8 秒/);
   let s=await p.evaluate(()=>globalThis.__qa);
   assert.equal(s.backend,backend);assert.equal(s.y,0);
   await swipe(-1);

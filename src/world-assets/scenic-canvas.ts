@@ -1,5 +1,5 @@
 /** Software fallback for disabled WebGL / low capability browsers. Same simulation, hazards, word gates and input. */
-import {WIND_PAD_OFFSET,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
+import {WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
 import {type Payout,paintPayout,payoutAlpha,payoutSpring} from './payout';
 import {paintTerrain} from './terrain-canvas';
 import {TERRAIN_CELL,clamp,cssHex} from './seasons';
@@ -7,6 +7,8 @@ import {TRAIN_WIDTH,COIN_DIAMETER,windStrokes} from './models';
 import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCue,type GateVerdict} from './gate-signs';
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
+import {boardView,SKATE} from './skate-board';
+import {paintSpringPad} from './spring-pad';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
 const coachColors=[
@@ -15,6 +17,7 @@ const coachColors=[
  ['#ebe4d1','#7d9d96','#43677b','#efc283','#284f68'],
  ['#f0d8b8','#718e9a','#ae463c','#ffca82','#30485f'],
 ] as const;
+const boardPlan=[[-.258,-.65],[-.148,-.756],[.148,-.756],[.258,-.65],[.323,-.47],[.323,.47],[.258,.65],[.148,.756],[-.148,.756],[-.258,.65],[-.323,.47],[-.323,-.47]] as const;
 export class ScenicCanvas{
  canvas:HTMLCanvasElement;g:CanvasRenderingContext2D;w=1;h=1;
  cx=0;cy=5;d=7.38;spring=0;pitch=.16;f=400;level=0;last=-1;
@@ -95,7 +98,7 @@ export class ScenicCanvas{
  }
  power(x:number,y:number,z:number,n:number,time:number){
  const g=this.g,p=this.p(x,y+.091*Math.sin(time*4+z*.079),z),size=Math.max(1.5,this.f*.52/(z+this.d));
- const C=n===0?'#fb7859':n===1?'#57def0':n===3?'#b58cff':n===4?'#68deaf':'#f5c956', dark=n===0?'#522c37':n===1?'#214b5f':n===3?'#2f2257':n===4?'#184c41':'#624c29';
+ const C=n===0?'#fb7859':n===1?'#57def0':n===3?'#b58cff':n===4?'#68deaf':n===5?cssHex(SKATE.rose):'#f5c956', dark=n===0?'#522c37':n===1?'#214b5f':n===3?'#2f2257':n===4?'#184c41':n===5?cssHex(SKATE.frame):'#624c29';
  g.save();g.translate(p.x,p.y);g.scale(size,size);
  this.poly(dark,{x:-1.08,y:0},{x:0,y:1.08},{x:1.08,y:0},{x:0,y:-1.08});
  this.poly(C,{x:-.94,y:0},{x:0,y:.94},{x:.94,y:0},{x:0,y:-.94});
@@ -114,11 +117,40 @@ export class ScenicCanvas{
   this.line(C,.088,{x:-.274,y:-.244},{x:-.075,y:-.244});
   this.line('#ffe4a1',.083,{x:-.067,y:.217},{x:-.242,y:.286},{x:.10,y:.331},{x:-.206,y:.395},{x:.104,y:.451});
   this.line(C,.087,{x:-.369,y:.505},{x:.296,y:.505});
+ }else if(n===5){
+  const cream=cssHex(SKATE.cream);
+  this.line(cream,.117,{x:-.53,y:-.13},{x:-.39,y:.025},{x:-.208,y:.046},{x:.34,y:-.071},{x:.449,y:-.145},{x:.516,y:-.337});
+  this.line(C,.074,{x:-.263,y:-.165},{x:-.028,y:-.212},{x:.181,y:-.248});
+  for(const [x,y] of [[-.234,.227],[.261,.115]]){
+   g.fillStyle=cream;g.beginPath();g.arc(x,y,.122,0,2*Math.PI);g.fill();
+   g.fillStyle=dark;g.beginPath();g.arc(x,y,.045,0,2*Math.PI);g.fill();
+  }
  }else{
   this.line(C,.13,{x:-.42,y:-.17},{x:-.31,y:-.30},{x:-.19,y:-.30},{x:-.08,y:-.21},{x:-.15,y:-.063},{x:-.42,y:.20},{x:-.42,y:.302},{x:-.08,y:.302});
   this.line(C,.10,{x:.11,y:-.07},{x:.40,y:.22});this.line(C,.10,{x:.11,y:.22},{x:.40,y:-.07})
  }
  g.restore();
+ }
+ private skateboard(x:number,y:number,z:number,pitch:number){
+  const d=SKATE,{g}=this,c=Math.cos(pitch),s=Math.sin(pitch);
+  const project=(u:number,h:number,v:number)=>this.p(x+u,y+h*c+v*s,z+v*c-h*s);
+  for(const end of [1,-1]){
+   const a=end*d.axle,f=this.f/Math.max(1,this.d+z+a);
+   this.line(cssHex(d.truck),Math.max(1,f*.044),project(-d.wheelX,d.wheelY,a),project(d.wheelX,d.wheelY,a));
+   for(const side of [-1,1]){
+    const wheel=project(side*d.wheelX,d.wheelY,a),r=f*d.wheel;
+    g.fillStyle=cssHex(d.tire);g.beginPath();g.ellipse(wheel.x,wheel.y,r*.73,r,0,0,Math.PI*2);g.fill();
+    g.fillStyle=cssHex(d.hub);g.beginPath();g.ellipse(wheel.x+side*r*.21,wheel.y-.014*r,r*.35,r*.57,0,0,Math.PI*2);g.fill();
+   }
+  }
+  this.poly(cssHex(d.deck),...boardPlan.map(([u,v])=>project(u,d.edge+Math.max(0,Math.abs(v)-.6)*.115,v)));
+  this.poly(cssHex(d.ply),...boardPlan.map(([u,v])=>project(u,d.top-.016+Math.max(0,Math.abs(v)-.6)*.107,v)));
+  this.poly(cssHex(d.grip),...boardPlan.map(([u,v])=>project(u*.891,d.top,v*.936)));
+  for(const end of [-1,1]){
+   const pos=end*.535;
+   this.line(cssHex(d.cream),1.5,project(-.205,d.top,pos),project(.205,d.top,pos));
+  }
+  this.line('#eaa1a1',1.45,project(-.20,d.top,-.058),project(.20,d.top,.045));
  }
  private ticket(glyph:string,x:number,y:number,z:number,w:number,alpha=1){
  if(!glyph)return;
@@ -235,14 +267,16 @@ export class ScenicCanvas{
   this.box(x,.86,z,1.8,.12,.24,'#199e98','#55c9ba','#23796f');
  }else if(e.kind==='hurdle'&&e.variant===9){
   const padZ=z-WIND_PAD_OFFSET;
-  if(padZ>=-3){
-   this.box(x,.04,padZ,1.94,.16,1.94,'#3768a6','#5486c9','#254b76');
-   this.box(x,.20,padZ,1.62,.025,1.62,'#254055','#254055','#254055');
-  }
-  windStrokes(x,z,padZ,WIND_RING_HEIGHT,reduced?0:t,e.windState,(color,x1,y1,z1,x2,y2,z2,width)=>{
+  const beam=(color:number,x1:number,y1:number,z1:number,x2:number,y2:number,z2:number,width:number)=>{
    const pixels=Math.max(.7,width*this.f/Math.max(1,this.d+(z1+z2)*.5));
-   this.line('#'+color.toString(16),pixels,this.p(x1,y1,z1),this.p(x2,y2,z2));
-  });
+   this.line(cssHex(color),pixels,this.p(x1,y1,z1),this.p(x2,y2,z2));
+  };
+  if(padZ>-WIND_PAD_HALF-4){
+   const age=r.ringPadId===e.id?t-r.ringPadBounceAt:Infinity;
+   paintSpringPad((cx,cy,cz,w,h,l,front,top,side)=>this.box(cx,cy,cz,w,h,l,cssHex(front),cssHex(top),cssHex(side)),
+    beam,x,padZ,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_TOP,age,reduced);
+  }
+  windStrokes(x,z,WIND_RING_HEIGHT,e.windState,beam);
  }const tall=e.kind==='bar',ht=tall?1.16:.40;for(const sg of [-1,1])this.box(x+sg*.88,0,z,.12,ht+.14,.18,'#495e58','#b2bf9c','#667970');this.box(x,ht,z,2.05,tall?.93:.45,.32,tall?'#efb64a':'#f4ddaa','#f5c265','#927761');for(let i=-2;i<=2;i++)this.line(tall?'#595e4d':'#d67645',Math.max(1,this.f*.12/(z+this.d)),this.p(x+i*.34-.08,ht+.08,z-.17),this.p(x+i*.34+.08,ht+(tall?.75:.38),z-.17))}
  else if(e.kind==='coin'){
   const p=this.p(x,e.y+.038*Math.sin(t*3+z*.1),z),rad=Math.max(.67,this.f*(COIN_DIAMETER*.5)/(z+this.d)),wv=.93-.19*Math.abs(Math.sin(t*3.2+e.z*.14));
@@ -256,8 +290,11 @@ export class ScenicCanvas{
  else if(e.kind==='letter')this.ticket(letterGlyph(reel.letters,e.variant??0),x,e.y+letterHeight(t,z),z,letterSize);
  }
  if(!stationed)drawStation();
- const v=poseReel(r,reel,reduced),p=this.p(v.x,v.y,-v.z),sz=this.f/(this.d+1.1-v.z),roll=v.kind==='none'?r.rollProgress:null,airTuck=r.sliding&&!r.grounded,q=roll===null?Math.sin(t*(11.5+r.speed*.13)):.16;
- const stage=v.kind!=='none',party=v.kind==='party',front=party&&Math.cos(v.yaw)<-.36;
+ const v=poseReel(r,reel,reduced),stage=v.kind!=='none',party=v.kind==='party',front=party&&Math.cos(v.yaw)<-.36;
+ const board=stage?null:boardView(r),planted=board?.stance??false;
+ const gliding=!stage&&r.featherGliding&&!r.sliding&&r.rollProgress===null;
+ if(board)this.skateboard(board.x,board.y,board.z,board.pitch);
+ const p=this.p(v.x,v.y+(board?(planted?SKATE.top:.087):0),-v.z),sz=this.f/(this.d+1.1-v.z),roll=stage?null:r.rollProgress,airTuck=r.sliding&&!r.grounded,q=planted?.08:gliding?.17:roll===null?Math.sin(t*(11.5+r.speed*.13)):.16;
  const puff=(r.elapsed-r.springBoostAt)/.35;
  if(!stage&&!reduced&&puff>=0&&puff<1){
   g.save();g.globalAlpha=1-puff;
@@ -276,9 +313,13 @@ export class ScenicCanvas{
   g.scale(1+.12*Math.abs(spin),fold*(.72+.28*Math.abs(front)));g.translate(0,.68);
  }else if(airTuck){g.rotate(.16);g.scale(.92,.72)}
 
- const leg=(sx:number,dy:number)=>{this.line('#203f59',.19,{x:sx*.14,y:-.86},{x:sx*.20,y:-.48+dy*.13},{x:sx*.18,y:-.12+dy*.13});this.line('#ec8e51',.14,{x:sx*.18-.04,y:-.10+dy*.13},{x:sx*.18+.06,y:-.075+dy*.13})};leg(-1,q);leg(1,-q);
+ const leg=(sx:number,dy:number)=>{
+  const tuck=gliding&&!planted ? .127 : 0;
+  this.line('#203f59',.19,{x:sx*.14,y:-.86},{x:sx*.20,y:-.48+dy*.13-tuck*.50},{x:sx*.18,y:-.12+dy*.13-tuck});
+  this.line('#ec8e51',.14,{x:sx*.18-.04,y:-.10+dy*.13-tuck},{x:sx*.18+.06,y:-.075+dy*.13-tuck});
+ };leg(-1,q);leg(1,-q);
  for(const sg of [-1,1]){
-  const lift=party?(sg===1?v.salute*1.31:0):v.reach*.35,span=stage?.23*v.reach:0;
+  const lift=party?(sg===1?v.salute*1.31:0):gliding?.27:planted?.13:v.reach*.35,span=stage?.23*v.reach:gliding?(reduced?.27:.38):planted?.17:0;
   this.line('#e99b44',.17,{x:sg*.26,y:-1.35},{x:sg*(.38+span),y:-1.08+sg*q*.19-lift*.57},{x:sg*(.34+span),y:-.95+sg*q*.20-lift});
   this.line('#bd795d',.14,{x:sg*(.34+span),y:-.97+sg*q*.20-lift},{x:sg*(.33+span),y:-.88+sg*q*.2-lift})
  }
