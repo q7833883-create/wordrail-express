@@ -3,11 +3,11 @@ import {WORDS,type Word} from './words';
 export type Level='4'|'6';
 export type VocabularyMode='normal'|'hard';
 export type CardMark='again'|'know';
-export type CardPack={ids:string[]; marks:Partial<Record<string,CardMark>>; queue?:{id:string; mark:CardMark}[]};
+export type CardPack={ids:string[]; at?:number; fromBook?:boolean};
 export type Study={seen:number;attempts:number;correct:number;stage:number;due:number;missed:boolean;ef?:number;lapse?:number;rt?:number;recheck?:boolean};
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
-export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[];
+export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[]; cardUnknown?:Record<string,string[]>; cardShowChinese?:boolean;
  graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
@@ -268,76 +268,79 @@ function readRecent(s:Save){
  return [...new Set(WORDS.filter(w=>s.records[w.id]?.seen>0)
   .sort((a,b)=>s.records[b.id].seen-s.records[a.id].seen).slice(0,recentLimit).map(term))];
 }
-// Card ratings pick the next run's practice words. Only actual gates update
-// the spacing schedule, quiz accuracy, or daily answer goal.
+// The feed and its explicit practice queue are separate. Swipe/listen/reveal
+// never imply that a word is unfamiliar, and v1.13.0 dwell marks are ignored.
 export const CARD_GROUP=8;
 const cardKey=(s:Save)=>`${s.level}:${s.vocabularyMode??'normal'}`;
 const cardDeck=(s:Save)=>bank(s.level,s.vocabularyMode);
-const cardMarks=new Set<CardMark>(['again','know']);
-function cardsByIds(s:Save,ids:unknown):Word[]{
+const cardIndexes=new Map<string,Map<string,Word>>();
+function cardIndex(s:Save){
+ const key=cardKey(s);
+ let index=cardIndexes.get(key);
+ if(!index){index=new Map(cardDeck(s).map(w=>[w.id,w]));cardIndexes.set(key,index)}
+ return index;
+}
+function cardsByIds(s:Save,ids:unknown,limit=CARD_GROUP,dedupeTerms=true):Word[]{
  if(!Array.isArray(ids))return [];
- const order=new Map(cardDeck(s).map(w=>[w.id,w]));
- const terms=new Set<string>(), words:Word[]=[];
- for(const id of ids.slice(0,CARD_GROUP)){
-  const w=typeof id==='string'?order.get(id):undefined;
-  if(w&&!terms.has(term(w))){terms.add(term(w));words.push(w)}
+ const index=cardIndex(s),seen=new Set<string>(),words:Word[]=[];
+ for(const id of ids){
+  const w=typeof id==='string'?index.get(id):undefined;
+  if(!w)continue;
+  const key=dedupeTerms?term(w):w.id;
+  if(seen.has(key))continue;
+  seen.add(key);words.push(w);if(words.length>=limit)break;
  }
  return words;
 }
 export function currentCardPack(s:Save){
- const previous=s.cardPacks?.[cardKey(s)];
- const words=cardsByIds(s,previous?.ids), marks:CardPack['marks']={};
- for(const w of words){
-  const mark=previous?.marks?.[w.id];
-  if(mark&&cardMarks.has(mark))marks[w.id]=mark;
- }
- return {words,marks};
+ const previous=s.cardPacks?.[cardKey(s)],words=cardsByIds(s,previous?.ids);
+ const at=Number.isInteger(previous?.at)?Math.max(0,Math.min(words.length,previous!.at!)):0;
+ return {words,at,fromBook:previous?.fromBook===true};
 }
-export function newCardPack(s:Save,selected?:readonly Word[],omit:readonly Word[]=[],t=Date.now(),carry=false){
- const list=cardDeck(s), skip=new Set(omit.map(term));
+export function newCardPack(s:Save,selected?:readonly Word[],omit:readonly Word[]=[],t=Date.now()){
+ const list=cardDeck(s),skip=new Set(omit.map(term));
  const recent=new Set(Array.isArray(s.cardRecent)?s.cardRecent.filter(x=>typeof x==='string').slice(0,80):[]);
  const notRecent=(w:Word)=>!recent.has(term(w))&&!skip.has(term(w));
  const dueList=list.filter(w=>due(w,s,t)).sort((a,b)=>
   Number(!!s.records[b.id]?.missed)-Number(!!s.records[a.id]?.missed)||nextReviewAt(s.records[a.id])-nextReviewAt(s.records[b.id]));
  const fresh=list.filter(w=>!s.records[w.id]?.seen);
- // Use already-ranked inventory. Keep compact content words near the top;
- // other kinds are still reachable by selecting them in the wordbook.
  const useful=fresh.filter(w=>!functionWord(w)&&generalRank(w)>=160);
  const candidates=selected??[...dueList.filter(notRecent),...useful.filter(notRecent),
   ...fresh.filter(notRecent),...dueList,...useful,...fresh];
- const canonical=new Map(list.map(w=>[w.id,w])), terms=new Set<string>(), ids:string[]=[];
- for(const raw of candidates){
-  const w=canonical.get(raw.id);if(!w||terms.has(term(w)))continue;
-  terms.add(term(w));ids.push(w.id);if(ids.length===CARD_GROUP)break;
+ const words=cardsByIds(s,candidates.map(w=>w.id));
+ s.cardPacks={...s.cardPacks,[cardKey(s)]:{ids:words.map(w=>w.id),at:0,fromBook:!!selected}};
+ persist(s);return currentCardPack(s);
+}
+export function seekCard(s:Save,at:number,viewed?:Word){
+ const pack=s.cardPacks?.[cardKey(s)];
+ if(!pack||!Number.isInteger(at)||at<0||at>pack.ids.length)return;
+ pack.at=at;
+ if(viewed){
+  const recent=Array.isArray(s.cardRecent)?s.cardRecent.filter(x=>typeof x==='string'&&x!==term(viewed)):[];
+  s.cardRecent=[term(viewed),...recent].slice(0,80);
  }
- const queue=carry?recentCardQueue(s):[];
- s.cardPacks={...s.cardPacks,[cardKey(s)]:{ids,marks:{},queue}};persist(s);
- return currentCardPack(s);
+ persist(s);
+}
+export function pendingCards(s:Save){
+ return cardsByIds(s,s.cardUnknown?.[cardKey(s)],Infinity,false);
 }
 export function markCard(s:Save,id:string,mark:CardMark){
- if(!cardMarks.has(mark))return false;
- const {words,marks}=currentCardPack(s),w=words.find(w=>w.id===id);
- if(!w||Object.hasOwn(marks,id))return false;
- marks[id]=mark;
- const queue=[...recentCardQueue(s).filter(x=>x.id!==id),{id,mark}].slice(-CARD_GROUP);
- s.cardPacks={...s.cardPacks,[cardKey(s)]:{ids:words.map(w=>w.id),marks,queue}};
- const recent=Array.isArray(s.cardRecent)?s.cardRecent.filter(x=>typeof x==='string'&&x!==term(w)):[];
- s.cardRecent=[term(w),...recent].slice(0,80);
+ if(mark!=='again'&&mark!=='know'||!currentCardPack(s).words.some(w=>w.id===id))return false;
+ const ids=pendingCards(s).map(w=>w.id);
+ if(mark==='again'&&!ids.includes(id))ids.push(id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:mark==='know'?ids.filter(x=>x!==id):ids};
  persist(s);return true;
 }
-function recentCardQueue(s:Save):NonNullable<CardPack['queue']>{
- const previous=s.cardPacks?.[cardKey(s)], raw=Array.isArray(previous?.queue)?previous.queue:
-  Object.entries(currentCardPack(s).marks).map(([id,mark])=>({id,mark}));
- return raw.filter((v):v is {id:string;mark:CardMark}=>!!v&&typeof v.id==='string'&&!!v.mark&&cardMarks.has(v.mark)).slice(-CARD_GROUP);
-}
-/** Time and replay are only hints for quiz order, not proof of mastery. */
-export function swipeMark(activeMs:number,replayed=false):CardMark{
- return replayed||activeMs>=4000?'again':'know';
-}
 export function cardRunWords(s:Save){
- const queue=recentCardQueue(s), words=cardsByIds(s,queue.map(x=>x.id));
- const marks=new Map(queue.map(v=>[v.id,v.mark]));
- return [...words.filter(w=>marks.get(w.id)==='again'),...words.filter(w=>marks.get(w.id)==='know')];
+ return pendingCards(s).slice(0,CARD_GROUP);
+}
+export function finishCardRunWord(s:Save,id:string,correct:boolean){
+ const ids=pendingCards(s).map(w=>w.id);
+ if(!ids.includes(id))return;
+ const remaining=ids.filter(x=>x!==id);
+ if(!correct)remaining.push(id);
+ s.cardUnknown={...s.cardUnknown,[cardKey(s)]:remaining};
+ persist(s);
 }
 
 const priority:Record<JobKind,number>={forced:0,demo:1,missed:2,due:2,first:3};

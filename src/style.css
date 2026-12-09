@@ -278,3 +278,25 @@
 .study-panel .study-foot>span{font-size:13px;color:#52706b}
 .study-panel .study-foot button:disabled{opacity:.35;cursor:default}
 @media(max-height:580px){.study-panel{min-height:0;gap:7px}.study-panel .word-stream{min-height:220px;padding:12px;gap:4px;grid-template-rows:auto 1fr auto minmax(50px,auto)}}
+
+.study-panel{grid-template-rows:auto;align-content:start;min-height:0}
+.study-panel .word-stream{min-height:245px;grid-template-rows:auto minmax(62px,1fr) auto auto}
+.card-config{position:relative;color:#254c4b;font-size:14px;font-weight:750}
+.card-config summary{cursor:pointer;list-style:none;background:#f1ebda;padding:9px 10px;border-radius:11px}
+.card-config summary::-webkit-details-marker{display:none}
+.card-config label{position:absolute;z-index:3;right:0;top:calc(100% + 6px);white-space:nowrap;background:#fffdf4;border:1px solid #cbddd3;border-radius:11px;box-shadow:0 6px 18px #183f4328;display:flex;gap:8px;align-items:center;padding:12px}
+.card-config input{width:17px;height:17px;accent-color:#236c63}
+.card-flaps{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:start}
+.card-flap{display:contents}
+.card-flaps .card-reveal{background:#fffdf3;border-color:#d8e8de;width:100%;color:#315c56;min-height:40px;font-size:14px}
+.card-flaps #card-reveal{grid-column:1;grid-row:1}
+.card-flaps #example-reveal{grid-column:2;grid-row:1}
+.card-flaps .flip-definition,.card-example{grid-column:1/-1;text-align:left;padding:8px 10px;background:#ffffffa0;border-radius:9px;min-height:0}
+.card-example[hidden]{display:none}
+.card-example p,.card-example small{margin:0;display:block;color:#2e514c;font-size:15px;overflow-wrap:anywhere;line-height:1.4}
+.card-example small{color:#54736d;font-size:13px}
+.card-example p+small{margin-top:4px}
+.card-vote{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.card-vote button{min-height:45px;border:1px solid #cce3d3;border-radius:12px;color:#285b50;background:#e6f2e4;font-size:16px;font-weight:800}
+.card-vote #card-unknown{color:#82472d;background:#ffedd9;border-color:#f1d7b9}
+.card-queue-status{margin:0;color:#54736d;font-size:13px;overflow-wrap:anywhere}

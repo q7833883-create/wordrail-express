@@ -9,7 +9,8 @@ import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
 import { type Word } from './words';
-import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,markCard,cardRunWords,swipeMark,type RecallEvidence } from './study';
+import { loadCardExample } from './card-examples';
+import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
@@ -236,6 +237,7 @@ function events(before:number){
    const actual=r.x<-1.3?0:r.x>1.3?2:1, correct=actual===quiz.correct;
    if(r.beginner&&zone.id===0&&!save.intro){save.intro=true;persist(save)}
    e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!quiz.guided);
+   if(runFromCards&&!quiz.guided&&forced.some(v=>v.id===w.id))finishCardRunWord(save,w.id,correct);
    // Hold the labels in place briefly: green for the right meaning, red for a wrong pick.
    [...lanes.children].forEach((tag,i)=>tag.classList.add(i===quiz.correct?'ok':i===actual?'bad':'dim'));
    card.hidden=true;feedback={until:r.elapsed+.95};if(world)world.gateVerdict={correct:quiz.correct,chosen:actual};
@@ -464,73 +466,95 @@ function end(){
  deck.finishFeedback();settle();set('over');toast.hidden=true;
  const missed=[...lesson.misses.values()], fresh=[...lesson.learned.values()].filter(w=>!lesson.misses.has(w.id));
  const words=lesson.recap(), unfinished=runFromCards?forced.filter(w=>!lesson.wasTested(w)):[],
-  retryCards=[...new Map([...missed,...unfinished].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP);
+  retryCards=[...new Map([...missed.filter(w=>forced.some(v=>v.id===w.id)),...unfinished].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP),
+  nextCards=runFromCards&&!retryCards.length?cardRunWords(save):[];
  const d=today(save), goal=goalOf(save), acc=lesson.answered?Math.round(lesson.correct/lesson.answered*100):0;
  const record=Math.floor(r.z)>bestBefore&&bestBefore>0;
  const row=(w:Word,cls='')=>`<p class="${cls}"><button class="hear" aria-label="朗读 ${html(w.word)}" data-hear="${html(w.id)}">${speaker}</button><b>${html(w.word)}</b><span>${html(w.meaning)}</span>${cls?compare(w):''}</p>`;
  const list=[...missed.slice(0,6).map(w=>row(w,'miss')),...fresh.slice(0,Math.max(0,6-Math.min(6,missed.length))).map(w=>row(w))].join('');
- screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${Math.floor(r.z)+5*r.coins} <small>距离 + 金币 × 5${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':'再练这组词'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
+ screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${Math.floor(r.z)+5*r.coins} <small>距离 + 金币 × 5${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':nextCards.length?'带下一组词开跑':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
  const pool=[...missed,...fresh];
  by('recap').onclick=e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-hear]'),w=pool.find(x=>x.id===b?.dataset.hear);if(w){getAudio();deck.speak(w,'manual')}};
  by<HTMLButtonElement>('again').onclick=()=>runFromCards
-  ?start(retryCards.length?retryCards:cardRunWords(save),false,undefined,undefined,!save.intro,true)
+  ?start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro,!!(retryCards.length||nextCards.length))
   :start(missed.length?missed.slice(0,8):words,mode);
  by<HTMLButtonElement>('back').onclick=splash;
  by<HTMLButtonElement>('afterbook').onclick=()=>runFromCards?openCards():book();
 }
 // ---------------------------------------------------------------- word stream
-let cardAt=0, cardStart=0, cardReplayed=false, cardReveal=0, cardsFromBook=false;
+let cardAt=0, cardFeedback='';
 let switchCard:(delta:number)=>void=()=>{};
 function openCards(selected?:Word[]){
- deck.hush();getAudio();cardsFromBook=!!selected;
+ deck.hush();getAudio();cardFeedback='';
  if(selected||!currentCardPack(save).words.length)newCardPack(save,selected);
- const {words,marks}=currentCardPack(save);
- const remaining=words.findIndex(w=>marks[w.id]===undefined);
- cardAt=remaining<0?Math.max(0,words.length-1):remaining;
+ cardAt=currentCardPack(save).at;
  set('cards');screen.scrollTop=0;renderCards(0,true);
 }
 function renderCards(direction=0,autoRead=false){
- clearTimeout(cardReveal);
- const {words,marks}=currentCardPack(save);
- const w=words[cardAt], queued=cardRunWords(save);
+ const {words,fromBook}=currentCardPack(save);
+ const w=words[cardAt], queued=pendingCards(save), chinese=save.cardShowChinese===true;
  const label=save.level==='4'?'四级':'六级';
  const focus=(id:string)=>by(id)?.focus({preventScroll:true});
  const readLabel=w?'朗读 '+html(w.word):'';
  const cue=w&&(w.question||w.cue!==w.word+' · '+w.pos)?w.question||w.cue:'';
  screen.innerHTML=`<section class="panel study-panel" aria-labelledby="cards-heading">
-  <header class="study-head"><button id="cards-back">站台</button><h2 id="cards-heading">背单词</h2><span>${label} · ${save.vocabularyMode==='hard'?'困难':'普通'}</span></header>
+  <header class="study-head"><button id="cards-back">站台</button><h2 id="cards-heading">背单词</h2>
+   <details class="card-config"><summary>设置</summary><label><input id="card-chinese" type="checkbox"${chinese?' checked':''}> 直接显示中文释义</label></details></header>
   ${w?`<div class="flip-card word-stream" id="swipe-card">
-   <div class="stream-hint"><span>${html(w.pos)}</span><span>${cardAt+1} / ${words.length}</span></div>
+   <div class="stream-hint"><span>${label} · ${save.vocabularyMode==='hard'?'困难':'普通'} · ${html(w.pos)}</span><span>${cardAt+1} / ${words.length}</span></div>
    <div class="stream-word"><h3>${html(w.word)}</h3><p class="card-phonetic">${html(spokenPhonetic(w))}</p></div>
    <button class="hear" id="card-hear" aria-label="${readLabel}">${speaker}</button>
-   <div class="flip-definition" id="stream-meaning" aria-live="polite" hidden><strong>${html(w.meaning)}</strong>${cue?`<small>${html(cue)}</small>`:''}</div>
-   <button class="card-reveal" id="card-reveal">现在看释义</button>
+   <div class="card-flaps"><div class="card-flap"><button class="card-reveal" id="card-reveal" aria-expanded="${chinese}" aria-controls="stream-meaning">${chinese?'收起释义':'显示释义'}</button>
+    <div class="flip-definition" id="stream-meaning" aria-live="polite"${chinese?'':' hidden'}><strong>${html(w.meaning)}</strong></div></div>
+    <div class="card-flap"><button class="card-reveal" id="example-reveal" aria-expanded="false" aria-controls="stream-example">显示例句</button>
+    <div class="card-example" id="stream-example" aria-live="polite" hidden></div></div>
+   </div>
   </div>
+  <div class="card-vote"><button id="card-unknown">不认识</button><button id="card-known">认识</button></div>
   <nav class="study-foot" aria-label="切换单词"><button id="cards-prev"${cardAt===0?' disabled':''}>上一个</button><span>上滑换词</span><button id="cards-next">下一个</button></nav>`
   :'<div class="card-finished"><h3>这组看完了</h3><p>可以带词开跑，也可以继续刷。</p></div><button class="card-reveal" id="card-pick">继续刷词</button>'}
-  <button class="primary card-run" id="card-run"${queued.length?'':' disabled'}>${queued.length?`带 ${queued.length} 个词开跑`:'刷词后开跑'}</button>
+  <p class="card-queue-status" role="status">${cardFeedback?html(cardFeedback)+' · ':''}${queued.length?`待带跑 ${queued.length} 个词`:'点「不认识」加入跑酷'}</p>
+  <button class="primary card-run" id="card-run"${queued.length?'':' disabled'}>${queued.length?`带 ${Math.min(CARD_GROUP,queued.length)} 个词开跑`:'暂无待跑词'}</button>
  </section>`;
- cardStart=performance.now();cardReplayed=false;
+ by<HTMLInputElement>('card-chinese').onchange=(event)=>{
+  save.cardShowChinese=(event.target as HTMLInputElement).checked;persist(save);
+  if(w)setMeaning(save.cardShowChinese);
+ };
+ function setMeaning(shown:boolean){
+  const def=by('stream-meaning'),button=by<HTMLButtonElement>('card-reveal');
+  def.hidden=!shown;button.setAttribute('aria-expanded',String(shown));button.textContent=shown?'收起释义':'显示释义';
+ }
  switchCard=(delta:number)=>{
   if(!w||delta<0&&cardAt===0)return;
-  if(delta>0&&!marks[w.id])markCard(save,w.id,swipeMark(performance.now()-cardStart,cardReplayed));
   if(delta>0&&cardAt+1>=words.length){
-   if(cardsFromBook){cardAt=words.length;deck.hush();renderCards(1);return}
-   newCardPack(save,undefined,words,Date.now(),true);cardAt=0;
-  }else cardAt+=delta;
+   seekCard(save,words.length,w);
+   if(fromBook){cardAt=words.length;deck.hush();renderCards(1);return}
+   newCardPack(save,undefined,words);cardAt=0;
+  }else{cardAt+=delta;seekCard(save,cardAt,delta>0?w:undefined)}
   deck.hush();renderCards(delta,true);
  };
  if(w){
-  const panel=by('swipe-card'), def=by('stream-meaning'), revealButton=by<HTMLButtonElement>('card-reveal');
-  const reveal=()=>{
-   if(phase!=='cards'||!def.isConnected||document.hidden)return;
-   def.hidden=false;revealButton.hidden=true;
-   const run=by<HTMLButtonElement>('card-run');
-   run.disabled=false;run.textContent=`带 ${Math.min(CARD_GROUP,queued.length+Number(!marks[w.id]))} 个词开跑`;
+  const panel=by('swipe-card'),def=by('stream-meaning'),example=by('stream-example'),exampleButton=by<HTMLButtonElement>('example-reveal');
+  by<HTMLButtonElement>('card-reveal').onclick=()=>setMeaning(def.hidden);
+  exampleButton.onclick=async()=>{
+   const showing=example.hidden;
+   example.hidden=!showing;exampleButton.setAttribute('aria-expanded',String(showing));exampleButton.textContent=showing?'收起例句':'显示例句';
+   if(!showing||example.dataset.loaded)return;
+   example.textContent='正在读取例句…';
+   const sentence=await loadCardExample(w.id);
+   if(!example.isConnected)return;
+   if(sentence){example.dataset.loaded='yes';example.innerHTML=`<p lang="en">${html(sentence.en)}</p>${sentence.zh?`<small>${html(sentence.zh)}</small>`:''}${sentence.related?'<small>用法参考，可能不是本卡义项</small>':''}`;}
+   else{example.innerHTML=cue?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
   };
-  if(marks[w.id])reveal();else cardReveal=window.setTimeout(reveal,900);
-  revealButton.onclick=reveal;
-  by<HTMLButtonElement>('card-hear').onclick=()=>{cardReplayed=true;getAudio();deck.speak(w,'manual')};
+  const rate=(mark:CardMark)=>{
+   if(!markCard(save,w.id,mark))return;
+   cardFeedback=mark==='again'?`${w.word} 已加入`:'';
+   switchCard(1);
+   if(!by('card-unknown'))focus('card-run');
+  };
+  by<HTMLButtonElement>('card-unknown').onclick=()=>rate('again');
+  by<HTMLButtonElement>('card-known').onclick=()=>rate('know');
+  by<HTMLButtonElement>('card-hear').onclick=()=>{getAudio();deck.speak(w,'manual')};
   if(autoRead&&!document.hidden&&mix(save).autoSpeak)deck.speak(w,'manual');
   by<HTMLButtonElement>('cards-prev').onclick=()=>switchCard(-1);
   by<HTMLButtonElement>('cards-next').onclick=()=>switchCard(1);
@@ -548,26 +572,21 @@ function renderCards(direction=0,autoRead=false){
    if(drag?.id!==e.pointerId)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag=undefined;panel.style.transform='';
    if(Math.abs(dy)>=40&&Math.abs(dy)>Math.abs(dx)*1.15)switchCard(dy<0?1:-1);
-   else if(Math.hypot(dx,dy)<12)reveal();
   };
   panel.onpointercancel=()=>{drag=undefined;panel.style.transform=''};
   if(direction&&!reduced())pop(panel,[{transform:`translateY(${direction*30}px)`,opacity:.6},{transform:'none',opacity:1}],180);
  }else{
   by<HTMLButtonElement>('card-pick').onclick=()=>{
-   cardsFromBook=false;
-   const next=newCardPack(save,undefined,words,Date.now(),true);
+   const next=newCardPack(save,undefined,words);
    if(!next.words.length){bookQuery='';bookPage=0;book();return}
    cardAt=0;renderCards(1,true);
   };
  }
  by<HTMLButtonElement>('card-run').onclick=()=>{
-  const wordsToRun=w&&!marks[w.id]&&!by('stream-meaning').hidden
-   ?(markCard(save,w.id,swipeMark(performance.now()-cardStart,cardReplayed)),cardRunWords(save))
-   :queued;
-  if(!wordsToRun.length)return;
-  clearTimeout(cardReveal);start(wordsToRun,false,undefined,undefined,!save.intro,true);
+  const picked=cardRunWords(save);
+  if(picked.length)start(picked,false,undefined,undefined,!save.intro,true);
  };
- by<HTMLButtonElement>('cards-back').onclick=()=>{clearTimeout(cardReveal);deck.hush();splash();focus('study-cards')};
+ by<HTMLButtonElement>('cards-back').onclick=()=>{deck.hush();splash();focus('study-cards')};
 }
 function book(){
  set('words');const all=studyBank(), pageSize=24;
@@ -631,7 +650,7 @@ canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup',e=>{swipe(e);if(gesture?.id===e.pointerId)gesture=undefined});
 canvas.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId)gesture=undefined});
 by<HTMLButtonElement>('pause').onclick=freeze;
-document.addEventListener('visibilitychange',()=>{if(document.hidden){gesture=undefined;deck.hush();freeze()}else if(phase==='cards'){renderCards()}last=performance.now();acc=0});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){gesture=undefined;deck.hush();freeze()}last=performance.now();acc=0});
 // ---------------------------------------------------------------- loop
 let visualPhase:Phase|undefined;
 function tick(now:number){

@@ -1,0 +1,50 @@
+{
+  "maintain.upkeep": [
+    "The technicians maintain the equipment every week.",
+    "技术人员每周维护设备。"
+  ],
+  "address.tackle": [
+    "We must address the problem before the next meeting.",
+    "我们必须在下次会议前处理这个问题。"
+  ],
+  "charge.bill": [
+    "The repair shop will charge you fifty yuan for the service.",
+    "维修店会收你五十元服务费。"
+  ],
+  "charge.battery": [
+    "Please charge the battery before you leave.",
+    "出发前请给电池充电。"
+  ],
+  "ec.fact": [
+    "Please check each fact before you publish the article.",
+    "发表文章前，请核实每一项事实。"
+  ],
+  "ec.magnetic": [
+    "A magnetic strip keeps the cabinet door closed.",
+    "磁条让柜门保持关闭。"
+  ],
+  "ec.yield": [
+    "The farm reported a higher wheat yield this year.",
+    "农场报告说今年的小麦产量更高。"
+  ],
+  "contribute.donate": [
+    "Many local shops contribute money to the community fund.",
+    "很多本地店铺为社区基金捐款。"
+  ],
+  "alleviate.relieve": [
+    "A short break can help alleviate stress during exams.",
+    "短暂休息有助于缓解考试期间的压力。"
+  ],
+  "allocate.assign": [
+    "We need to allocate more time to revision.",
+    "我们需要分配更多时间来复习。"
+  ],
+  "ex.apple": [
+    "She packed an apple and a sandwich for lunch.",
+    "她带了一个苹果和一个三明治当午餐。"
+  ],
+  "ex.lyric": [
+    "She read a short lyric by a nineteenth-century poet.",
+    "她读了一首十九世纪诗人写的短抒情诗。"
+  ]
+}
