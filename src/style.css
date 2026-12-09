@@ -234,3 +234,5 @@
  #powers .power-chip{width:29px;height:29px}
 }
 #app:has(#learning:not([hidden])) #combo{visibility:hidden}
+
+.vocab-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:var(--muted);font-size:12px}.vocab-mode .chips{margin:0;gap:5px}.vocab-mode button{min-height:36px;min-width:55px}

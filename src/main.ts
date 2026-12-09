@@ -9,7 +9,7 @@ import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
 import { type Word } from './words';
-import { type Level,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,type RecallEvidence } from './study';
+import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
@@ -70,7 +70,8 @@ const gear='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" f
 function set(s:Phase){phase=s;app.dataset.phase=s;hud.hidden=!['run','pause','count'].includes(s);screen.hidden=['run','count','party','impact'].includes(s);if(!['run','count'].includes(s)){learning.hidden=true;hint.hidden=true;powerannounce.hidden=powerbox.hidden=true;combo.hidden=true}countdown.hidden=s!=='count';
  letterhud.hidden=s!=='run'||!mission;lettersParty.hidden=s!=='party';impact.hidden=s!=='impact';railWarning.hidden=true;wallFlash.hidden=true;chaseAlert.hidden=true;
  app.classList.toggle('slowmo',false);syncMusic()}
-function countDue(){return bank(save.level).filter(w=>due(w,save)).length}
+const studyBank=()=>bank(save.level,save.vocabularyMode);
+function countDue(){return studyBank().filter(w=>due(w,save)).length}
 function dailyCard(){
  const d=today(save), goal=goalOf(save), p=Math.min(1,d.answered/goal), streak=streakOf(save);
  return `<div class="daily" style="--p:${p.toFixed(3)}"><div class="ring" aria-hidden="true"><b>${d.answered}</b><small>/${goal}</small></div><div class="daily-copy"><strong>${p>=1?'今日目标已达成':'今日目标'}</strong><small>${streak?`连续打卡 <b>${streak}</b> 天`:'达成目标开始连续打卡'} · 金库 <b>${(save.bank??0).toLocaleString('zh-CN')}</b></small></div><button id="settings" class="gear" aria-label="设置">${gear}</button></div>`;
@@ -79,9 +80,15 @@ function splash(){
  set('title'); frame=0;delete app.dataset.beginner;
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.chaseEnabled=false;world.reset?.()}
- const list=bank(save.level), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span>${save.intro?'':'<small>先练换道</small>'}</button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
+ screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span>${save.intro?'':'<small>先练换道</small>'}</button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
+ screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
+  const difficulty=b.dataset.vocabMode as VocabularyMode;
+  if(difficulty===(save.vocabularyMode??'normal'))return;
+  deck.click();save.vocabularyMode=difficulty;persist(save);bookPage=0;splash();
+  screen.querySelector<HTMLButtonElement>(`[data-vocab-mode="${difficulty}"]`)?.focus({preventScroll:true});
+ });
  screen.querySelectorAll<HTMLButtonElement>('[data-depart]').forEach(b=>b.onclick=()=>{
   deck.click();startSeason=Number(b.dataset.depart) as typeof startSeason;
   try{localStorage.setItem(seasonKey,String(startSeason))}catch{}
@@ -128,7 +135,7 @@ function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,
  currentSeason=-1;powerAt=-1;powerCue=0;pendingPowerHelp.clear();powerRail.reset();wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
  eggsUsed.clear();shownWall=0;shownPursuit=0;springCueAt=-100;missionsThisRun=0;coinPickupPrev=0;grazeAt=-1;lastRailWarning=-1;cinematicTime=0;delayedSpeech=0;
  const recentTerms=new Set(Array.isArray(save.spellingRecent)?save.spellingRecent.slice(0,12):[]);
- const routeWords=bank(save.level).filter(w=>!recentTerms.has(w.word.toLowerCase()));
+ const routeWords=studyBank().filter(w=>!recentTerms.has(w.word.toLowerCase()));
  const difficult=routeWords.filter(w=>/^[a-z]{5,10}$/i.test(w.word)&&/^(n|v|adj|adv)\./.test(w.pos)&&!spellExtra(w.id)&&wordDifficulty(w,save.level)==='hard');
  const worthReview=difficult.filter(w=>due(w,save)).sort((a,b)=>Number(!!save.records[b.id]?.missed)-Number(!!save.records[a.id]?.missed));
  // Common exam words are preferred, with a rotating sample from the wider
@@ -396,9 +403,9 @@ function checkMission(){
 }
 function revivePool(){
  const run=[...lesson.misses.values(),...[...lesson.learned.values()].reverse()];
- const seen=bank(save.level).filter(w=>save.records[w.id]?.seen&&due(w,save));
+ const seen=studyBank().filter(w=>save.records[w.id]?.seen&&due(w,save));
  const pool:Word[]=[];const ids=new Set<string>();
- for(const w of [...run,...seen,...bank(save.level).slice(0,60)]){if(!ids.has(w.word.toLowerCase())){ids.add(w.word.toLowerCase());pool.push(w)}if(pool.length>=24)break}
+ for(const w of [...run,...seen,...studyBank().slice(0,60)]){if(vocabularyEligible(w,lesson.vocabularyMode)&&!ids.has(w.word.toLowerCase())){ids.add(w.word.toLowerCase());pool.push(w)}if(pool.length>=24)break}
  return pool;
 }
 function crashed(){
@@ -424,7 +431,7 @@ function beginRevive(){
  const pool=revivePool(),rnd=random(seed^0x5eed);
  // Preserve priority: this run’s mistakes, then newly learned and due words.
  const head=pool.slice(0,3);
- revive={qs:head.map(w=>{const d=pickDistractors(w,save.level,rnd),correct=Math.floor(rnd()*3),o=[...d];o.splice(correct,0,w.meaning);return {w,options:o,correct}}),i:0,left:7,locked:false};
+ revive={qs:head.map(w=>{const d=pickDistractors(w,save.level,rnd,lesson.vocabularyMode),correct=Math.floor(rnd()*3),o=[...d];o.splice(correct,0,w.meaning);return {w,options:o,correct}}),i:0,left:7,locked:false};
  reviveQuestion();
 }
 function reviveQuestion(){
@@ -465,7 +472,7 @@ function end(){
  by<HTMLButtonElement>('again').onclick=()=>start(missed.length?missed.slice(0,8):words,mode);by<HTMLButtonElement>('back').onclick=splash;by<HTMLButtonElement>('afterbook').onclick=book;
 }
 function book(){
- set('words');const all=bank(save.level), pageSize=24;
+ set('words');const all=studyBank(), pageSize=24;
  screen.innerHTML=`<div class="panel book"><div class="eyebrow">VOCABULARY · CET-${save.level}</div><h2>线路词本</h2><div class="chips">${(['4','6'] as Level[]).map(l=>`<button data-tier="${l}" aria-pressed="${save.level===l}">${l==='4'?'四级':'六级'}</button>`).join('')}</div><div class="chips">${[['all','全部'],['high','高频'],['due','待复习'],['wrong','错过'],['master','已掌握']].map(([k,v])=>`<button data-filter="${k}" aria-pressed="${filters===k}">${v}</button>`).join('')}</div><div class="word-query"><label class="sr-only" for="wordsearch">搜索词本</label><input type="search" id="wordsearch" placeholder="搜英文或中文释义" autocomplete="off" spellcheck="false"></div><p class="wordtotal" id="wordtotal"></p><div class="entries" id="entries"></div><div class="book-nav"><button id="prevpage">上一页</button><span id="bookpage"></span><button id="nextpage">下一页</button></div><button class="primary" id="use">用本页词开跑</button><button class="text-btn" id="back">返回站台</button></div>`;
  const search=by<HTMLInputElement>('wordsearch'), prev=by<HTMLButtonElement>('prevpage'), next=by<HTMLButtonElement>('nextpage'), use=by<HTMLButtonElement>('use'), entries=by('entries');let page:Word[]=[];
  search.value=bookQuery;

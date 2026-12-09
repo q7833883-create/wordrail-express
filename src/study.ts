@@ -1,17 +1,18 @@
 import type {GraphicsMode} from './graphics-budget';
 import {WORDS,type Word} from './words';
 export type Level='4'|'6';
+export type VocabularyMode='normal'|'hard';
 export type Study={seen:number;attempts:number;correct:number;stage:number;due:number;missed:boolean;ef?:number;lapse?:number;rt?:number;recheck?:boolean};
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
-export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;
+export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;
  graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
 export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});
 export function load():Save{
- const defaults:Save={level:'4',sound:true,intro:false,best:0,records:{}};
- try {const v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&typeof v==='object'?{...defaults,...v,level:v.level==='6'?'6':'4',records:v.records&&typeof v.records==='object'?v.records:{}}:defaults} catch{return defaults}
+ const defaults:Save={level:'4',sound:true,intro:false,best:0,records:{},vocabularyMode:'normal'};
+ try {const v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&typeof v==='object'?{...defaults,...v,level:v.level==='6'?'6':'4',vocabularyMode:v.vocabularyMode==='hard'?'hard':'normal',records:v.records&&typeof v.records==='object'?v.records:{}}:defaults} catch{return defaults}
 }
 export function mix(s:Save):Mix{
  const m=s.mix&&typeof s.mix==='object'?s.mix:{} as Partial<Mix>, n=(v:unknown,d:number)=>typeof v==='number'&&v>=0&&v<=1?v:d;
@@ -43,13 +44,38 @@ const freq=(w:Word)=>{
  return typeof corpus==='number'&&corpus>0&&Number.isFinite(corpus)?corpus:10_000+generalRank(w);
 };
 const banks=new Map<Level,Word[]>(), highRanks=new Map<Level,Set<string>>();
-export function bank(level:Level){
+// A conservative, editorial starter list, not a length or corpus-rank cutoff:
+// short exam words like levy, bias and yield are allowed in both modes.
+const starterTerms=new Set((
+ 'a an the i me my mine you your yours he him his she her hers it its we us our ours they them their theirs '+
+ 'am is are was were be been being yes no hello hi goodbye bye please thanks okay ok '+
+ 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty '+
+ 'monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december '+
+ 'spring summer autumn winter morning afternoon evening night today tomorrow yesterday '+
+ 'red blue green yellow black white pink purple grey gray brown '+
+ 'apple apples banana bananas pear pears peach peaches watermelon strawberry grape grapes lemon pineapple fruit rice bread milk egg eggs beef pork chicken tomato potato carrot sugar salt water '+
+ 'dog dogs cat cats bird fish pig cow duck rabbit horse sheep goat mouse lion tiger bear panda monkey elephant zoo '+
+ 'mother father mom mum dad brother sister grandma grandpa baby boy girl man woman son daughter family friend teacher student school classroom homework '+
+ 'book notebook pen pencil ruler eraser desk chair table sofa bed door window room kitchen bathroom bedroom house home '+
+ 'hat cap shirt skirt trousers shoes shoe sock socks coat jacket umbrella bag backpack '+
+ 'eye eyes ear ears nose mouth hair hand hands foot feet head leg arm tooth teeth '+
+ 'bus bike bicycle car train taxi subway beach sun moon star sky rain snow tree flower grass mountain river sea road '+
+ 'big small little good bad happy sad hot cold tall short long old new young easy sorry love name '+
+ 'eat drink sleep walk run sit stand read write sing swim jump play ask tell talk look see hear go come buy like want have'
+).split(' '));
+export const vocabularyEligible=(w:Word,mode:VocabularyMode='normal')=>
+ mode==='normal'||!starterTerms.has(term(w))&&!w.aliases?.some(a=>starterTerms.has(normalizeTerm(a)));
+const hardBanks=new Map<Level,Word[]>();
+export function bank(level:Level,mode:VocabularyMode='normal'){
  let list=banks.get(level);
  if(!list){
   list=WORDS.filter(w=>w.levels.includes(level)).sort((a,b)=>(freq(a)-freq(b))||a.word.localeCompare(b.word,'en')||a.id.localeCompare(b.id));
   banks.set(level,list);highRanks.set(level,new Set(list.filter(w=>Number.isFinite(freq(w))).slice(0,Math.ceil(list.length*.25)).map(w=>w.id)));
  }
- return list;
+ if(mode==='normal')return list;
+ let filtered=hardBanks.get(level);
+ if(!filtered){filtered=list.filter(w=>vocabularyEligible(w,mode));hardBanks.set(level,filtered)}
+ return filtered;
 }
 export function highFrequency(w:Word,level:Level){bank(level);return highRanks.get(level)!.has(w.id)}
 function nextReviewAt(r?:Study){
@@ -99,9 +125,9 @@ const families=[
 ].map(x=>new Set(x.split(' ')));
 export const semanticClash=(a:string,b:string)=>clash(a,b)||families.some(g=>g.has(a)&&g.has(b));
 const posBanks=new Map<string,Map<string,Word[]>>(), senses=new Map<string,Set<string>>();
-function posBank(level:Level,pos:string){
- let m=posBanks.get(level);
- if(!m){m=new Map();for(const w of bank(level)){const k=posKey(w.pos);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(w)}posBanks.set(level,m)}
+function posBank(level:Level,pos:string,mode:VocabularyMode){
+ const key=level+mode;let m=posBanks.get(key);
+ if(!m){m=new Map();for(const w of bank(level,mode)){const k=posKey(w.pos);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(w)}posBanks.set(key,m)}
  return m.get(posKey(pos))??[];
 }
 function meaningsOf(word:string){
@@ -114,10 +140,10 @@ export function clash(a:string,b:string){
  const x=bigrams(a);for(const g of bigrams(b))if(x.has(g))return true;return false;
 }
 /** Two plausible wrong meanings. Curated items sometimes keep a hand-picked foil. */
-export function pickDistractors(w:Word,level:Level,rnd:()=>number):[string,string]{
+export function pickDistractors(w:Word,level:Level,rnd:()=>number,mode:VocabularyMode='normal'):[string,string]{
  // Keep context-verified alternatives where the entire phrase fixes a sense.
  if(w.question&&!w.generated)return [...w.options];
- const pool=posBank(level,w.pos), own=new Set([...meaningsOf(w.word),...(w.otherGlosses??[])]), stem=w.word.toLowerCase().slice(0,4);
+ const pool=posBank(level,w.pos,mode), own=new Set([...meaningsOf(w.word),...(w.otherGlosses??[])]), stem=w.word.toLowerCase().slice(0,4);
  const banned=(m:string,chosen:string[])=>semanticClash(m,w.meaning)||[...own].some(o=>semanticClash(o,m))||chosen.some(c=>semanticClash(c,m));
  const chosen:string[]=[];
  if(!w.generated&&rnd()<.5){const f=w.options[rnd()<.5?0:1];if(!banned(f,chosen))chosen.push(f)}
@@ -168,26 +194,29 @@ const contextual:Record<string,[string,string]>={
  'assess.evaluate':['repair','hide'], 'principal.main':['indirect','unexpected'],
  'complement.enhance':['replace','obscure']
 };
-function englishClue(w:Word,level:Level,rnd:()=>number):[string,string]|undefined{
+function wordFoils(foils:[string,string]|undefined,mode:VocabularyMode){
+ return foils&&(mode==='normal'||foils.every(w=>!starterTerms.has(normalizeTerm(w))))?foils:undefined;
+}
+function englishClue(w:Word,level:Level,rnd:()=>number,mode:VocabularyMode):[string,string]|undefined{
  // assure/ensure/insure are intentionally comparison-only: spellings differ but
  // several of their senses are interchangeable in a context-free question.
- if(['ensure','insure','assure'].includes(w.word))return contextual[w.id];
+ if(['ensure','insure','assure'].includes(w.word))return wordFoils(contextual[w.id],mode);
  const sourceGlosses=[w.meaning,...(w.otherGlosses??[])];
  const norm=(v:string)=>v.toLowerCase();
  const blocked=new Set([w.word,...w.aliases??[]].map(norm));
- const usable=(x:Word)=>x.id!==w.id&&/^[a-z-]{2,14}$/i.test(x.word)&&
+ const usable=(x:Word)=>vocabularyEligible(x,mode)&&x.id!==w.id&&/^[a-z-]{2,14}$/i.test(x.word)&&
   ![x.word,...x.aliases??[]].some(v=>blocked.has(norm(v)))&&
   ![x.meaning,...(x.otherGlosses??[])].some(m=>sourceGlosses.some(ours=>semanticClash(m,ours)));
  const choices=confusables(w,level).filter(x=>posKey(x.pos)===posKey(w.pos)&&usable(x));
  const first=choices[0]?.word;
- const reviewed=contextual[w.id];
+ const reviewed=wordFoils(contextual[w.id],mode);
  if(first&&choices[1])return [first,choices[1].word];
  if(reviewed&&first){const other=reviewed.find(v=>v!==first);if(other)return [first,other]}
  if(reviewed)return [...reviewed];
  // Prefer shape neighbours (including the curated clusters above). When
  // none fit, use a different same-POS word of similar rank and length.
  if(w.word.length>14||w.meaning.length<2||!['n','v','adj','adv'].includes(posKey(w.pos)))return undefined;
- const pool=posBank(level,w.pos), at=pool.indexOf(w), seen=new Set<string>(), ranked:{word:string;score:number}[]=[];
+ const pool=posBank(level,w.pos,mode), at=pool.indexOf(w), seen=new Set<string>(), ranked:{word:string;score:number}[]=[];
  const spelling=bigrams(norm(w.word));
  for(let pass=0;pass<48&&pool.length;pass++){
   const c=pool[(Math.max(0,at)+pool.length+Math.round((rnd()*2-1)*Math.min(110,pool.length-1)))%pool.length];
@@ -200,21 +229,22 @@ function englishClue(w:Word,level:Level,rnd:()=>number):[string,string]|undefine
  const options=[...choices.map(v=>v.word),...ranked.map(v=>v.word)].filter((v,i,a)=>a.findIndex(x=>norm(x)===norm(v))===i);
  return options.length>=2?[options[0],options[1]]:undefined;
 }
-export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListen:boolean,guided=false,preferReverse=false){
+export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListen:boolean,guided=false,preferReverse=false,mode:VocabularyMode='normal'){
  const r=s.records[w.id], n=rnd();
  if(guided)return;
  if(preferReverse){
-  const foils=englishClue(w,level,rnd);
+  const foils=englishClue(w,level,rnd,mode);
   if(foils)return {mode:'zh2en' as const,prompt:w.meaning,foils};
  }
  if(!r||r.missed||r.stage<1)return;
  if(r.stage>=2&&n<.30&&canListen&&!w.question)return {mode:'audio2zh' as const};
- if(r.stage>=2&&n<.60&&w.question&&contextual[w.id]){
+ const reviewed=wordFoils(contextual[w.id],mode);
+ if(r.stage>=2&&n<.60&&w.question&&reviewed){
   const at=w.question.toLowerCase().indexOf(w.word.toLowerCase());
-  if(at>=0)return {mode:'cloze' as const,prompt:w.question.slice(0,at)+'____'+w.question.slice(at+w.word.length),foils:contextual[w.id]};
+  if(at>=0)return {mode:'cloze' as const,prompt:w.question.slice(0,at)+'____'+w.question.slice(at+w.word.length),foils:reviewed};
  }
  if(n<.35||r.stage>=2&&n<.7){
-  const foils=englishClue(w,level,rnd);if(foils)return {mode:'zh2en' as const,prompt:w.meaning,foils};
+  const foils=englishClue(w,level,rnd,mode);if(foils)return {mode:'zh2en' as const,prompt:w.meaning,foils};
  }
  return;
 }
@@ -261,15 +291,17 @@ export class Lesson{
  private lastTerm='';private lastDifficulty?:Difficulty;private previousReverse=false;
  private random:()=>number;private foil:()=>number;private modal:()=>number;private freshRng:()=>number;private recentTerms:string[];
  private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
+ readonly vocabularyMode:VocabularyMode;
  answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
  constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false){
+  this.vocabularyMode=save.vocabularyMode??'normal';
   this.random=random(seed^0x55434);this.foil=random(seed^0x9e3779b);this.modal=random(seed^0xd00d4);
   this.freshRng=random(seed^0xb5d923a7);
   this.recentTerms=training?[]:readRecent(save);
   this.magneticPending=!training&&random(seed^0x71c9e3)()<.40;
   this.refreshDue(0,true);
   const byId=new Map(this.queue.map(q=>[q.w.id,q]));
-  for(const w of force)if(w.levels.includes(level)){
+  for(const w of force)if(w.levels.includes(level)&&vocabularyEligible(w,this.vocabularyMode)){
    const existing=byId.get(w.id);
    if(existing)existing.kind='forced';
    else {
@@ -300,7 +332,7 @@ export class Lesson{
  }
  private fresh(cycle:number){
   const queued=new Set(this.queue.map(q=>q.w.id));
-  const unknown=bank(this.level).filter(w=>!this.save.records[w.id]?.seen&&
+  const unknown=bank(this.level,this.vocabularyMode).filter(w=>!this.save.records[w.id]?.seen&&
    !this.introduced.has(w.id)&&!queued.has(w.id));
   if(!unknown.length)return;
   const other=unknown.filter(w=>term(w)!==this.lastTerm);
@@ -341,7 +373,7 @@ export class Lesson{
   const pick=Math.floor(this.freshRng()**(draw<.97?1.42:1)*pool.length), first=pool[pick];
   if(firstPair){
    for(let i=0;i<Math.min(8,pool.length);i++){
-    const candidate=pool[(pick+i)%pool.length],foils=englishClue(candidate,this.level,this.modal);
+    const candidate=pool[(pick+i)%pool.length],foils=englishClue(candidate,this.level,this.modal,this.vocabularyMode);
     if(foils){this.earlyFoils.set(candidate.id,foils);return candidate}
    }
   }
@@ -364,7 +396,7 @@ export class Lesson{
   const now=Date.now();if(!force&&now-this.lastDueScan<30_000)return;
   this.lastDueScan=now;
   const queued=new Set(this.queue.map(q=>q.w.id));
-  for(const w of bank(this.level)){
+  for(const w of bank(this.level,this.vocabularyMode)){
    if(!queued.has(w.id)&&!this.tested.has(w.id)&&due(w,this.save,now))
     this.queue.push({w,earliest:segment,kind:this.save.records[w.id]?.missed?'missed':'due'});
   }
@@ -403,10 +435,10 @@ export class Lesson{
   const wantReverse=!guided&&job.kind!=='forced'&&!this.previousReverse;
   const ready=wantReverse?this.earlyFoils.get(w.id):undefined;
   const next=ready?{mode:'zh2en' as const,prompt:w.meaning,foils:ready}:
-   chooseQuizMode(w,this.save,this.level,this.modal,this.canListen(w),guided,wantReverse);
+   chooseQuizMode(w,this.save,this.level,this.modal,this.canListen(w),guided,wantReverse,this.vocabularyMode);
   if(!guided)this.earlyFoils.delete(w.id);
   if(!guided)this.previousReverse=next?.mode==='zh2en';
-  const candidates=next?.foils?[...next.foils]:pickDistractors(w,this.level,this.foil);
+  const candidates=next?.foils?[...next.foils]:pickDistractors(w,this.level,this.foil,this.vocabularyMode);
   if(this.random()<.5)candidates.reverse();
   const options=[0,1,2].map(l=>l===correct?(next?.foils?w.word:w.meaning):candidates.shift()!);
   return {w,correct,options,difficulty,mode:next?.mode??'en2zh',prompt:next?.prompt,

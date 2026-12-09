@@ -6,7 +6,7 @@ const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
 const {WORDS}=await import(wordsUrl);
 import {Runner,RAIL} from '../src/runner.ts';
-const {Lesson,LEARNING_DELAY,bank,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+const {Lesson,LEARNING_DELAY,bank,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});
 for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
@@ -285,3 +285,38 @@ for(const [level,expected] of [['4',fixed4],['6',fixed6]]){
  assert.equal(load().quizRecent.length,72);assert.equal(new Set(load().quizRecent).size,72);
 }
 console.log('PASS: bounded recent-spelling persistence, fresh replay variety, intentional review, and the exact fixed practice sequence');
+
+for(const level of ['4','6']){
+ const standard=bank(level), hard=bank(level,'hard');
+ assert.strictEqual(standard,bank(level,'normal'));
+ assert.equal(standard.length,WORDS.filter(w=>w.levels.includes(level)).length);
+ assert.ok(hard.length>standard.length*.85&&hard.length<standard.length);
+ for(const word of ['apple','banana','cat','yellow']){
+  assert.ok(standard.some(w=>w.word===word),word);
+  assert.ok(!hard.some(w=>w.word===word),word);
+ }
+ for(const word of ['yield','maintain']){
+  assert.ok(hard.some(w=>w.word===word),word);
+ }
+ const apple=standard.find(w=>w.word==='apple');
+ const dueSave=blank();delete dueSave.vocabularyMode;persist(dueSave);
+ assert.equal(load().vocabularyMode,'normal','legacy saves default to the full bank');
+ const now=Date.now();
+ logAnswer(apple,dueSave,false,now-2*LEARNING_DELAY);
+ dueSave.vocabularyMode='hard';persist(dueSave);
+ const filtered=new Lesson(load(),level,41,[apple]);
+ assert.equal(filtered.quiz(1),undefined,'excluded words cannot return as due or forced review');
+ const fresh=new Lesson(load(),level,71,[]);
+ for(let i=1;i<=28;i++){
+  const q=fresh.quiz(i*3,i*26);
+  if(!q)continue;
+  assert.ok(vocabularyEligible(q.w,'hard'));
+  if(q.mode==='zh2en'||q.mode==='cloze')assert.ok(q.options.every(o=>!['apple','banana','cat','teacher','yellow'].includes(o)));
+  fresh.finish(q.w,true,i*3,q.guided);
+ }
+ const restored=load();assert.equal(restored.vocabularyMode,'hard');
+ restored.vocabularyMode='normal';
+ assert.ok(due(apple,restored));
+ assert.equal(new Lesson(restored,level,41,[apple]).quiz(1).w.id,apple.id);
+}
+console.log('PASS: vocabulary mode defaults, filtering, saved reviews and forced selection on both levels');
