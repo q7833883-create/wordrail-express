@@ -111,7 +111,7 @@ function splash(){
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.chaseEnabled=false;world.reset?.()}
  const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORD RUN</strong><small>四季铁路</small></div><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORD RUN</strong><small>四季铁路</small></div><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
   const difficulty=b.dataset.vocabMode as VocabularyMode;
@@ -124,12 +124,32 @@ function splash(){
   try{localStorage.setItem(seasonKey,String(startSeason))}catch{}
   splash();screen.querySelector<HTMLButtonElement>(`[data-depart="${startSeason}"]`)?.focus({preventScroll:true});
  });
+ by<HTMLButtonElement>('notice-entry').onclick=openNotice;
  by<HTMLButtonElement>('study-cards').onclick=()=>openCards();
  by<HTMLButtonElement>('start').onclick=()=>start([],false,undefined,undefined,!save.intro);
  by<HTMLButtonElement>('first-drive').onclick=()=>start([],false,undefined,undefined,true);
  by<HTMLButtonElement>('book').onclick=()=>{bookQuery='';bookPage=0;book()};by<HTMLButtonElement>('how').onclick=()=>help(false);
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
  by<HTMLButtonElement>('settings').onclick=()=>{getAudio();settings(splash)};
+}
+function openNotice(){
+ const existing=by<HTMLDialogElement>('release-notice');
+ if(existing?.open)return;
+ const trigger=by<HTMLButtonElement>('notice-entry');
+ const dialog=document.createElement('dialog');
+ dialog.id='release-notice';dialog.className='release-notice';
+ dialog.setAttribute('aria-labelledby','release-notice-title');
+ dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
+ <section class="notice-release" aria-labelledby="notice-latest">
+  <h3 id="notice-latest">v${releaseVersion} <span>风羽展翼</span></h3>
+  <ul><li>风羽票二段跳展开双翼，滑翔带风尾；角色跑姿更自然。</li><li>踩滑板下滑改为屈膝，不翻滚；登车坡接得住跳落和下砸。</li><li>英语老师同轨追赶；背词卡只保留例句和可点开的译文。</li></ul>
+ </section>
+ <section class="notice-release" aria-labelledby="notice-previous">
+  <h3 id="notice-previous">v1.14.1 <span>离线发音</span></h3>
+  <ul><li>四、六级录音离线可用；不重新编码，只裁尾部近静音。</li></ul>
+ </section>`;
+ dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
+ screen.append(dialog);dialog.showModal();
 }
 function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>弹簧鞋跳得更高；轨道滑板挡一次撞击，下滑屈膝过横杆<br><small>风羽票：空中再跳后滑翔，下滑结束</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>跳起后在弹簧垫上方下滑，反弹穿环<br><small>风帆经过机关垫会自动起飞；列车冲浪仍在蓝台上起跳</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
@@ -592,7 +612,7 @@ function renderCards(direction=0,autoRead=false){
    if(!example.isConnected)return;
    if(sentence){
     const en=examplePieces(sentence.en,w.word).map(part=>part.target?`<strong>${html(part.text)}</strong>`:html(part.text)).join('');
-    example.innerHTML=`<p lang="en">${en}</p>${sentence.related?'<small>用法参考，可能不是本卡义项</small>':''}`;
+    example.innerHTML=`<p lang="en">${en}</p>`;
     translation.textContent=sentence.zh??'';setTranslation(save.cardShowChinese===true);
    }else{example.innerHTML=cue?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
   });
