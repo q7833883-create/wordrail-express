@@ -8,6 +8,7 @@ import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCu
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
 import {boardView,skatePose,SKATE} from './skate-board';
+import {BOARD_PAINTS,type BoardPaintId} from '../board-shop';
 import {paintSpringPad} from './spring-pad';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
@@ -48,7 +49,7 @@ export class ScenicCanvas{
   }
  }
  private visibleEntities:Entity[]=[];private chase=new TeacherTrack();private signs=new GateCards();
- private chaseDrawn=false;private stride=0;
+ private chaseDrawn=false;private stride=0;boardPaint:BoardPaintId='classic';
  get teacherOnScreen(){return this.chaseDrawn}
  get teacherX(){return this.chaseDrawn?this.chase.x:null}
  reset(){this.last=-1;this.stride=0;this.level=0;this.spurPan=this.spurPull=0;this.chase.reset();this.chaseDrawn=false}
@@ -134,25 +135,25 @@ export class ScenicCanvas{
  g.restore();
  }
  private skateboard(x:number,y:number,z:number,pitch:number){
-  const d=SKATE,{g}=this,c=Math.cos(pitch),s=Math.sin(pitch);
+  const paint=BOARD_PAINTS[this.boardPaint],d=SKATE,{g}=this,c=Math.cos(pitch),s=Math.sin(pitch);
   const project=(u:number,h:number,v:number)=>this.p(x+u,y+h*c+v*s,z+v*c-h*s);
   for(const end of [1,-1]){
    const a=end*d.axle,f=this.f/Math.max(1,this.d+z+a);
    this.line(cssHex(d.truck),Math.max(1,f*.044),project(-d.wheelX,d.wheelY,a),project(d.wheelX,d.wheelY,a));
    for(const side of [-1,1]){
     const wheel=project(side*d.wheelX,d.wheelY,a),r=f*d.wheel;
-    g.fillStyle=cssHex(d.tire);g.beginPath();g.ellipse(wheel.x,wheel.y,r*.73,r,0,0,Math.PI*2);g.fill();
-    g.fillStyle=cssHex(d.hub);g.beginPath();g.ellipse(wheel.x+side*r*.21,wheel.y-.014*r,r*.35,r*.57,0,0,Math.PI*2);g.fill();
+    g.fillStyle=cssHex(paint.tire);g.beginPath();g.ellipse(wheel.x,wheel.y,r*.73,r,0,0,Math.PI*2);g.fill();
+    g.fillStyle=cssHex(paint.hub);g.beginPath();g.ellipse(wheel.x+side*r*.21,wheel.y-.014*r,r*.35,r*.57,0,0,Math.PI*2);g.fill();
    }
   }
-  this.poly(cssHex(d.deck),...boardPlan.map(([u,v])=>project(u,d.edge+Math.max(0,Math.abs(v)-.6)*.115,v)));
-  this.poly(cssHex(d.ply),...boardPlan.map(([u,v])=>project(u,d.top-.016+Math.max(0,Math.abs(v)-.6)*.107,v)));
-  this.poly(cssHex(d.grip),...boardPlan.map(([u,v])=>project(u*.891,d.top,v*.936)));
+  this.poly(cssHex(paint.deck),...boardPlan.map(([u,v])=>project(u,d.edge+Math.max(0,Math.abs(v)-.6)*.115,v)));
+  this.poly(cssHex(paint.ply),...boardPlan.map(([u,v])=>project(u,d.top-.016+Math.max(0,Math.abs(v)-.6)*.107,v)));
+  this.poly(cssHex(paint.grip),...boardPlan.map(([u,v])=>project(u*.891,d.top,v*.936)));
   for(const end of [-1,1]){
    const pos=end*.535;
-   this.line(cssHex(d.cream),1.5,project(-.205,d.top,pos),project(.205,d.top,pos));
+   this.line(cssHex(paint.cream),1.5,project(-.205,d.top,pos),project(.205,d.top,pos));
   }
-  this.line('#eaa1a1',1.45,project(-.20,d.top,-.058),project(.20,d.top,.045));
+  this.line(cssHex(paint.accent),1.45,project(-.20,d.top,-.058),project(.20,d.top,.045));
  }
  private ticket(glyph:string,x:number,y:number,z:number,w:number,alpha=1){
  if(!glyph)return;

@@ -22,6 +22,7 @@ import {SurfInk} from './world-assets/surf-3d';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
 import {SurfTerrain} from './world-assets/surf-terrain';
 import {boardView,skatePose,SKATE} from './world-assets/skate-board';
+import {BOARD_PAINTS,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 
 export class World {
@@ -34,6 +35,7 @@ export class World {
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
  private reduced=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined;
+ boardPaint:BoardPaintId='classic';
  learningMarker:'gate'|'sign'|null=null;learningZ=NaN;startSeason=0;gateVerdict:{correct:number;chosen:number}|null=null;gateOptions:readonly string[]|null=null;
  crashProgress:number|null=null;wordPartyProgress:number|null=null;missionLetters='';partyLetters='';chaseEnabled=true;
  constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto',software=false){this.canvas=canvas;
@@ -121,7 +123,7 @@ export class World {
  render(r:Runner,dt:number){
   this.resize();const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
   const reel:Reel={crash:this.crashProgress,caught:r.dead&&r.lastHit==='caught',party:locked||this.crashProgress!==null?null:this.wordPartyProgress,letters:this.missionLetters,word:this.partyLetters,chase:this.chaseEnabled};
-  if(this.ctx){this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
+  if(this.ctx){this.ctx.boardPaint=this.boardPaint;this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
   // Use the same roof/ramp contact as physics and Canvas, without rescanning
   // all entities or independently rounding the supported roof width.
   const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
@@ -184,7 +186,7 @@ export class World {
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
-  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch);
+  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch,BOARD_PAINTS[this.boardPaint]);
   if(wings&&!locked)wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>draw.beam(ink,ax,ay,az,bx,by,bz,width));
   surfSidings(spurs,r);for(const e of r.entities){
    if(!entityVisible(e,r.z))continue;

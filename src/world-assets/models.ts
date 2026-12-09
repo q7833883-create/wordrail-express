@@ -2,6 +2,7 @@ import {STOP_PAINT,TRACK_PAINT,stopDepth,type TrackCue} from './gate-signs';
 import {SKATE} from './skate-board';
 import * as T from 'three';
 import {RAIL} from '../runner';
+import {BOARD_PAINTS,type BoardPaint} from '../board-shop';
 export const PI=Math.PI;
 export const P={ink:0x243e46,teal:0x127c7e,sea:0x298f88,aqua:0x53d2b3,light:0xcde7ce,white:0xfff4d8,amber:0xffb326,orange:0xf8753f,red:0xce493e,rail:0x435c5a,steel:0xa6b5a6,slab:0x899b8b,sleeper:0x54675e};
 export type Shape='box'|'round'|'disc'|'post'|'wedge'|'gem'|'bush'|'coach'|'cab'|'bevel';
@@ -257,7 +258,7 @@ export function coin(b:Builder,x:number,z:number,y:number,t:number){
   fx(.076+k*.025,.122),y+k*.041,fz(.076+k*.025,.122),.022,.022);
 }
 
-export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){
+export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:BoardPaint=BOARD_PAINTS.classic){
  const s=Math.sin(pitch),c=Math.cos(pitch),d=SKATE;
  const add=(shape:Shape,ink:number,a:number,h:number,l:number,w:number,thick:number,len:number,rx=0,ry=0,rz=0)=>{
   b.add(shape,ink,x+a,y+h*c+l*s,z+l*c-h*s,w,thick,len,rx+pitch,ry,rz);
@@ -266,20 +267,20 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){
   add('box',d.truck,0,.152,end*d.axle,.27,.052,.192);
   add('box',d.truck,0,d.wheelY,end*d.axle,.552,.046,.05);
   for(const side of SIDES){
-   add('disc',d.tire,side*d.wheelX,d.wheelY,end*d.axle,d.wheel*2,.101,d.wheel*2,0,0,PI/2);
-   add('disc',d.hub,side*(d.wheelX+.052),d.wheelY,end*d.axle,d.wheel*1.27,.014,d.wheel*1.27,0,0,PI/2);
+   add('disc',paint.tire,side*d.wheelX,d.wheelY,end*d.axle,d.wheel*2,.101,d.wheel*2,0,0,PI/2);
+   add('disc',paint.hub,side*(d.wheelX+.052),d.wheelY,end*d.axle,d.wheel*1.27,.014,d.wheel*1.27,0,0,PI/2);
   }
  }
- add('bevel',d.deck,0,.173,0,d.width,d.length,.048,PI/2);
- add('bevel',d.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
- add('bevel',d.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
+ add('bevel',paint.deck,0,.173,0,d.width,d.length,.048,PI/2);
+ add('bevel',paint.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
+ add('bevel',paint.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
  // Blunt upward tails stay clear of both the actor's planted stance and the
  // rails. The thin print is part of the deck, not a trail effect.
  for(const end of SIDES){
-  add('box',d.cream,0,.235,end*.516,.45,.008,.035);
-  add('bevel',d.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
+  add('box',paint.cream,0,.235,end*.516,.45,.008,.035);
+  add('bevel',paint.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
  }
- add('box',0xeaa1a1,0,.236,0,.437,.006,.048,0,-.25);
+ add('box',paint.accent,0,.236,0,.437,.006,.048,0,-.25);
 }
 
 export function power(b:Builder,x:number,z:number,y:number,variant:number,t:number){
