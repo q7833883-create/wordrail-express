@@ -6,9 +6,11 @@
 
 > **1.4.0 交接版**：新增按掌握阶段自动切换的题门、音标和易混词对照。详情及测试见 [RELEASE-1.4.md](RELEASE-1.4.md)。
 
-# 词轨快线 · WORDRAIL EXPRESS
+# 单词快跑 · WORD RUN
 
-**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.11.2
+原名「词轨快线」。仅更换显示名称和图标，下载地址与学习进度不变。
+
+**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.12.0
 
 原创单人 3D 四六级跑酷游戏，竖屏优先。真实 Three.js 场景，离线构建，无帐号和数据库。
 

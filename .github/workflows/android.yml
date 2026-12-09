@@ -146,5 +146,5 @@ jobs:
             exit 0
           fi
           gh release create "$tag" android-out/wordrail.apk android-out/wordrail.apk.sha256 \
-            --target "$GITHUB_SHA" --title "词轨快线 Android v$VERSION（$VERSION_CODE）" --latest \
+            --target "$GITHUB_SHA" --title "单词快跑 Android v$VERSION（$VERSION_CODE）" --latest \
             --notes "安卓安装包，下载 wordrail.apk。游戏和词库随包离线使用。源码提交：$GITHUB_SHA。"

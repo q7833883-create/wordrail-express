@@ -10,7 +10,7 @@ NS = "http://www.w3.org/2000/svg"
 ET.register_namespace("", NS)
 
 
-def render(dest, size, layers, rounded=False):
+def document(size, layers, rounded=False):
     root = ET.parse(ART / "launcher.svg").getroot()
     for el in list(root):
         if el.get("id") and el.get("id") not in layers:
@@ -29,9 +29,14 @@ def render(dest, size, layers, rounded=False):
                 group.append(el)
     root.set("width", str(size))
     root.set("height", str(size))
+    return ET.ElementTree(root)
+
+
+def render(dest, size, layers, rounded=False):
+    artwork = document(size, layers, rounded)
     with TemporaryDirectory() as temp:
         svg = Path(temp) / "icon.svg"
-        ET.ElementTree(root).write(svg, encoding="utf-8")
+        artwork.write(svg, encoding="utf-8")
         dest.parent.mkdir(parents=True, exist_ok=True)
         run(["inkscape", str(svg), f"--export-filename={dest}"], check=True)
 
@@ -54,5 +59,9 @@ if __name__ == "__main__":
         '</vector>\n',
         encoding="utf-8",
     )
+    favicon = ET.tostring(document(72, {"background", "foreground"}, True).getroot(),
+                          encoding="unicode")
+    (ART.parents[1] / "favicon.svg").write_text(
+        "\n".join(line.rstrip() for line in favicon.splitlines()) + "\n", encoding="utf-8")
     if len(sys.argv) > 1:
         render(Path(sys.argv[1]).resolve(), 768, {"background", "foreground"}, True)

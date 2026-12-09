@@ -9,8 +9,8 @@ trap 'rm -rf "$work"' EXIT
 
 mode=${1:-preview}
 case $mode in
-  release) app_id=me.kingwang.wordrail; label='词轨快线';;
-  preview) app_id=me.kingwang.wordrail.preview; label='词轨快线（测试版）';;
+  release) app_id=me.kingwang.wordrail; label='单词快跑';;
+  preview) app_id=me.kingwang.wordrail.preview; label='单词快跑（测试版）';;
   *) echo 'Usage: bash android/build-apk.sh [release|preview]' >&2; exit 2;;
 esac
 version=$(node -p 'require("./package.json").version')

@@ -1,10 +1,10 @@
-# 词轨快线 Android
+# 单词快跑 Android
 
 安装 [GitHub 上的正式 APK](https://github.com/q7833883-create/wordrail-express/releases/latest/download/wordrail.apk)。它把 Vite 的游戏、四六级词库和发音原样打进包内，不依赖 GitHub Pages，离线可正常游玩。Android 6.0+，建议使用更新过的 Android System WebView。网页词本和 App 词本各自保存在本地，不会互相导入。
 
 APK 在 GitHub 上自动发布，不会在手机上静默安装。下载新版后打开并覆盖安装，保留应用内词本和成绩。不要先卸载。正式包 ID 固定为 `me.kingwang.wordrail`；如已有同 ID 的正式包，必须继续使用它原来的密钥。
 
-从 v1.11.1 起，正式 App 打开时联网检查 GitHub 的最新正式 APK。有更新时在站台提示，点「下载更新」后校验安装包，再由安卓弹出安装确认。首次使用时可能需要允许词轨快线安装应用。较早的版本需先手动覆盖安装一次。
+从 v1.11.1 起，正式 App 打开时联网检查 GitHub 的最新正式 APK。有更新时在站台提示，点「下载更新」后校验安装包，再由安卓弹出安装确认。首次使用时可能需要允许单词快跑安装应用。较早的版本需先手动覆盖安装一次。
 
 ## 维护者：仅第一次配置签名
 
@@ -46,6 +46,6 @@ bash android/check-apk.sh android-out/wordrail-preview.apk me.kingwang.wordrail.
 
 ## 桌面图标
 
-「晴日过山」为原创矢量插画，源稿是 `android/art/launcher.svg`。Android 8 起使用独立背景和前景，随系统裁成圆形或圆角等图标；Android 13 起另带主题图标轮廓。Android 6–7 使用同图案的圆角版。
+「字母跑鞋」为原创浅色矢量插画，源稿是 `android/art/launcher.svg`。Android 8 起使用独立背景和前景，随系统裁成圆形或圆角等图标；Android 13 起另带主题图标轮廓。Android 6–7 使用同图案的圆角版。
 
 图标资源已入库，日常打包不需要图形软件。改动原稿后，用 Python 3 和 Inkscape 1.x 重新导出：`python3 android/art/render-launcher.py`；追加一个 PNG 路径可同时导出大图预览。

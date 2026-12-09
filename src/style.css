@@ -236,3 +236,5 @@
 #app:has(#learning:not([hidden])) #combo{visibility:hidden}
 
 .vocab-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:var(--muted);font-size:12px}.vocab-mode .chips{margin:0;gap:5px}.vocab-mode button{min-height:36px;min-width:55px}
+
+.brand .mark{background:none}.brand .mark img{width:100%;height:100%;display:block;object-fit:contain;border-radius:inherit}
