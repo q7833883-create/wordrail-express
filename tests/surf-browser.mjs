@@ -33,7 +33,7 @@ for(const backend of backends)for(const route of routes){
  const state=()=>page.evaluate(()=>globalThis.__qa);
  const wait=(p,a)=>page.waitForFunction(p,a,{timeout:62000});
  const dist=z=>wait(v=>globalThis.__qa?.phase==='run'&&globalThis.__qa.z>=v,z);
- const screenshot=(name)=>page.screenshot({path:`${out}/${backend}-${route}-${name}.png`,timeout:10000});
+ const screenshot=(name)=>process.env.SURF_NO_SCREENSHOTS==='1'?Promise.resolve():page.screenshot({path:`${out}/${backend}-${route}-${name}.png`,timeout:10000});
  const press=async a=>{
   const {width,height}=page.viewportSize(),x=width*.49,y=height*.66;
   if(keys){await page.keyboard.press(({right:'ArrowRight',left:'ArrowLeft',jump:'ArrowUp'})[a]);return;}
