@@ -8,7 +8,7 @@ const smooth=(a:number,b:number,p:number)=>T.MathUtils.smoothstep(p,a,b);
 // field bag. Keep major values readable at the small chase-camera size.
 const C={
  ink:0x23354d, indigo:0x324d66, denim:0x405d74, seam:0x668c98,
- amber:0xeba15d, light:0xffbc74, ochre:0xd27447, stitch:0xf6d393, terracotta:0xba6250,
+ amber:0xe9a05a, light:0xffc684, ochre:0xc97043, stitch:0xf6d393, terracotta:0xaa4c3c, cap:0xffd69b,
  lining:0x2a5a66, teal:0x387a81, sea:0x5b9b99, packShade:0x235761, cream:0xf9ebd6,
  sole:0x354456, peach:0xd09177, peachLit:0xe1a68c, blush:0xc87972, hair:0x372b34,
  mouth:0x743d49, eyes:0x2e263c, gold:0xffd581,
@@ -17,7 +17,7 @@ const paint=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughne
 paint.name='Wordrail • courier paint';
 type Ring=readonly [y:number,rx:number,rz:number,z?:number,x?:number];
 const geom={
- round:new T.SphereGeometry(.5,14,9), box:new T.BoxGeometry(1,1,1),
+ round:new T.SphereGeometry(.5,16,11), box:new T.BoxGeometry(1,1,1),
  disc:new T.CylinderGeometry(.5,.5,1,18,1),
 };
 type Primitive=keyof typeof geom;
@@ -43,7 +43,7 @@ const pos=new T.Vector3(),nrm=new T.Vector3(),dir=new T.Vector3(),vertical=new T
 const m4=new T.Matrix4(),m3=new T.Matrix3(),q4=new T.Quaternion(),shift=new T.Vector3(),scale=new T.Vector3(),rot=new T.Euler(),tint=new T.Color();
 /** A single draw per articulated part instead of one InstancedMesh per shape.
  * Colors are vertex-baked but illumination stays in the scene's material. */
-class PaintedLimb{
+export class PaintedLimb{
  private ps:number[]=[];private ns:number[]=[];private cs:number[]=[];private ix:number[]=[];
  private use(g:T.BufferGeometry,c:number){
   const p=g.getAttribute('position'),n=g.getAttribute('normal'),idx=g.getIndex(),base=this.ps.length/3;
@@ -64,18 +64,18 @@ class PaintedLimb{
   m4.compose(shift.set(x,y,-s),q4.setFromEuler(rot.set(rx,ry,rz)),scale.set(w,h,l));this.use(geom[k],c);
  }
  form(c:number,r:readonly Ring[],shape=1,sides=16){
-  m4.identity();this.use(loft(r,shape,sides),c);
+  m4.identity();const part=loft(r,shape,sides);this.use(part,c);part.dispose();
  }
  seam(c:number,A:readonly [number,number,number],B:readonly [number,number,number],w=.032,d=w){
   dir.set(B[0]-A[0],B[1]-A[1],-B[2]+A[2]);const len=dir.length();if(len<.001)return;
   m4.compose(shift.set((A[0]+B[0])*.5,(A[1]+B[1])*.5,-(A[2]+B[2])*.5),q4.setFromUnitVectors(vertical,dir.multiplyScalar(1/len)),scale.set(w,len,d));
   this.use(geom.box,c);
  }
- finish(parent:T.Object3D){
+ finish(parent:T.Object3D,name='Courier surface'){
   const g=new T.BufferGeometry();
   for(const [name,buf] of [['position',this.ps],['normal',this.ns],['color',this.cs]] as const)g.setAttribute(name,new T.Float32BufferAttribute(buf,3));
   g.setIndex(this.ix);g.computeBoundingSphere();g.computeBoundingBox();
-  const m=new T.Mesh(g,paint);m.name='Courier surface';parent.add(m);
+  const m=new T.Mesh(g,paint);m.name=name;parent.add(m);
  }
 }
 function bone(parent:T.Object3D,x:number,y:number,z:number,f?:(b:PaintedLimb)=>void){
@@ -119,6 +119,9 @@ export class Courier{
   b.form(C.ochre,[[.017,.231,.154,.008],[.044,.262,.176,.005],[.072,.267,.187,.006],[.095,.259,.184,.006]],.90);
   b.form(C.lining,[[.576,.162,.154,.009],[.611,.191,.150,.012],[.659,.170,.138,.011],[.681,.120,.110,.008]],.89);
   b.add('round',C.peach,0,.671,.004,.185,.151,.188);
+  // Shaped shoulder cape and raised back collar stay legible from five metres.
+  b.form(C.light,[[.455,.318,.210,-.005],[.500,.320,.202,-.003],[.547,.286,.183,.003],[.577,.237,.166,.006]],.88,20);
+  b.form(C.terracotta,[[.607,.164,.153,.013],[.621,.198,.159,.012],[.667,.178,.151,.017],[.693,.133,.121,.012]],.87,20);
   b.seam(C.stitch,[-.223,.523,.148],[-.132,.541,.169],.028,.017);
   b.seam(C.stitch,[.223,.523,.148],[.132,.541,.169],.028,.017);
   const zip=[[0,.112,.206],[0,.182,.222],[0,.300,.233],[0,.465,.227],[0,.548,.179],[0,.602,.157]] as const;
@@ -155,11 +158,16 @@ export class Courier{
    b.add('box',C.cream,side*.169,.393,-.393,.056,.042,.018);
   }
   b.seam(C.packShade,[-.136,.145,-.369],[.136,.145,-.369],.025,.025);
-  b.add('disc',C.packShade,0,.287,-.384,.207,.027,.207,PI/2);
-  b.add('disc',C.cream,0,.287,-.405,.167,.019,.167,PI/2);
-  b.seam(C.teal,[-.045,.330,-.417],[-.045,.245,-.417],.018,.017);
-  b.seam(C.teal,[-.044,.326,-.417],[.044,.271,-.417],.018,.016);
-  b.seam(C.teal,[.045,.333,-.417],[.045,.246,-.417],.018,.016);
+  // Fold-over cargo pocket, visible from the chase camera at low scale.
+  b.form(C.packShade,[[.146,.111,.024,.377],[.171,.157,.044,.366],[.246,.163,.044,.370],[.273,.138,.034,.373]],.71,20);
+  b.form(C.cream,[[.151,.111,.022,.386],[.175,.147,.037,.384],[.223,.149,.038,.385],[.242,.128,.028,.387]],.75,20);
+  b.seam(C.ochre,[-.112,.225,-.422],[.113,.225,-.422],.020,.018);
+  b.add('disc',C.gold,0,.335,-.384,.220,.027,.220,PI/2);
+  b.add('disc',C.packShade,0,.335,-.400,.196,.019,.196,PI/2);
+  b.add('disc',C.cream,0,.335,-.413,.163,.012,.163,PI/2);
+  b.seam(C.teal,[-.043,.375,-.424],[-.043,.297,-.424],.018,.017);
+  b.seam(C.teal,[-.043,.375,-.424],[.043,.297,-.424],.018,.016);
+  b.seam(C.teal,[.043,.375,-.424],[.043,.297,-.424],.018,.016);
   b.add('round',C.gold,0,.434,-.382,.075,.046,.034);
   // Cast brass lower rail and tied cord: large enough to read while running.
   for(const side of [-1,1]){
@@ -184,8 +192,8 @@ export class Courier{
    b.add('round',C.hair,side*.184,.152,.143,.092,.140,.073,0,0,side*.32);
   }
   b.form(C.ochre,[[.166,.203,.193,.017],[.180,.241,.212,.023],[.211,.258,.227,.020],[.227,.250,.225,.011]],.76,20);
-  b.form(C.amber,[[.200,.244,.220,.019],[.227,.254,.232,.019],[.271,.249,.224,.026],
-   [.327,.210,.208,.034],[.378,.152,.154,.033,-.024],[.409,.087,.089,.026,-.021],[.417,.041,.042,.024,-.017]],.82,20);
+  b.form(C.cap,[[.200,.244,.220,.019],[.227,.254,.232,.019],[.271,.249,.224,.026],
+   [.327,.210,.208,.034],[.378,.152,.154,.033,-.024],[.409,.087,.089,.026,-.021],[.417,.041,.042,.024,-.017]],.82,28);
   // Piping follows the actual back and supports the readable yellow silhouette.
   for(let j=0;j<8;j++){
    const a=(.48+j*.27),c=a+.27;
@@ -195,7 +203,12 @@ export class Courier{
   // Visor is projected forward and softly drops at edges.
   b.form(C.terracotta,[[.168,.149,.112,-.172],[.188,.212,.142,-.173],[.203,.214,.146,-.172],[.219,.169,.116,-.170]],.67,16);
   b.form(C.light,[[.208,.180,.125,-.173],[.220,.210,.141,-.174],[.231,.177,.117,-.169],[.242,.122,.079,-.167]],.69,16);
-  b.add('round',C.light,-.079,.358,-.070,.123,.035,.115,0,0,.22);
+  for(const side of [-1,1]){
+   b.seam(C.ochre,[side*.162,.231,-.196],[side*.131,.305,-.198],.015,.012);
+   b.seam(C.ochre,[side*.131,.305,-.198],[side*.066,.376,-.167],.013,.012);
+   b.seam(C.ochre,[side*.066,.376,-.167],[side*.030,.405,-.095],.012,.011);
+  }
+  b.add('round',C.light,-.024,.413,-.028,.068,.031,.064);
   b.add('round',C.lining,0,.244,-.243,.112,.063,.028);
   b.add('round',C.stitch,0,.245,-.260,.076,.037,.014);
   // Animated front remains a designed face even between celebrations.
@@ -238,6 +251,7 @@ export class Courier{
     [-.137,.151,.160,.004],[-.021,.130,.132,-.001],[.046,.101,.102,.005]],.89);
    b.seam(C.denim,[side*.130,-.312,-.047],[side*.146,-.164,-.049],.032,.044);
    b.add('round',C.ink,0,-.369,-.004,.187,.095,.207);
+   b.form(C.seam,[[-.336,.067,.025,-.104],[-.314,.094,.043,-.097],[-.266,.104,.048,-.100],[-.232,.064,.028,-.113]],.82,14);
   });
   const aa=bone(a,0,-.374,.008,b=>{
    b.form(C.denim,[[-.365,.072,.077,.004],[-.318,.096,.102,-.005],[-.207,.103,.115,-.010],
@@ -251,6 +265,7 @@ export class Courier{
    b.form(C.terracotta,[[-.059,.107,.166,-.049],[-.012,.111,.175,-.054],[.024,.100,.150,-.054],
     [.068,.088,.095,.002],[.109,.058,.053,.008]],.68);
    b.add('round',C.ochre,0,-.007,.147,.193,.073,.176);
+   b.add('round',C.stitch,0,-.033,.176,.176,.049,.110);
    b.add('round',C.lining,0,-.036,-.106,.193,.083,.080);
    b.add('box',C.cream,side*.098,-.029,.060,.020,.040,.121,0,0,-side*.10);
    for(let j=0;j<3;j++){
@@ -264,6 +279,7 @@ export class Courier{
     [-.162,.106,.107,.004,side*.039],[-.080,.125,.124,0,side*.026],
     [.005,.116,.123,-.011,side*.009],[.078,.073,.086,-.008,-side*.006]],.87);
    b.add('round',C.light,side*.108,-.083,.005,.066,.145,.154,0,0,side*.25);
+   b.seam(C.cream,[side*.104,-.120,-.051],[side*.106,-.162,-.048],.030,.028);
   });
   const fore=bone(arm,side*.040,-.236,0,b=>{
    b.form(C.amber,[[-.187,.070,.073,.002],[-.154,.085,.088,.002],[-.077,.090,.095,-.007],[.037,.079,.083,.007]],.91);

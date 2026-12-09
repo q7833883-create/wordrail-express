@@ -35,8 +35,16 @@ try{
   const q=await p.evaluate(()=>globalThis.__qa);
   assert.equal(q.phase,'run');assert.equal(q.lastHit,'');assert.equal(q.boardRiding,true);
   await wait(p,()=>globalThis.__qa?.crouch===null);
+  if(backend==='webgl2'){
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:147,y:649,id:0}]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:147,y:555,id:0}]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }else await p.keyboard.press('ArrowUp');
+  await wait(p,()=>Number.isFinite(globalThis.__qa?.skateJumpAt)&&globalThis.__qa?.y>.3);
+  await wait(p,()=>Number.isFinite(globalThis.__qa?.skateLandAt)&&globalThis.__qa?.y<.03);
+  assert.equal(await p.evaluate(()=>globalThis.__qa.boardRiding),true);
   assert.deepEqual(errors,[]);
-  console.log('PASS '+backend+': normal input ducks under crossbar on the board then stands back up, without any roll.');
+  console.log('PASS '+backend+': normal input ducks under crossbar on the board then jumps and lands on the same board, without a roll.');
   await context.close();
  }
 }finally{await browser.close()}

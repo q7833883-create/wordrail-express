@@ -317,6 +317,8 @@ export class Runner {
     else this.mintStamp=true;
   }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
+  // Animation telemetry only; these are never inputs to jump or collision.
+  skateJumpAt=-Infinity;skateLandAt=-Infinity;skateLandForce=0;
   get boardRiding(){return !this.dead&&this.boardUntil>this.elapsed}
   get crouchProgress(){
     if(this.dead||!this.duckSlide)return null;
@@ -455,6 +457,7 @@ export class Runner {
     if(this.featherFoldAt<this.featherBoostAt)this.featherFoldAt=this.elapsed;
   }
   private jumpNow(feather=false,boardingInput=false){
+    if(this.boardRiding&&!feather){this.skateJumpAt=this.elapsed;this.skateLandAt=-Infinity;}
     this.airborneFromRoof=this.onRoof||this.recentlyOnRoof;
     const boosted=this.springUntil>this.elapsed;
     if(boosted)this.springBoostAt=this.elapsed;
@@ -639,6 +642,7 @@ export class Runner {
     else if(kind==='slow')this.slowUntil=this.elapsed+POWER.slowSeconds;
     else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
     else if(kind==='board'){
+      if(!this.boardRiding){this.skateJumpAt=this.skateLandAt=-Infinity;this.skateLandForce=0;}
       this.boardUntil=this.elapsed+BOARD_SECONDS;
       if(this.sliding){this.duckSlide=true;this.rollProgress=null;}
     }
@@ -869,6 +873,7 @@ export class Runner {
         :ballistic;
       this.y+=this.vy*dt;
     }
+    const landingVy=this.vy;
     const inQuiz=this.zones.some(q=>q.kind==='quiz'&&this.z>=q.start&&this.z<q.end);
     const ringEnabled=!inQuiz&&!q?.active;
     const stomp=ringEnabled&&this.landRoll&&!wasGrounded&&this.vy<0&&oldY>=WIND_PAD_TOP&&this.y<=WIND_PAD_TOP;
@@ -941,6 +946,10 @@ export class Runner {
         q.active=false;q.target=null;
         if(q.route){q.departed=true;q.exitAt=this.elapsed;}
       }
+    }
+    if(!wasGrounded&&this.grounded&&this.boardRiding){
+      this.skateLandAt=this.elapsed;
+      this.skateLandForce=bound(-landingVy/11,0,1);
     }
     this.onRoof=this.grounded&&tag==='roof';
     this.surface=this.grounded?tag:'air';
