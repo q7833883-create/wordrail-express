@@ -16,14 +16,20 @@ export type PowerKind = typeof POWER_KIND[number];
 export type PowerEvent = {kind:PowerKind;event:'pickup'|'used';at:number;serial:number};
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
+export const WIND_COIN_VARIANT=3;
 export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.15;
 export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:13.25,featherJumpSpeed:13.65,featherGlideSeconds:.82,featherGlideFall:2.85});
 export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
+/** Preview only. The collection and attraction gates still use appearsAt. */
+export function entityVisible(e:Entity,playerZ:number){
+  return e.appearsAt===undefined||playerZ>=e.appearsAt||
+    (e.z>playerZ&&(e.kind==='coin'||e.kind==='power'));
+}
 type Lane = 0|1|2;
 type Solid = {kind:'train'|'ramp'|'hurdle'|'bar'; lane:Lane; from:number; to:number; variant:number; toward?:number};
-type Stroke = {x:number;z:number;y:number;variant:number};
+type Stroke = {x:number;z:number;y:number;variant:number;arcMid?:number};
 type Pickup = {lane:Lane;z:number;variant:number};
 export type SectionInfo = {
   id:number; name:string; start:number; end:number;
@@ -96,7 +102,26 @@ function diagonal(d:Draft,from:Lane,to:Lane,z0:number,z1:number,n:number){
 }
 function jumpArc(d:Draft,lane:Lane,mid:number,span=10,base=.85,height=1.55){
   // A slightly longer arch remains intelligible at high speeds.
-  for(let i=0;i<7;i++){const k=i/6;dot(d,LX[lane],mid+span*(k-.5),base+height*Math.sin(Math.PI*k),1);}
+  for(let i=0;i<7;i++){const k=i/6;d.coins.push({x:LX[lane],z:mid+span*(k-.5),y:base+height*Math.sin(Math.PI*k),variant:1,arcMid:mid});}
+}
+function ringFlight(ringTime:number){
+  const airTime=Math.max(.57,ringTime*1.62,ringTime+.22);
+  const height=WIND_RING_HEIGHT-.8-WIND_PAD_TOP;
+  return {airTime,gravity:2*height/(ringTime*(airTime-ringTime))};
+}
+function ringCoins(d:Draft,lane:Lane,center:number,speed:number){
+  const x=LX[lane];
+  // Replace the arc for this hurdle only. The neighboring roof ribbon stays.
+  d.coins=d.coins.filter(c=>c.x!==x||c.arcMid===undefined||Math.abs(c.arcMid-center)>.25);
+  const ringTime=WIND_PAD_OFFSET/speed;
+  const {airTime,gravity}=ringFlight(ringTime);
+  const landing=speed*airTime-WIND_PAD_OFFSET;
+  for(const offset of [-WIND_PAD_OFFSET-1.6,-3.8,-1.9,0,landing*.45,landing*.84]){
+    if(center+offset>=d.length)continue;
+    const t=(WIND_PAD_OFFSET+offset)/speed;
+    const y=offset===0?WIND_RING_HEIGHT:t<=0?.93:WIND_PAD_TOP+.8+.5*gravity*t*(airTime-t);
+    dot(d,x,center+offset,y,WIND_COIN_VARIANT);
+  }
 }
 function makeRoof(roofLane:Lane,leftLane:Lane,opening:boolean):Draft{
   const d=blank(opening?'启运 · 双车桥':'检修车桥',opening?98:104,['left','right','jump']);
@@ -523,12 +548,13 @@ export class Runner {
       const e=this.add(s.kind,LX[s.lane],center,0,s.to-s.from,s.variant,s.toward?showTraffic:undefined);
       // Keep the plate and barrier inside the same obstacle section.
       if(!quiet&&s.kind==='hurdle'&&s.from>=9)e.variant=this.eligibleHurdles++%2===0?9:8;
+      if(e.variant===9&&s.kind==='hurdle')ringCoins(d,s.lane,center-start,targetSpeed(center));
       if(s.toward)e.incoming={speed:s.toward,start,initialZ:center};
     }
-    // The ordinary ribbon remains beyond the entire preceding quiz corridor,
-    // and must not be pulled into sight early by an extended word magnet.
-    const showCoins=this.zones.at(-1)?.end;
-    for(const c of d.coins)this.add('coin',c.x,start+c.z,c.y,0,c.variant,showCoins);
+    // Coins can be seen during the approach, but the next ribbon is not
+    // collectible (even with a word magnet) during the preceding quiz.
+    const collectCoinsAt=this.zones.at(-1)?.end;
+    for(const c of d.coins)this.add('coin',c.x,start+c.z,c.y,0,c.variant,collectCoinsAt);
     for(const p of d.pickups)this.add('power',LX[p.lane],start+p.z,.95,0,p.variant,(this.zones.at(-1)?.line??0)+.5);
     if(!quiet)this.markLetterSlots(d,start);
     this.sections.push({id:this.serial++,name:d.name,start,end:start+d.length,entryMask:entry,exitMask:exit,entryY:EMPTY_HEIGHTS(),exitY:EMPTY_HEIGHTS(),actions:d.actions});
@@ -677,10 +703,9 @@ export class Runner {
     // section. A late sprint-speed stomp gets a sharper spring, not a
     // launch that floats halfway into the next question.
     const ringTime=(e.z-contactZ)/Math.max(this.speed,6);
-    const airTime=Math.max(.57,ringTime*1.62,ringTime+.22);
-    const height=WIND_RING_HEIGHT-.8-WIND_PAD_TOP;
+    const {airTime,gravity}=ringFlight(ringTime);
     this.clearFeatherGlide();
-    this.jumpGravity=2*height/(ringTime*(airTime-ringTime));
+    this.jumpGravity=gravity;
     this.vy=.5*this.jumpGravity*(airTime+TICK)-this.jumpGravity*remaining;
     this.y=WIND_PAD_TOP+this.vy*remaining;
     this.grounded=false;this.onRoof=false;this.surface='air';
@@ -943,7 +968,7 @@ export class Runner {
       if(e.kind==='coin'){
         if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2))continue;
         const dz=e.z-this.z;
-        if(magnet && dz>-.58 && dz<=attraction &&
+        if(magnet && e.variant!==WIND_COIN_VARIANT && dz>-.58 && dz<=attraction &&
           Math.abs(e.x-x1)<6.2 && Math.abs(e.y-y1-.93)<3.65){
           const pull=1-Math.exp(-(wordMagnet?22:13)*dt);
           e.x+=(x1-e.x)*pull;e.y+=(y1+.73-e.y)*pull;
@@ -972,6 +997,7 @@ export class Runner {
         continue;
       }
       if(e.kind==='power'){
+        if(e.appearsAt!==undefined&&this.z<e.appearsAt)continue;
         if(Math.abs(e.z-this.z)<=1.0 && Math.abs(e.x-this.x)<.81 && e.y>=this.y-.10 && e.y<=head+.25){
           this.collectPower(e);this.removeAt(i);
         }

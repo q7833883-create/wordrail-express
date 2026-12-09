@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
  Runner, RAIL, POWER, WIND_PAD_HALF, WIND_PAD_HALF_WIDTH, WIND_PAD_OFFSET,
- WIND_PAD_TOP, WIND_RING_HEIGHT, WIND_CLEAR_BONUS,
+ WIND_PAD_TOP, WIND_RING_HEIGHT, WIND_CLEAR_BONUS, WIND_COIN_VARIANT, entityVisible,
 } from '../src/runner.ts';
 
 function course({base=0,speed=RAIL.startSpeed,lane=1,hz=120,slow=false}={}){
@@ -89,3 +89,35 @@ for(const kind of ['running','ground roll','natural jump','early stomp','late st
  assert.equal(e.windState,undefined,'quiz suppression covers both spring mechanisms');
 }
 console.log(`PASS: ${scenarios} spring-pad stomps at 30/60/120 Hz across 3 lanes and 4 paces; physical misses, normal rolls, sail fallback, quiz safety and once-only rewards.`);
+
+const production=new Runner(721041,true);
+const openingRing=production.entities.find(e=>e.kind==='hurdle'&&e.variant===9);
+const ribbon=production.entities.filter(e=>e.kind==='coin'&&e.variant===WIND_COIN_VARIANT&&e.x===openingRing.x&&Math.abs(e.z-openingRing.z)<10);
+assert.equal(ribbon.filter(e=>e.z===openingRing.z&&e.y===WIND_RING_HEIGHT).length,1,'one coin at exact ring center');
+assert(ribbon.some(e=>e.z<openingRing.z)&&ribbon.some(e=>e.z>openingRing.z),'coins guide into and out of the ring');
+for(const speed of [RAIL.startSpeed,RAIL.maxSpeed])for(const sail of [false,true]){
+ const {r,e,pad,to}=course({base:speed===RAIL.maxSpeed?3400:0,speed});
+ const center={...ribbon.find(c=>c.z===openingRing.z),z:e.z,appearsAt:undefined};
+ r.entities.push(center);
+ if(sail)r.windSail=true;
+ else {to(pad-Math.max(4.4,r.speed*.39));r.action('jump');to(pad-2.4);r.action('slide');}
+ to(e.z+.2);
+ assert.equal(r.windClears,1);
+ assert.equal(r.coinPicks,1,'center coin is reachable at normal and maximum speed');
+ assert(!r.entities.includes(center));
+}
+{
+ const {r,to}=course();
+ const hiddenCoin={kind:'coin',id:-5,x:0,y:.93,z:7,appearsAt:5};
+ const hiddenPower={kind:'power',id:-6,x:0,y:.95,z:11,appearsAt:10,variant:0};
+ const concealedTrain={kind:'train',id:-7,x:0,y:0,z:11,appearsAt:10};
+ r.entities.push(hiddenCoin,hiddenPower);
+ assert(entityVisible(hiddenCoin,r.z)&&entityVisible(hiddenPower,r.z),'upcoming pickups preview before becoming interactive');
+ assert(!entityVisible(concealedTrain,r.z),'traffic keeps its appearance gate');
+ r.magnetUntil=30;r.wordMagnetUntil=30;
+ to(4);assert.equal(hiddenCoin.z,7,'magnet cannot pull a preview coin');
+ assert.equal(r.coinPicks,0);
+ to(9);assert.equal(r.coinPicks,1);assert.equal(r.powerPickups,0);
+ to(10.3);assert.equal(r.powerPickups,1);
+}
+console.log('PASS: generated ring-centered coin ribbon, real pickup at both speeds, and early previews with locked magnet and collection.');

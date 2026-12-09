@@ -2,7 +2,7 @@
  * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
  */
 import * as T from 'three';
-import {WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
+import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
 import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
@@ -151,7 +151,7 @@ export class World {
   draw.begin();fx.begin();spurs.begin();
   if(board)skateboard(draw,board.x,board.z,board.y,board.pitch);
   surfSidings(spurs,r);for(const e of r.entities){
-   if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
+   if(!entityVisible(e,r.z))continue;
    if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX,r.surf);continue}
    const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;
    switch(e.kind){case 'train':train(draw,e.x,z,e.y,L,e.variant??0,!!e.incoming);
@@ -180,7 +180,7 @@ export class World {
      windStrokes(e.x,z,WIND_RING_HEIGHT,e.windState,beam);
     }
     hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
-   case 'coin':coin(draw,e.x,z,e.y+.055*Math.sin(r.elapsed*3.1+e.id),r.elapsed);break;
+   case 'coin':coin(draw,e.x,z,e.y+(e.variant===WIND_COIN_VARIANT||reduced?0:.055*Math.sin(r.elapsed*3.1+e.id)),reduced?0:r.elapsed);break;
    case 'power':power(draw,e.x,z,e.y,e.variant??0,r.elapsed);break;
    case 'letter':fx.pickup(letterGlyph(reel.letters,e.variant??0),e.x,e.y,z,r.elapsed);break;
    }

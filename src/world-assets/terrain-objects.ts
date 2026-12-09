@@ -56,7 +56,7 @@ export function railway(b:Builder){
  for(const x of [-2.6,0,2.6]){
   b.add('box',0x7a8785,x,-.123,16,2.49,.114,TERRAIN_CELL);
   for(let j=0;j<24;j++)b.add('box',j%7===0?0x81705d:0x626864,x,-.002,(j+.5)*32/24,2.06,.095,.32);
-  for(const sign of [-1,1]){b.add('box',0x48545a,x+.73*sign,.069,16,.107,.141,TERRAIN_CELL);b.add('box',0xcadadc,x+.73*sign,.148,16,.085,.025,TERRAIN_CELL)}
+  for(const sign of [-1,1]){b.add('box',0x394a51,x+.73*sign,.069,16,.107,.141,TERRAIN_CELL);b.add('box',0xe1e9dc,x+.73*sign,.148,16,.085,.025,TERRAIN_CELL)}
  }
  for(const side of [-1,1])for(const s of [6,23]){
   b.add('box',0x465e62,side*4.79,.215,s,.15,.61,.18);b.add('box',0xeeeed0,side*4.79,.45,s,.154,.12,.184);

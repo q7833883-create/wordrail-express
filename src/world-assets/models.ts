@@ -149,14 +149,19 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
   box(paint.side,side*1.186,.788,0,.059,.555,middle+.510);
   box(paint.stripe,side*1.201,1.261,0,.045,.167,L-.691);
   box(gasket,side*1.196,1.892,0,.039,.599,middle+.051);
+  if(close){
+   // Broad shoulder reflection and a narrow polished separation above the skirt.
+   box(0xd4e0d9,side*1.162,2.242,0,.055,.124,middle-.06);
+   box(0xa1acaa,side*1.224,1.362,0,.013,.025,L-.82);
+  }
  }
  const bays=Math.max(1,Math.floor(middle/(readable?2.24:3.24)));
  for(let j=0;j<bays;j++){
   const dz=(-.5+(j+.5)/bays)*middle, unit=middle/bays;
   const pane=Math.min(2.55,unit-.299);
   for(const side of SIDES){
-   box(glass,side*1.223,1.890,dz,.023,.413,pane);
-   if(close&&j%2===0)box(0x769ba9,side*1.237,2.028,dz-.03,.009,.056,pane*.73);
+   add(close?'bevel':'box',glass,side*1.223,1.890,dz,.023,.413,pane);
+   if(close)box(0x7398ac,side*1.237,2.028,dz-.03,.009,.043,pane*.76);
   }
  }
  if(close){
@@ -195,7 +200,8 @@ export function windStrokes(x:number,z:number,ringY:number,state:'launched'|'cle
  const rim=state==='cleared'?0xa9f2b1:state==='launched'?0xfdf5d2:0x5486c9;
  for(let i=0;i<8;i++){
   const a=hoopCorners[i],b=hoopCorners[i+1];
-  stroke(i%2?rim:0xffdd80,x+a.x,ringY+a.y,z,x+b.x,ringY+b.y,z,.14);
+  stroke(0x345468,x+a.x,ringY+a.y,z+.045,x+b.x,ringY+b.y,z+.045,.19);
+  stroke(i%2?rim:0xffdd80,x+a.x,ringY+a.y,z-.045,x+b.x,ringY+b.y,z-.045,.112);
  }
 }
 export function hurdle(b:Builder,x:number,z:number,y:number){
@@ -241,11 +247,13 @@ export function coin(b:Builder,x:number,z:number,y:number,t:number){
  const fx=(u:number,face:number)=>x+u*co-face*si;
  const fz=(u:number,face:number)=>z-u*si-face*co;
  const disk=(c:number,d:number,h:number,depth:number)=>b.add('disc',c,fx(0,depth),y,fz(0,depth),d,h,d,PI/2,0,turn);
- disk(0xa94910,D,.137,0);disk(0xffcb45,D*.965,.075,.039);disk(0xc97610,D*.795,.014,.082);disk(0xffdf6b,D*.691,.015,.094);
- for(const s of [-1,1])b.beam(0xa95815,fx(s*.065-.035,.108),y-.116,fz(s*.065-.035,.108),
-  fx(s*.065+.035,.108),y+.119,fz(s*.065+.035,.108),.046,.046);
- for(const k of [-1,1])b.beam(0xa95815,fx(-.076+k*.025,.108),y+k*.041,fz(-.076+k*.025,.108),
-  fx(.076+k*.025,.108),y+k*.041,fz(.076+k*.025,.108),.022,.022);
+ disk(0x995017,D,.152,0);disk(0xffd45f,D*.979,.057,.067);
+ if(z>32)return;
+ disk(0xd38523,D*.860,.023,.091);disk(0xffd16b,D*.735,.018,.105);
+ for(const s of [-1,1])b.beam(0xa95815,fx(s*.065-.035,.122),y-.116,fz(s*.065-.035,.122),
+  fx(s*.065+.035,.122),y+.119,fz(s*.065+.035,.122),.046,.046);
+ for(const k of [-1,1])b.beam(0xa95815,fx(-.076+k*.025,.122),y+k*.041,fz(-.076+k*.025,.122),
+  fx(.076+k*.025,.122),y+k*.041,fz(.076+k*.025,.122),.022,.022);
 }
 
 export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0){

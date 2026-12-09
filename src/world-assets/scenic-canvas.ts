@@ -1,5 +1,5 @@
 /** Software fallback for disabled WebGL / low capability browsers. Same simulation, hazards, word gates and input. */
-import {WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
+import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
 import {type Payout,paintPayout,payoutAlpha,payoutSpring} from './payout';
 import {paintTerrain} from './terrain-canvas';
 import {TERRAIN_CELL,clamp,cssHex} from './seasons';
@@ -218,7 +218,7 @@ export class ScenicCanvas{
  }
  surfSidings(this.surfCanvas,r);
  const es=this.visibleEntities;es.length=0;
- for(const e of r.entities){const z=e.z-r.z,half=(e.length??0)*.5;if((e.appearsAt===undefined||r.z>=e.appearsAt)&&z+half>(e.surf?-9:-2)&&z-half<125)es.push(e)}
+ for(const e of r.entities){const z=e.z-r.z,half=(e.length??0)*.5;if(entityVisible(e,r.z)&&z+half>(e.surf?-9:-2)&&z-half<125)es.push(e)}
  es.sort(fartherFirst);
  const physicalGate=at-r.z;
  if(m==='gate'&&physicalGate>=-3&&physicalGate<136)this.trackWords(physicalGate,gateOptions,verdict);
@@ -229,7 +229,7 @@ export class ScenicCanvas{
  if(e.kind==='train'){
   const [cream,roof,jacket,brass,glass]=coachColors[e.incoming?3:Math.abs(e.variant??0)%3];
   const nose=z-L*.5,tail=z+L*.5,face=nose-.075,half=TRAIN_WIDTH*.5,near=nose<42;
-  const side=x>=this.cx?-1:1, sideX=x+side*(half-.013);
+  const side=x>=this.cx?-1:1, sideX=x+side*(half+.004);
   if(near)this.poly('#354e4b',this.p(x-half+.08,.05,nose),this.p(x+half-.08,.05,nose),this.p(x+half-.08,.05,tail),this.p(x-half+.08,.05,tail));
   if(e.incoming&&nose>-3){
    const end=nose-.15;g.globalAlpha=.27;
@@ -245,6 +245,8 @@ export class ScenicCanvas{
   this.poly(glass,this.p(x-.895,2.173,face),this.p(x+.895,2.173,face),this.p(x+.997,1.68,face),this.p(x-.997,1.68,face));
   this.line(brass,Math.max(.58,this.f*.045/(Math.max(1,nose+this.d))),this.p(x-.934,1.335,face),this.p(x+.934,1.335,face));
   if(near){
+   this.poly('#adc5c5',this.p(sideX+side*.022,2.31,nose+.42),this.p(sideX+side*.022,2.31,tail-.42),
+    this.p(sideX+side*.022,2.21,tail-.55),this.p(sideX+side*.022,2.21,nose+.55));
    this.poly('#7fa2ae',this.p(x-.84,2.142,face),this.p(x+.21,2.142,face),this.p(x-.38,1.99,face),this.p(x-.91,2.02,face));
    this.line('#253c49',Math.max(.8,this.f*.055/(Math.max(1,nose+this.d))),this.p(x,2.213,face),this.p(x,1.645,face));
    this.line('#fff6dc',Math.max(.75,this.f*.038/(Math.max(1,nose+this.d))),this.p(x-.87,2.33,face),this.p(x+.78,2.33,face));
@@ -279,11 +281,14 @@ export class ScenicCanvas{
   windStrokes(x,z,WIND_RING_HEIGHT,e.windState,beam);
  }const tall=e.kind==='bar',ht=tall?1.16:.40;for(const sg of [-1,1])this.box(x+sg*.88,0,z,.12,ht+.14,.18,'#495e58','#b2bf9c','#667970');this.box(x,ht,z,2.05,tall?.93:.45,.32,tall?'#efb64a':'#f4ddaa','#f5c265','#927761');for(let i=-2;i<=2;i++)this.line(tall?'#595e4d':'#d67645',Math.max(1,this.f*.12/(z+this.d)),this.p(x+i*.34-.08,ht+.08,z-.17),this.p(x+i*.34+.08,ht+(tall?.75:.38),z-.17))}
  else if(e.kind==='coin'){
-  const p=this.p(x,e.y+.038*Math.sin(t*3+z*.1),z),rad=Math.max(.67,this.f*(COIN_DIAMETER*.5)/(z+this.d)),wv=.93-.19*Math.abs(Math.sin(t*3.2+e.z*.14));
+  const p=this.p(x,e.y+(e.variant===WIND_COIN_VARIANT||reduced?0:.038*Math.sin(t*3+z*.1)),z),rad=Math.max(.67,this.f*(COIN_DIAMETER*.5)/(z+this.d)),wv=.93-.19*Math.abs(Math.sin((reduced?0:t)*3.2+e.z*.14));
   g.fillStyle='#9d4b1a';g.beginPath();g.ellipse(p.x,p.y,rad*wv,rad*1.03,0,0,2*Math.PI);g.fill();
   g.fillStyle='#ffcb4c';g.beginPath();g.ellipse(p.x-.043*rad,p.y-.045*rad,rad*wv*.87,rad*.94,0,0,2*Math.PI);g.fill();
-  g.fillStyle='#b1691a';g.beginPath();g.ellipse(p.x-.047*rad,p.y-.061*rad,rad*wv*.68,rad*.72,0,0,2*Math.PI);g.fill();
-  g.fillStyle='#ffdf70';g.beginPath();g.ellipse(p.x-.05*rad,p.y-.064*rad,rad*wv*.57,rad*.64,0,0,2*Math.PI);g.fill();
+  if(rad<3.3)continue;
+  g.fillStyle='#d58a20';g.beginPath();g.ellipse(p.x-.047*rad,p.y-.061*rad,rad*wv*.68,rad*.72,0,0,2*Math.PI);g.fill();
+  g.fillStyle=rad>=6?g.createLinearGradient(p.x,p.y-rad,p.x,p.y+rad):'#ffd875';
+  if(typeof g.fillStyle!=='string'){g.fillStyle.addColorStop(0,'#fff0a3');g.fillStyle.addColorStop(.48,'#ffce62');g.fillStyle.addColorStop(1,'#d99029')}
+  g.beginPath();g.ellipse(p.x-.05*rad,p.y-.064*rad,rad*wv*.57,rad*.64,0,0,2*Math.PI);g.fill();
   for(const sg of [-1,1])this.line('#a35b18',Math.max(.55,rad*.125),{x:p.x+sg*rad*.12-rad*.14,y:p.y+rad*.34},{x:p.x+sg*rad*.12+rad*.075,y:p.y-rad*.42})
  }
  else if(e.kind==='power')this.power(x,e.y,z,e.variant??0,t);
