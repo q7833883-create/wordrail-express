@@ -94,6 +94,8 @@ try{
 }
  if(process.env.NEWCOMER_ONLY!=='intro'){
  await p.evaluate(()=>globalThis.__qaRingPadRun());
+ // Wait for the first frame of the new run, not the previous hover frame.
+ await wait(()=>globalThis.__qa?.phase==='run'&&globalThis.__qa.z<8);
  const ringInput=(a)=>p.keyboard.press(a==='jump'?'ArrowUp':'ArrowDown');
  await dist(17.5);await ringInput('jump');
  await wait(()=>globalThis.__qa?.z>=23.05&&globalThis.__qa.y>1.2);
