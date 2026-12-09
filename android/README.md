@@ -46,6 +46,6 @@ bash android/check-apk.sh android-out/wordrail-preview.apk me.kingwang.wordrail.
 
 ## 桌面图标
 
-「红车过山」为原创矢量插画，源稿是 `android/art/launcher.svg`。Android 8 起使用独立背景和前景，随系统裁成圆形或圆角等图标；Android 13 起另带主题图标轮廓。Android 6–7 使用同图案的圆角版。
+「晴日过山」为原创矢量插画，源稿是 `android/art/launcher.svg`。Android 8 起使用独立背景和前景，随系统裁成圆形或圆角等图标；Android 13 起另带主题图标轮廓。Android 6–7 使用同图案的圆角版。
 
 图标资源已入库，日常打包不需要图形软件。改动原稿后，用 Python 3 和 Inkscape 1.x 重新导出：`python3 android/art/render-launcher.py`；追加一个 PNG 路径可同时导出大图预览。
