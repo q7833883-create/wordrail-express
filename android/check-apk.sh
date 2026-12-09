@@ -9,8 +9,10 @@ code=${ANDROID_VERSION_CODE:-1}
 badging=$("$tools/aapt2" dump badging "$apk")
 grep -F "package: name='$app_id' versionCode='$code' versionName='$name'" <<< "$badging"
 grep -F "launchable-activity: name='me.kingwang.wordrail.MainActivity'" <<< "$badging"
-if grep -q '^uses-permission:' <<< "$badging"; then
-  echo 'Unexpected Android permission in offline APK' >&2
+permissions=$(sed -nE "s/^uses-permission[^:]*: name='([^']+)'.*/\1/p" <<< "$badging" | LC_ALL=C sort)
+expected=$(printf '%s\n' android.permission.INTERNET android.permission.REQUEST_INSTALL_PACKAGES)
+if [[ $permissions != "$expected" ]]; then
+  printf 'Unexpected Android APK permissions:\n%s\n' "$permissions" >&2
   exit 1
 fi
 python3 - "$apk" <<'PY'
