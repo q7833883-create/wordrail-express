@@ -1,5 +1,5 @@
 import './style.css';
-import { Runner,CHASE,type Action,type Zone } from './runner';
+import { Runner,CHASE,WIND_PAD_OFFSET,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
 import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
@@ -12,6 +12,7 @@ const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById
 const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=by('screen'),hud=by('hud'), learning=by('learning'), card=by('wordcard'),lanes=by('lanes'), toast=by('toast'), hint=by('runnerhint'), countdown=by('countdown'), powerbox=by('powers'), powerannounce=by('powerannounce'), seasonHud=by('seasonHud'), combo=by('combo'), dailyHud=by('dailyhud');
 type Phase='title'|'help'|'words'|'run'|'pause'|'count'|'over'|'settings'|'revive'|'party'|'impact';
 const wallFlash=by('wall-flash'),chaseAlert=by('chase-alert');
+let shownSwitches=0,shownWindClears=0,shownWindLaunch=-100;
 let shownWall=0,shownPursuit=0,springCueAt=-100;
 const letterhud=by('letterhud'),lettersParty=by('letters-party'),impact=by('impact'),railWarning=by('rail-warning');
 const eggsUsed=new Set<string>();
@@ -53,7 +54,7 @@ function splash(){
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.chaseEnabled=false;world.reset?.()}
  const list=bank(save.level), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">● v1.7.0 公开试玩</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>从春日草原跑到冬日雪山，<br>躲列车，甩开英语老师，换道记词。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span><small>简单词与难词穿插 · 到期再复习</small></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span><small>START RUN</small></button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORDRAIL</strong><small>四季铁路</small></div><span class="service">● v1.8.0 公开试玩</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>词轨<span>快线</span></h1><p>从春日草原跑到冬日雪山，<br>躲列车，甩开英语老师，换道记词。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span><small>简单词与难词穿插 · 到期再复习</small></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><button class="primary" id="start"><span>开跑</span><small>START RUN</small></button><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-depart]').forEach(b=>b.onclick=()=>{
   deck.click();startSeason=Number(b.dataset.depart) as typeof startSeason;
@@ -65,7 +66,7 @@ function splash(){
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
  by<HTMLButtonElement>('settings').onclick=()=>{getAudio();settings(splash)};
 }
-function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>磁铁 · 护盾 · 双倍金币 · 沙漏 · 弹簧鞋<br><small>弹簧鞋持续 8 秒，上滑跳得更高；下滑还能速降</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>字母只在普通轨道上；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
+function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>磁铁 · 护盾 · 双倍金币 · 沙漏 · 弹簧鞋<br><small>弹簧鞋持续 8 秒，上滑跳得更高；下滑还能速降</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>踩上蓝色风台时起跳，穿过前方风环<br><small>拼齐字母可获得一张风帆，贴地经过风台时会自动起飞</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>字母只在普通轨道上；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
 function syncMusic(){deck.playMusic(save.sound&&phase==='run')}
 // ---------------------------------------------------------------- settings
@@ -96,6 +97,7 @@ function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word)
  getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;save.intro=true;persist(save);
  seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training);lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w));
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
+ shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;
  currentSeason=-1;powerAt=-1;powerState='';powerCue=0;wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
  eggsUsed.clear();shownWall=0;shownPursuit=0;springCueAt=-100;missionsThisRun=0;coinPickupPrev=0;grazeAt=-1;lastRailWarning=-1;cinematicTime=0;delayedSpeech=0;
  const recentTerms=new Set(Array.isArray(save.spellingRecent)?save.spellingRecent.slice(0,12):[]);
@@ -243,6 +245,32 @@ function events(before:number){
  else {learning.hidden=true;card.hidden=false;feedback=undefined;displayId=-1;displayPreview=false;if(world){world.learningMarker=null;world.gateOptions=null;world.gateVerdict=null}}
 }
 const powerCopy={magnet:'吸币磁铁',shield:'护盾',double:'双倍金币',slow:'时停沙漏',spring:'弹簧鞋'} as const;
+function challengeProgress(){
+ if(r.switchOpens&&r.windClears)return `双机关挑战已完成 · +${RAIL_CHALLENGE_BONUS} 金币`;
+ return `双机关挑战 · 开闸 ${r.switchOpens?'✓':'0/1'} · 借风穿环 ${r.windClears?'✓':'0/1'}`;
+}
+function updateMechanismFeedback(){
+ const opened=r.switchOpens>shownSwitches,cleared=r.windClears>shownWindClears;
+ const completedBefore=shownSwitches>0&&shownWindClears>0;
+ let message='';
+ if(r.windLaunchAt>shownWindLaunch){
+  shownWindLaunch=r.windLaunchAt;
+  message='乘风起跳 · 沿原轨穿环';
+  deck.springJump();
+ }
+ if(opened)message='闸门开启';
+ if(cleared)message=`借风穿环 +${WIND_CLEAR_BONUS}`;
+ if(opened||cleared){
+  if(!completedBefore&&r.switchOpens&&r.windClears)message+=` · 双机关 +${RAIL_CHALLENGE_BONUS}`;
+  else if(!r.windClears)message+=' · 再试试风台';
+  else if(!r.switchOpens)message+=' · 再找绿色踏板';
+ }
+ shownSwitches=r.switchOpens;shownWindClears=r.windClears;
+ if(message&&learning.hidden){
+  powerannounce.dataset.theme='wind';powerannounce.textContent=message;
+  powerannounce.hidden=false;powerCue=r.elapsed+1.55;
+ }
+}
 function updateRouteHUD(){
  const here=seasonFor(r.z,startSeason);
  if(here!==currentSeason){
@@ -252,10 +280,10 @@ function updateRouteHUD(){
  }
  const leftMagnet=Math.max(0,Math.ceil(r.magnetUntil-r.elapsed)),leftDouble=Math.max(0,Math.ceil(r.doubleUntil-r.elapsed)),leftSlow=Math.max(0,Math.ceil(r.slowUntil-r.elapsed));
  const leftSpring=Math.max(0,Math.ceil(r.springUntil-r.elapsed));
- const key=`${leftMagnet}/${r.shield}/${leftDouble}/${leftSlow}/${leftSpring}/${r.featherTicket}/${r.mintStamp}`;
- if(key!==powerState||(powerbox.hidden&&!!(leftMagnet||r.shield||leftDouble||leftSlow||leftSpring||r.featherTicket||r.mintStamp))){
+ const key=`${leftMagnet}/${r.shield}/${leftDouble}/${leftSlow}/${leftSpring}/${r.featherTicket}/${r.mintStamp}/${r.windSail}`;
+ if(key!==powerState||(powerbox.hidden&&!!(leftMagnet||r.shield||leftDouble||leftSlow||leftSpring||r.featherTicket||r.mintStamp||r.windSail))){
   powerState=key;
-  const slots=[r.featherTicket?'<span class="power-chip spring">风羽票 <b>空中再跳</b></span>':'',r.mintStamp?'<span class="power-chip double">铸币章 <b>滚取金币 +5</b></span>':'',leftMagnet?`<span class="power-chip magnet">磁铁 <b>${leftMagnet}s</b></span>`:'',r.shield?'<span class="power-chip shield">护盾 <b>1 次</b></span>':'',leftDouble?`<span class="power-chip double">金币 <b>×2 · ${leftDouble}s</b></span>`:'',leftSlow?`<span class="power-chip slow">沙漏 <b>${leftSlow}s</b></span>`:'',leftSpring?`<span class="power-chip spring">弹簧鞋 <b>${leftSpring}s</b></span>`:''];
+  const slots=[r.windSail?'<span class="power-chip wind">风帆 <b>风台自动起飞</b></span>':'',r.featherTicket?'<span class="power-chip spring">风羽票 <b>空中再跳</b></span>':'',r.mintStamp?'<span class="power-chip double">铸币章 <b>滚取金币 +5</b></span>':'',leftMagnet?`<span class="power-chip magnet">磁铁 <b>${leftMagnet}s</b></span>`:'',r.shield?'<span class="power-chip shield">护盾 <b>1 次</b></span>':'',leftDouble?`<span class="power-chip double">金币 <b>×2 · ${leftDouble}s</b></span>`:'',leftSlow?`<span class="power-chip slow">沙漏 <b>${leftSlow}s</b></span>`:'',leftSpring?`<span class="power-chip spring">弹簧鞋 <b>${leftSpring}s</b></span>`:''];
   powerbox.hidden=!slots.some(Boolean);powerbox.innerHTML=slots.join('');
  }
  app.classList.toggle('slowmo',leftSlow>0&&phase==='run');
@@ -275,7 +303,7 @@ function freeze(){if(phase!=='run'&&phase!=='count')return;deck.hush();
 function pauseScreen(){
  set('pause');
  const d=today(save);
- screen.innerHTML=`<div class="panel"><div class="eyebrow">SIGNAL HOLD</div><h2>临时停车</h2><p>跑酷和学习进度已暂停。本局答对 ${lesson.correct} / ${lesson.answered}，今日 ${d.answered}/${goalOf(save)}。</p><button class="primary" id="resume">继续跑</button><button class="secondary" id="sound">发音与音效 · ${save.sound?'开启':'关闭'}</button><div class="mini"><button id="restart">重新开始</button><button id="opensettings">设置</button><button id="exit">返回站台</button></div></div>`;
+ screen.innerHTML=`<div class="panel"><div class="eyebrow">SIGNAL HOLD</div><h2>临时停车</h2><p>跑酷和学习进度已暂停。本局答对 ${lesson.correct} / ${lesson.answered}，今日 ${d.answered}/${goalOf(save)}。</p><p class="route-challenge">${challengeProgress()}</p><button class="primary" id="resume">继续跑</button><button class="secondary" id="sound">发音与音效 · ${save.sound?'开启':'关闭'}</button><div class="mini"><button id="restart">重新开始</button><button id="opensettings">设置</button><button id="exit">返回站台</button></div></div>`;
  by<HTMLButtonElement>('resume').onclick=resume;
  by<HTMLButtonElement>('sound').onclick=()=>{save.sound=!save.sound;persist(save);if(save.sound)getAudio();else{deck.setMix(mix(save),false)}pauseScreen()};
  by<HTMLButtonElement>('opensettings').onclick=()=>settings(pauseScreen);
@@ -319,8 +347,10 @@ function checkMission(){
  letterhud.hidden=!learning.hidden;
  if(!pendingParty||!learning.hidden||r.zones.some(v=>r.z<=v.end&&v.start-r.z<Math.max(12,r.speed*.65)))return;
  const word=mission;spellReward=spellExtra(word.id);pendingParty=false;cinematicTime=0;gesture=undefined;acc=0;
+ const sailReward=r.windSail?'':' · 风帆 ×1';
+ r.windSail=true;
  const bonus=25;r.coins+=bonus;by('coins').textContent=String(r.coins);
- lettersParty.innerHTML=`<div class="word-ribbon"><small>WORD COMPLETE · 字母拼齐</small><div>${[...spellingText(word.word)].map((c,i)=>`<b style="--reveal:${i}">${html(c)}</b>`).join('')}</div><strong class="word-meaning">${html(word.meaning)}</strong><span class="word-bonus">+${bonus} 金币${spellReward?' · '+html(spellReward.label.replace('奖励 · ','')):''}</span></div>`;
+ lettersParty.innerHTML=`<div class="word-ribbon"><small>WORD COMPLETE · 字母拼齐</small><div>${[...spellingText(word.word)].map((c,i)=>`<b style="--reveal:${i}">${html(c)}</b>`).join('')}</div><strong class="word-meaning">${html(word.meaning)}</strong><span class="word-bonus">+${bonus} 金币${sailReward}${spellReward?' · '+html(spellReward.label.replace('奖励 · ','')):''}</span></div>`;
  lettersParty.style.setProperty('--party','0');
  if(world){world.partyLetters=spellingText(word.word);world.wordPartyProgress=0;}
  set('party');deck.wordComplete();delayedSpeech=reduced()?.96:1.46;
@@ -391,7 +421,7 @@ function end(){
  const record=Math.floor(r.z)>bestBefore&&bestBefore>0;
  const row=(w:Word,cls='')=>`<p class="${cls}"><button class="hear" aria-label="朗读 ${html(w.word)}" data-hear="${html(w.id)}">${speaker}</button><b>${html(w.word)}</b><span>${html(w.meaning)}</span>${cls?compare(w):''}</p>`;
  const list=[...missed.slice(0,6).map(w=>row(w,'miss')),...fresh.slice(0,Math.max(0,6-Math.min(6,missed.length))).map(w=>row(w))].join('');
- screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><h3>跑酷得分 ${Math.floor(r.z)+5*r.coins} <small>距离 + 金币 × 5${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">打开词本</button></div></div>`;
+ screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${Math.floor(r.z)+5*r.coins} <small>距离 + 金币 × 5${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">打开词本</button></div></div>`;
  const pool=[...missed,...fresh];
  by('recap').onclick=e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-hear]'),w=pool.find(x=>x.id===b?.dataset.hear);if(w){getAudio();deck.speak(w,'manual')}};
  by<HTMLButtonElement>('again').onclick=()=>start(missed.length?missed.slice(0,8):words,mode);by<HTMLButtonElement>('back').onclick=splash;by<HTMLButtonElement>('afterbook').onclick=book;
@@ -487,7 +517,7 @@ function tick(now:number){
    const before=r.z;r.step(1/120);if(r.dead)crashed();else events(before);
    acc-=1/120;
   }
-  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,mission:mission?.word,missionsThisRun,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
+  if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa'))(globalThis as any).__qa={phase,backend:world?.backend,renderScale:world?.renderScale,z:r.z,x:r.x,y:r.y,speed:r.speed,elapsed:r.elapsed,lane:r.lane,targetLane:r.targetLane,coins:r.coins,letterCount:r.lettersCollected,mission:mission?.word,missionsThisRun,windSail:r.windSail,windLaunchAt:r.windLaunchAt,windClears:r.windClears,switchOpens:r.switchOpens,wordMagnetUntil:r.wordMagnetUntil,crashProgress:world?.crashProgress,partyProgress:world?.wordPartyProgress,coinPicks:r.coinPicks,onRoof:r.onRoof,slide:r.sliding,roll:r.rollProgress,stumble:r.stumble,teacherPursuits:r.teacherPursuits,teacherChasing:r.teacherChasing,teacherVisible:r.teacherVisible,teacherOnScreen:world?.teacherOnScreen??false,teacherUntil:r.teacherUntil,lastWall:r.lastWall,lastHit:r.lastHit,season:currentSeason,magnetUntil:r.magnetUntil,doubleUntil:r.doubleUntil,slowUntil:r.slowUntil,springUntil:r.springUntil,springBoostAt:r.springBoostAt,shield:r.shield,lastPower:r.lastPower,revealed:!displayPreview&&!learning.hidden&&lanes.children.length===3,segment:r.segmentIndex,gateOptions:world?.gateOptions??null,gateLayout:world?.gateLayout(r)??null,answer:active.get(displayId)?.quiz??null,zone:active.get(displayId)?.zone??null,seen:lesson.answered,correct:lesson.correct,streak:lesson.streak,entities:r.entities,seed};
   if(Math.floor(r.z)!==lastMiles){lastMiles=Math.floor(r.z);by('distance').innerHTML=lastMiles+' <span>m</span>'}
   if(r.coins!==latestCoins){latestCoins=r.coins;by('coins').textContent=String(r.coins)}
   if(coinPickupPrev!==r.coinPicks){deck.coin(r.elapsed,r.coinPicks-coinPickupPrev);coinPickupPrev=r.coinPicks;pop(by('coins'),[{scale:1.17,color:'#fff0a5'},{scale:1,color:'#fff'}],125);}
@@ -508,7 +538,7 @@ function tick(now:number){
    if(!chaseAlert.hidden)chaseAlert.style.setProperty('--chase-left',String(Math.min(1,(r.teacherUntil-r.elapsed)/CHASE.seconds)));
   }
   if(phase==='run'&&!r.dead){
-   updateRouteHUD();checkMission();
+   updateRouteHUD();updateMechanismFeedback();checkMission();
    if(r.springBoostAt>springCueAt){springCueAt=r.springBoostAt;deck.springJump();}
    const danger=learning.hidden&&phase==='run'?r.entities.find(e=>{
     if(!e.incoming||r.z<(e.appearsAt??0)||Math.abs(e.x-(r.targetLane-1)*2.6)>1.35)return false;
@@ -524,9 +554,13 @@ function tick(now:number){
    const slow=r.slowUntil>r.elapsed;deck.setRate(slow?.9:1+(r.speed-13.2)/(25-13.2)*.06);
   }
   if(r.dead||phase!=='run'){/* hint hidden above */}
-  else if(mode&&r.z>=11&&r.z<48){hint.textContent='右轨 · 沿金币上检修坡道';hint.hidden=false}
-  else if(mode&&r.z>=48&&r.z<60){hint.textContent='车顶间隙 · 上滑起跳';hint.hidden=false}
-  else if(r.elapsed>5&&r.revives===0)hint.hidden=true;
+  else if(learning.hidden&&r.windClears===0&&r.entities.some(e=>
+   e.kind==='hurdle'&&e.variant===9&&Math.abs(e.x-r.x)<1.05&&e.z-WIND_PAD_OFFSET>=r.z&&e.z-WIND_PAD_OFFSET-r.z<r.speed*1.55)){
+   hint.textContent=r.windSail?'风帆就绪 · 贴地经过蓝台':'蓝台上起跳 · 沿原轨穿环';hint.hidden=false;
+  }
+  else if(mode&&r.z>=11&&r.z<48&&(r.targetLane===2||r.z<25)){hint.textContent='右轨 · 沿金币上检修坡道';hint.hidden=false}
+  else if(mode&&r.z>=48&&r.z<60&&r.onRoof){hint.textContent='车顶间隙 · 上滑起跳';hint.hidden=false}
+  else if((r.elapsed>5||r.windLaunchAt>=0)&&r.revives===0)hint.hidden=true;
   else if(r.revives>0&&r.elapsed>r.lastHitTime+3)hint.hidden=true;
   if(r.elapsed>cueTime)toast.hidden=true;
   if(phase==='run'&&r.stumble>0&&r.lastHitTime>grazeAt&&r.lastHit!=='shield'&&!r.dead){

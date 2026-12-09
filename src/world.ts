@@ -2,9 +2,9 @@
  * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
  */
 import * as T from 'three';
-import type {Runner} from './runner';
+import {WIND_PAD_OFFSET,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
-import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,trackMarkings,stationSign,springSparks} from './world-assets/models';
+import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
 import {Courier} from './world-assets/courier';
 import {ScenicCanvas} from './world-assets/scenic-canvas';
@@ -119,6 +119,12 @@ export class World {
      draw.add('box',0xffdf83,e.x,.18,z-6,1.25,.04,.28);
      draw.add('box',0x1a9f98,e.x,.04,z-3,.12,.07,5);
      draw.add('box',0x1a9f98,e.x,.90,z,1.8,.12,.24);
+    }else if(e.variant===9){
+     const padZ=z-WIND_PAD_OFFSET;
+     draw.add('disc',0x3768a6,e.x,.10,padZ,2.05,.20,2.05);
+     draw.add('disc',0x254055,e.x,.205,padZ,1.64,.04,1.64);
+     windStrokes(e.x,z,padZ,WIND_RING_HEIGHT,reduced?0:r.elapsed,e.windState,
+      (color,x1,y1,z1,x2,y2,z2,width)=>draw.beam(color,x1,y1,z1,x2,y2,z2,width));
     }
     hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
    case 'coin':coin(draw,e.x,z,e.y+.055*Math.sin(r.elapsed*3.1+e.id),r.elapsed);break;

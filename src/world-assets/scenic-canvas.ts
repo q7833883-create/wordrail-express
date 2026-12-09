@@ -1,9 +1,9 @@
 /** Software fallback for disabled WebGL / low capability browsers. Same simulation, hazards, word gates and input. */
-import type {Runner,Entity} from '../runner';
+import {WIND_PAD_OFFSET,WIND_RING_HEIGHT,type Runner,type Entity} from '../runner';
 import {type Payout,paintPayout,payoutAlpha,payoutSpring} from './payout';
 import {paintTerrain} from './terrain-canvas';
 import {TERRAIN_CELL,clamp} from './seasons';
-import {TRAIN_WIDTH,COIN_DIAMETER} from './models';
+import {TRAIN_WIDTH,COIN_DIAMETER,windStrokes} from './models';
 import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCue,type GateVerdict} from './gate-signs';
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
 type Pt={x:number;y:number};
@@ -199,6 +199,16 @@ export class ScenicCanvas{
   this.box(x,.02,z-6,1.86,.14,2,'#199e98','#55c9ba','#23796f');
   this.box(x,.17,z-6,1.25,.04,.28,'#ffdf83','#ffdf83','#c59858');
   this.box(x,.86,z,1.8,.12,.24,'#199e98','#55c9ba','#23796f');
+ }else if(e.kind==='hurdle'&&e.variant===9){
+  const padZ=z-WIND_PAD_OFFSET;
+  if(padZ>=-3){
+   this.box(x,.04,padZ,1.94,.16,1.94,'#3768a6','#5486c9','#254b76');
+   this.box(x,.20,padZ,1.62,.025,1.62,'#254055','#254055','#254055');
+  }
+  windStrokes(x,z,padZ,WIND_RING_HEIGHT,reduced?0:t,e.windState,(color,x1,y1,z1,x2,y2,z2,width)=>{
+   const pixels=Math.max(.7,width*this.f/Math.max(1,this.d+(z1+z2)*.5));
+   this.line('#'+color.toString(16),pixels,this.p(x1,y1,z1),this.p(x2,y2,z2));
+  });
  }const tall=e.kind==='bar',ht=tall?1.16:.40;for(const sg of [-1,1])this.box(x+sg*.88,0,z,.12,ht+.14,.18,'#495e58','#b2bf9c','#667970');this.box(x,ht,z,2.05,tall?.93:.45,.32,tall?'#efb64a':'#f4ddaa','#f5c265','#927761');for(let i=-2;i<=2;i++)this.line(tall?'#595e4d':'#d67645',Math.max(1,this.f*.12/(z+this.d)),this.p(x+i*.34-.08,ht+.08,z-.17),this.p(x+i*.34+.08,ht+(tall?.75:.38),z-.17))}
  else if(e.kind==='coin'){
   const p=this.p(x,e.y+.038*Math.sin(t*3+z*.1),z),rad=Math.max(.67,this.f*(COIN_DIAMETER*.5)/(z+this.d)),wv=.93-.19*Math.abs(Math.sin(t*3.2+e.z*.14));

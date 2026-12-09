@@ -5,7 +5,7 @@
  */
 export type Action = 'left'|'right'|'jump'|'slide';
 export type IncomingTrain = {speed:number;start:number;initialZ:number};
-export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain};
+export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared'};
 export type LetterEvent = {index:number;serial:number;at:number};
 export type Zone = {id:number;kind:'teach'|'quiz';start:number;end:number;line:number;reveal?:number};
 const POWER_KIND=['magnet','shield','double','slow','spring'] as const;
@@ -13,6 +13,7 @@ export type PowerKind = typeof POWER_KIND[number];
 export type PowerEvent = {kind:PowerKind;event:'pickup'|'used';at:number;serial:number};
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
+export const WIND_PAD_OFFSET=6, WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:12.7});
 export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
@@ -269,6 +270,8 @@ export class Runner {
   seed:number;training:boolean;
   featherTicket=false;
   mintStamp=false;
+  windSail=false;windLaunchAt=-100;windRewardAt=-100;
+  switchOpens=0;windClears=0;
   grantStudyPrize(correctCount:number){
     if(correctCount<=0||correctCount%2!==0)return;
     if(correctCount%4===2)this.featherTicket=true;
@@ -288,6 +291,7 @@ export class Runner {
   private jumpBuffer=0;private slideTime=0;private slideLength=.68;private rollBuffer=0;private landRoll=false;private invulnerable=0;private id=0;
   private zoneIndex=0;private nextEnd=0;private flatExit=7;private serial=0;private untilZone=0;
   private lastPattern=-1;
+  private eligibleHurdles=0;
   private recycled:Live[]=[];private recentlyOnRoof=false;private airborneFromRoof=false;
   private hadGap=false;private lastRoofId=-1;private phaseSection=0;
   constructor(seed:number,training=false){
@@ -404,6 +408,7 @@ export class Runner {
   private add(kind:Entity['kind'],x:number,z:number,y:number,length:number,variant=0,appearsAt?:number){
     const e=this.recycled.pop()??({} as Live);
     e.id=++this.id;e.kind=kind;e.x=x;e.z=z;e.y=y;e.length=length;e.variant=variant;e.hit=false;e.contacting=false;e.appearsAt=appearsAt;e.incoming=undefined;e.oldZ=undefined;
+    e.windState=undefined;
     this.entities.push(e);
     return e;
   }
@@ -424,7 +429,7 @@ export class Runner {
       const center=start+(s.from+s.to)*.5;
       const e=this.add(s.kind,LX[s.lane],center,0,s.to-s.from,s.variant,s.toward?showTraffic:undefined);
       // Keep the plate and barrier inside the same obstacle section.
-      if(s.kind==='hurdle'&&s.from>=9)e.variant=8;
+      if(s.kind==='hurdle'&&s.from>=9)e.variant=this.eligibleHurdles++%2===0?9:8;
       if(s.toward)e.incoming={speed:s.toward,start,initialZ:center};
     }
     // The ordinary ribbon remains beyond the entire preceding quiz corridor,
@@ -558,6 +563,28 @@ export class Runner {
       this.lastHit=name;this.startPursuit();
     }
   }
+  private windHurdle(e:Entity,oldZ:number){
+    if(Math.abs(this.x-e.x)>1)return;
+    if(e.windState==='launched'){
+      if(oldZ<e.z&&this.z>=e.z&&Math.abs(this.y+.8-WIND_RING_HEIGHT)<=1){
+        e.windState='cleared';this.windRewardAt=this.elapsed;
+        this.coins+=WIND_CLEAR_BONUS;
+        if(++this.windClears===1&&this.switchOpens>0)this.coins+=RAIL_CHALLENGE_BONUS;
+      }
+      return;
+    }
+    const pad=e.z-WIND_PAD_OFFSET;
+    if(e.windState||oldZ>pad+1.35||this.z<pad-1.35)return;
+    const jumping=this.vy>0&&this.y<1.6;
+    if(!jumping){
+      if(!this.windSail||this.surface!=='ground')return;
+      this.windSail=false;this.jumpNow();
+    }
+    // Aim at the same ring while track speed and the launch point vary.
+    const flight=(e.z-this.z)/this.speed;
+    this.vy=(WIND_RING_HEIGHT-.8-this.y)/flight+.5*RAIL.gravity*flight;
+    e.windState='launched';this.windLaunchAt=this.elapsed;
+  }
   private tick(dt:number){
     const oldX=this.x,oldY=this.y,oldZ=this.z,wasGrounded=this.grounded,wasRoof=this.onRoof;
     // Roofs still suspend the chase. Word corridors are on the ground and
@@ -654,8 +681,10 @@ export class Runner {
         const magneticReach=magnet&&Math.abs(this.x-e.x)<3;
         if(oldZ<plateZ+1&&this.z>=plateZ-1&&(onPlate||magneticReach)){
           e.kind='coin';e.variant=0;e.y=.94;
+          if(++this.switchOpens===1&&this.windClears>0)this.coins+=RAIL_CHALLENGE_BONUS;
         }
       }
+      if(e.kind==='hurdle'&&e.variant===9&&!inQuiz)this.windHurdle(e,oldZ);
       if(e.kind==='coin'){
         if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2))continue;
         const dz=e.z-this.z;

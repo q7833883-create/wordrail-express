@@ -105,6 +105,65 @@ function fixture(entities){
  return r;
 }
 function advance(r,seconds){for(let n=Math.round(seconds/t);n>0&&!r.dead;n--)r.step(t);}
+function singleHurdle(variant,x=0){
+ return fixture([{kind:'hurdle',x,y:0,z:18,length:.88,variant}]);
+}
+check('Rolling over a green plate or carrying a magnet one lane away opens the gate; running past leaves it closed',()=>{
+ const rolled=singleHurdle(8);
+ stepTo(rolled,10.5);rolled.action('slide');stepTo(rolled,20);
+ assert.equal(rolled.coinPicks,1);assert.equal(rolled.lastHit,'');
+ const remote=singleHurdle(8,RAIL.lane);
+ remote.entities.push({id:-20,kind:'power',x:0,y:.95,z:4,variant:0});
+ stepTo(remote,20);
+ assert.equal(remote.lane,1);assert.equal(remote.coinPicks,1);
+ const standing=singleHurdle(8);stepTo(standing,20);
+ assert.equal(standing.lastHit,'hurdle');assert.equal(standing.coinPicks,0);
+});
+check('A jump on the wind pad boosts takeoff and pays once for clearing its hurdle',()=>{
+ const wind=singleHurdle(9),plain=singleHurdle(0);
+ for(const r of [wind,plain]){stepTo(r,12);r.action('jump');stepTo(r,13);}
+ assert(wind.vy>plain.vy);
+ assert.equal(wind.coins,0,'takeoff alone earns no coins');
+ for(const r of [wind,plain])stepTo(r,21);
+ assert.equal(wind.lastHit,'');assert.equal(wind.coins,4);assert.equal(wind.coinPicks,0);
+ assert.equal(plain.coins,0);
+ stepTo(wind,32);assert.equal(wind.coins,4,'bonus remains single-use across ticks');
+});
+check('A wind sail launches only at a matching pad and is spent once, while a neighbouring pad is optional',()=>{
+ const automatic=singleHurdle(9);automatic.windSail=true;
+ stepTo(automatic,14);assert(!automatic.grounded&&!automatic.windSail);
+ stepTo(automatic,21);assert.equal(automatic.coins,4);
+ const manual=singleHurdle(9);manual.windSail=true;
+ stepTo(manual,10.3);manual.action('jump');stepTo(manual,21);
+ assert.equal(manual.coins,4);assert(manual.windSail,'timing a manual jump saves the sail');
+ const adjacent=singleHurdle(9,RAIL.lane);adjacent.windSail=true;stepTo(adjacent,21);
+ assert(adjacent.grounded&&adjacent.windSail);assert.equal(adjacent.coins,0);
+ const missed=singleHurdle(9);stepTo(missed,21);
+ assert.equal(missed.lastHit,'hurdle');assert.equal(missed.coins,0);
+});
+check('A rider who changes lane after launch earns no wind hurdle bonus',()=>{
+ const r=singleHurdle(9);
+ stepTo(r,12);r.action('jump');stepTo(r,13);r.action('right');stepTo(r,21);
+ assert.equal(r.lane,2);assert.equal(r.lastHit,'');assert.equal(r.coins,0);
+});
+check('A wind pad in a quiz cannot spend a sail or start a launch',()=>{
+ const r=singleHurdle(9);r.windSail=true;
+ r.zones=[{id:0,kind:'quiz',start:2,reveal:5,line:22,end:30}];
+ stepTo(r,15);assert(r.grounded&&r.windSail);assert.equal(r.coins,0);
+});
+check('Railway challenge pays 12 extra coins once for using both mechanisms, in either order',()=>{
+ for(const variants of [[8,9,8,9],[9,8,9,8]]){
+  const r=fixture(variants.map((variant,i)=>({kind:'hurdle',y:0,length:.88,z:18+i*20,variant})));
+  let earned=0;
+  variants.forEach((variant,i)=>{
+   const gate=18+i*20;
+   stepTo(r,gate-6);r.action(variant===8?'slide':'jump');stepTo(r,gate+3);
+   earned+=(variant===8?1:4)+(i===1?12:0);
+   assert.equal(r.coins,earned,'reward after obstacle '+(i+1));
+  });
+  assert.equal(r.switchOpens,2);assert.equal(r.windClears,2);
+ }
+});
 function leaveQuizForCollectibleFixture(r){
  const q=r.zones.find(z=>r.z<z.end&&r.z+8>=z.start);
  if(q)stepTo(r,q.end+.08);
@@ -403,6 +462,11 @@ check('Hourglass slow-mo reduces cruise speed and expires cleanly; revive clears
 function sampleCoinLayout(r,known,layout){
  for(const section of r.sections){
   if(known.has(section.id))continue;known.add(section.id);
+  for(const e of r.entities){
+   if(e.kind!=='hurdle'||e.z<section.start||e.z>=section.end||![8,9].includes(e.variant))continue;
+   assert(e.z-6>=section.start&&section.name!=='词义道岔','the pad and obstacle belong to one ordinary section');
+   if(e.variant===9)layout.windPads++;else layout.greenPlates++;
+  }
   const coins=r.entities.filter(e=>e.kind==='coin'&&e.z>=section.start&&e.z<section.end);
   if(section.name==='词义道岔'){
    assert.equal(coins.length,0,'no normal coin lines in an unanswered quiz');
@@ -437,7 +501,7 @@ function tour(seed,distance){
  let at=-1,enter=0,revealEnter=-1,switched=false, maxEntities=0, maxSections=0, roofSections=0;
  let lastCappedStart=null, intervals=[],minChoices=Infinity;
  let snapshot,change=null;
- const sampled=new Set(),layout={ordinary:0,quiet:0,quizzes:0,bands:0,single:0,threeLaneBands:0,fullRows:0,diagonalDots:0,raisedDots:0};
+ const sampled=new Set(),layout={ordinary:0,quiet:0,quizzes:0,bands:0,single:0,threeLaneBands:0,fullRows:0,diagonalDots:0,raisedDots:0,windPads:0,greenPlates:0};
  stepTo(r,distance,s=>{
   const info=s.sections.find(p=>s.z>=p.start&&s.z<p.end);assert(info);
   if(info.id!==cur){
@@ -504,6 +568,7 @@ check('Six seeds: ordinary lines leave empty lanes, no 3-lane carpets, and prese
  assert(totals.single/totals.bands>=.90);
  assert.equal(totals.fullRows,0);assert.equal(totals.threeLaneBands,0);
  assert(totals.diagonalDots>80&&totals.raisedDots>80);
+ assert(totals.greenPlates>0&&totals.windPads>0,'ordinary seeded routes offer both mechanisms');
  console.log({ordinary:totals.ordinary,quiet:totals.quiet,measuredBands:totals.bands,
   oneLanePercent:Math.round(100*totals.single/totals.bands),threeLaneBands:totals.threeLaneBands,quiz:totals.quizzes});
 });

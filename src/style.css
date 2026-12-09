@@ -200,3 +200,6 @@
 .quality-picks button{min-height:44px;border-radius:9px;padding-inline:4px;white-space:nowrap}
 .settings .quality-note{font-size:12px;line-height:1.45;color:#b9cfc5;margin:-6px 0 0}
 @media(max-width:350px){.quality-picks button{font-size:13px}}
+
+.power-chip.wind,#powerannounce[data-theme=wind]{color:#c3edff;border:1px solid #87cded;background:#102f46f2}
+.panel .route-challenge{font-size:14px;color:#b6e5ee}

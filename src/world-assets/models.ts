@@ -183,6 +183,29 @@ export function ramp(b:Builder,x:number,z:number,y:number,L:number,descending:bo
   b.add('box',i%2?0x9faf9b:0x849e8e,x,y+h*a+.026,z+dir*(a-.5)*L,1.92,.035,.12,angle)}
  for(const s of [-1,1])for(const a of [.22,.60]){const yy=y+h*a+.052,zz=z+dir*(a-.5)*L;b.beam(P.white,x+(.29*s),yy-.06,zz-dir*.12,x,yy+.04,zz+dir*.22,.08,.09)}
 }
+// The same segmented hoop, fan blades and lift arrows are projected by both renderers.
+type WindStroke=(color:number,x1:number,y1:number,z1:number,x2:number,y2:number,z2:number,width:number)=>void;
+const hoopCorners=Array.from({length:9},(_,i)=>{
+ const angle=(i+.5)*Math.PI/4;
+ return {x:1.05*Math.cos(angle),y:.98*Math.sin(angle)};
+});
+export function windStrokes(x:number,z:number,padZ:number,ringY:number,time:number,state:'launched'|'cleared'|undefined,stroke:WindStroke){
+ const rim=state==='cleared'?0xa9f2b1:state==='launched'?0xfdf5d2:0x5486c9;
+ for(let i=0;i<8;i++){
+  const a=hoopCorners[i],b=hoopCorners[i+1];
+  stroke(i%2?rim:0xffdd80,x+a.x,ringY+a.y,z,x+b.x,ringY+b.y,z,.14);
+ }
+ if(padZ<-3)return;
+ for(let i=0;i<3;i++){
+  const angle=time*4.5+i*2*Math.PI/3,dx=Math.cos(angle),dz=Math.sin(angle);
+  stroke(0xb6edff,x+.14*dx,.24,padZ+.14*dz,x+.72*dx,.24,padZ+.72*dz,.18);
+ }
+ for(let i=0;i<2;i++){
+  const lift=.52+i*.39+Math.sin(time*3)*.09;
+  stroke(0xe0f9ff,x-.28,lift,padZ,x,lift+.21,padZ,.075);
+  stroke(0xe0f9ff,x,lift+.21,padZ,x+.28,lift,padZ,.075);
+ }
+}
 export function hurdle(b:Builder,x:number,z:number,y:number){
  // Apricot jump sign on two squat end posts. The top still reads as 0.85 m,
  // and the climbing mark is a single raised arrow rather than noisy stripes.
