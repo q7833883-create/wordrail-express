@@ -11,7 +11,7 @@ const expected=new Set(['4/up to date.mp3','6/up to date.mp3']);
 const good=zipSync({'CET-4/up_to_date.mp3':clip(1),'CET-6/up_to_date.mp3':clip(2)});
 const assets=readCetVoices(good,expected);
 assert.equal(voiceWord(' WELL_KNOWN '),'well known');
-assert.equal(cetVoiceFileWord('cliche\u0301'),'clich~e9~');
+assert.equal(cetVoiceFileWord('cliche\u0301'),'clich_e9_');
 assert.deepEqual([...assets.keys()],[...expected]);
 assert.notDeepEqual(assets.get('4/up to date.mp3'),assets.get('6/up to date.mp3'));
 assert.throws(()=>readCetVoices(zipSync({'CET-4/../../no.mp3':clip()}),expected),/Unexpected CET archive/);
@@ -29,7 +29,7 @@ globalThis.Audio=class {
 const {Pronouncer}=await import(audioModule({mock:true}).voice);
 const realFetch=globalThis.fetch;
 globalThis.fetch=async url=>{
- assert.equal(url,'/audio/cet-v1/inventory.json?v=trim3');
+ assert.equal(url,'/audio/cet-v1/inventory.json?v=trim4');
  return {ok:true,json:async()=>({format:2,shared:['well known']})};
 };
 let level='4';
@@ -37,17 +37,17 @@ const voice=new Pronouncer('/audio/',{context:()=>undefined,duck:()=>{},cetVoice
 voice.set(.8,true);
 assert(voice.has({word:'up to date'}),'a new CET word can join listening mode');
 assert.equal(await voice.listen({word:'up to date'},9),true);
-assert.equal(media.at(-1).src,'/audio/cet-v1/4/up%20to%20date.mp3?v=20261210-trim3');
+assert.equal(media.at(-1).src,'/audio/cet-v1/4/up_20_to_20_date.mp3?v=20261210-trim4');
 media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
 assert(voice.canReplay({word:'up to date'},3));
 level='6';
 assert(!voice.canReplay({word:'up to date'},3),'length cache separates the two recordings');
 assert.equal(await voice.listen({word:'up to date'},10),true);
-assert.equal(media.at(-1).src,'/audio/cet-v1/6/up%20to%20date.mp3?v=20261210-trim3');
+assert.equal(media.at(-1).src,'/audio/cet-v1/6/up_20_to_20_date.mp3?v=20261210-trim4');
 media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
 level='4';
 assert.equal(await voice.listen({word:'well known'},22),true);
-assert.equal(media.at(-1).src,'/audio/cet-v1/6/well%20known.mp3?v=20261210-trim3','only inventory-marked words reuse the CET-6 URL');
+assert.equal(media.at(-1).src,'/audio/cet-v1/6/well_20_known.mp3?v=20261210-trim4','only inventory-marked words reuse the CET-6 URL');
 media.at(-1).finish();await new Promise(resolve=>setImmediate(resolve));
 globalThis.Audio.prototype.play=function(){return this.src.includes('/cet-v1/')?Promise.reject(Error('blocked')):Promise.resolve()};
 assert.equal(await voice.listen({word:'maintain'},11),true);
@@ -82,8 +82,10 @@ try{
  const at=new URL('../public/audio/cet-v1/',import.meta.url);
  const inventory=JSON.parse(await readFile(new URL('inventory.json',at),'utf8'));
  assert.equal(inventory.source,sourceSHA);assert.equal(inventory.format,2);
- assert.equal((await readdir(new URL('4/',at))).length+inventory.shared.length,3442);
- assert.equal((await readdir(new URL('6/',at))).length,5117);
+ const four=await readdir(new URL('4/',at)),six=await readdir(new URL('6/',at));
+ assert.equal(four.length+inventory.shared.length,3442);assert.equal(six.length,5117);
+ for(const file of [...four,...six])assert.match(file,/^[a-z0-9_-]+\.mp3$/,'filename must pass the Android WebView allowlist');
+ for(const [w,slug] of [["up to date","up_20_to_20_date"],["it's","it_27_s"],["cliché","clich_e9_"]])assert.equal(cetVoiceFileWord(w),slug);
  for(const [l,w] of [['4','federal'],['6','federal'],['6','alleviate'],['6','well known'],['6','cliché']]){
   const bucket=l==='4'&&inventory.shared.includes(w)?'6':l;
   const b=await readFile(new URL(bucket+'/'+encodeURIComponent(cetVoiceFileWord(w))+'.mp3',at));assert(b.length>128);

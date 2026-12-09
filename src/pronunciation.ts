@@ -53,7 +53,7 @@ export class Pronouncer{
  prepareCET(){
   if(this.cetInventory)return this.cetInventory;
   const p=Promise.resolve().then(async()=>{
-   const response=await fetch(this.base+'cet-v1/inventory.json?v=trim3',{signal:AbortSignal.timeout(1500)});
+   const response=await fetch(this.base+'cet-v1/inventory.json?v=trim4',{signal:AbortSignal.timeout(1500)});
    if(!response.ok)throw Error('CET inventory unavailable');
    const data=await response.json();
    if(data.format!==2||!Array.isArray(data.shared)||data.shared.length>3442)throw Error('Invalid CET inventory');
@@ -168,7 +168,7 @@ export class Pronouncer{
    const word=cetVoiceWord(j.w.word);
    const bucket=j.cet==='4'&&(await this.prepareCET()).has(word)?'6':j.cet;
    if(!this.alive(j))return;
-   const url=`${this.base}cet-v1/${bucket}/${encodeURIComponent(cetVoiceFileWord(word))}.mp3?v=20261210-trim3`;
+   const url=`${this.base}cet-v1/${bucket}/${encodeURIComponent(cetVoiceFileWord(word))}.mp3?v=20261210-trim4`;
    if(await this.html(j,url)||j.started||!this.alive(j))return;
    // Queued HTML media may be denied on mobile; reuse the unlocked audio graph.
    if(this.out.context()?.decodeAudioData){

@@ -15,7 +15,7 @@ const sourceSize=93936929; // separately check the pinned SHA before opening the
 const cap=128*1024*1024, clipCap=64*1024;
 const root=fileURLToPath(new URL('../',import.meta.url));
 const target=join(root,'public/audio/cet-v1');
-const marker='inventory.json',policy='frame-prefix-240ms-ascii-v2';
+const marker='inventory.json',policy='frame-prefix-240ms-android-v3';
 const counts={'4':3442,'6':5117};
 const haveFFmpeg=spawnSync(process.env.FFMPEG||'ffmpeg',['-version'],{stdio:'ignore',windowsHide:true}).status===0;
 const optimize=process.env.CET_AUDIO_TRIM!=='0'&&haveFFmpeg;
@@ -101,7 +101,8 @@ async function prepare(){
   try{
    for(const l of ['4','6'])await mkdir(join(staged,l));
    const entries=[...packed.assets].map(([path,bytes])=>[diskPath(path),bytes]);
-   if(new Set(entries.map(([path])=>path)).size!==entries.length)throw Error('Duplicate CET audio asset filename');
+   if(new Set(entries.map(([path])=>path)).size!==entries.length||entries.some(([path])=>!/^([46])\/[a-z0-9_-]+\.mp3$/.test(path)))
+    throw Error('Invalid or duplicate Android-compatible CET audio asset filename');
    for(let i=0;i<entries.length;i+=48)await Promise.all(entries.slice(i,i+48).map(([path,data])=>writeFile(join(staged,path),data)));
    await writeFile(join(staged,marker),JSON.stringify(stats)+'\n');
    await rm(target,{recursive:true,force:true});await rename(staged,target);
