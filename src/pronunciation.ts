@@ -1,10 +1,11 @@
 import {recordings} from './recordings';
 import {SPEECH_LINES,SPEECH_SLOTS} from './speech-index';
+import {cetVoiceWord,cetVoiceFileWord} from './cet-voice-key.ts';
+export {cetVoiceWord};
 
 export type VoicePurpose='auto'|'manual'|'feedback'|'listen';
 type Spelling={word:string};
 export type CETVoiceLevel='4'|'6';
-export const cetVoiceWord=(word:string)=>word.normalize('NFKC').toLowerCase().trim().replace(/[\s_]+/g,' ');
 type Asset={ipa?:string;index:number};
 type Job={w:Spelling;key:string;cet?:CETVoiceLevel;purpose:VoicePurpose;scope?:number;started:boolean;resolve:(ok:boolean)=>void;cancel?:()=>void;timer?:ReturnType<typeof setTimeout>};
 type BankOptions={context:()=>AudioContext|undefined;duck:(active:boolean)=>void;cetVoice?:(word:string)=>CETVoiceLevel|undefined};
@@ -52,7 +53,7 @@ export class Pronouncer{
  prepareCET(){
   if(this.cetInventory)return this.cetInventory;
   const p=Promise.resolve().then(async()=>{
-   const response=await fetch(this.base+'cet-v1/inventory.json?v=trim2',{signal:AbortSignal.timeout(1500)});
+   const response=await fetch(this.base+'cet-v1/inventory.json?v=trim3',{signal:AbortSignal.timeout(1500)});
    if(!response.ok)throw Error('CET inventory unavailable');
    const data=await response.json();
    if(data.format!==2||!Array.isArray(data.shared)||data.shared.length>3442)throw Error('Invalid CET inventory');
@@ -167,7 +168,7 @@ export class Pronouncer{
    const word=cetVoiceWord(j.w.word);
    const bucket=j.cet==='4'&&(await this.prepareCET()).has(word)?'6':j.cet;
    if(!this.alive(j))return;
-   const url=`${this.base}cet-v1/${bucket}/${encodeURIComponent(word)}.mp3?v=20261210-trim2`;
+   const url=`${this.base}cet-v1/${bucket}/${encodeURIComponent(cetVoiceFileWord(word))}.mp3?v=20261210-trim3`;
    if(await this.html(j,url)||j.started||!this.alive(j))return;
    // Queued HTML media may be denied on mobile; reuse the unlocked audio graph.
    if(this.out.context()?.decodeAudioData){

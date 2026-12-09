@@ -5,6 +5,8 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {unzipSync} from 'fflate';
 import {selectedRows} from '../src/cet-selection-data.ts';
+import {cetVoiceWord as voiceWord,cetVoiceFileWord} from '../src/cet-voice-key.ts';
+export {voiceWord};
 import {openPCMDecoder,optimizeCetAudio} from './cet-audio-trim.mjs';
 
 export const sourceURL='https://github.com/q7833883-create/wordrail-express/releases/download/audio-cet46-20261210/cet-audio.zip';
@@ -13,11 +15,11 @@ const sourceSize=93936929; // separately check the pinned SHA before opening the
 const cap=128*1024*1024, clipCap=64*1024;
 const root=fileURLToPath(new URL('../',import.meta.url));
 const target=join(root,'public/audio/cet-v1');
-const marker='inventory.json',policy='frame-prefix-240ms-v1';
+const marker='inventory.json',policy='frame-prefix-240ms-ascii-v2';
 const counts={'4':3442,'6':5117};
 const haveFFmpeg=spawnSync(process.env.FFMPEG||'ffmpeg',['-version'],{stdio:'ignore',windowsHide:true}).status===0;
 const optimize=process.env.CET_AUDIO_TRIM!=='0'&&haveFFmpeg;
-export const voiceWord=s=>s.normalize('NFKC').toLowerCase().trim().replace(/[\s_]+/g,' ');
+const diskPath=path=>path.slice(0,2)+cetVoiceFileWord(path.slice(2,-4))+'.mp3';
 const safe=/^[\p{L}0-9]+(?:[ '\-][\p{L}0-9]+)*$/u;
 function possiblePaths(){
  const keys=new Set();
@@ -66,7 +68,8 @@ async function current(expected){
    if(typeof word!=='string'||!required.delete('4/'+word+'.mp3')||!required.has('6/'+word+'.mp3'))return false;
   }
   const paths=(await Promise.all(['4','6'].map(async l=>(await readdir(join(target,l))).map(n=>l+'/'+n)))).flat();
-  return paths.length===required.size&&paths.every(p=>required.has(p));
+  const onDisk=new Set([...required].map(diskPath));
+  return paths.length===onDisk.size&&paths.every(p=>onDisk.has(p));
  }catch(e){if(e.code==='ENOENT'||e instanceof SyntaxError)return false;throw e}
 }
 async function checkedArchive(file){
@@ -97,7 +100,8 @@ async function prepare(){
   const staged=await mkdtemp(join(dirname(target),'.cet-v1-stage-'));
   try{
    for(const l of ['4','6'])await mkdir(join(staged,l));
-   const entries=[...packed.assets];
+   const entries=[...packed.assets].map(([path,bytes])=>[diskPath(path),bytes]);
+   if(new Set(entries.map(([path])=>path)).size!==entries.length)throw Error('Duplicate CET audio asset filename');
    for(let i=0;i<entries.length;i+=48)await Promise.all(entries.slice(i,i+48).map(([path,data])=>writeFile(join(staged,path),data)));
    await writeFile(join(staged,marker),JSON.stringify(stats)+'\n');
    await rm(target,{recursive:true,force:true});await rename(staged,target);
