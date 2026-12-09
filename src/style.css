@@ -298,7 +298,7 @@
 .study-panel .stream-word{align-self:start;gap:2px;margin-top:5px}
 .study-panel .stream-word h3{font-family:Georgia,serif;font-size:clamp(34px,10vw,54px);font-weight:700;line-height:1.06}
 .stream-sound{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px}
-.study-panel .stream-sound .hear{width:36px;height:36px;border:0;background:transparent}
+.study-panel .stream-sound .hear{position:static;flex:0 0 44px;width:44px;height:44px;min-width:44px;border:0;background:transparent}
 .stream-gloss,.stream-context{width:100%;text-align:left}
 .stream-gloss{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .study-panel .stream-gloss .flip-definition{flex:1;align-self:center;min-height:0;padding:0}
