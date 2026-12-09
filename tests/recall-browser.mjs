@@ -54,7 +54,7 @@ try{
  assert(!((await a.p.locator('#wordcard').textContent()).includes('evidence')));
  assert.equal(await a.p.locator('.lane-tag').count(),3);
  const requests=await a.p.evaluate(()=>performance.getEntriesByType('resource').map(x=>x.name));
- assert(requests.some(u=>u.endsWith('/words/evidence.mp3')),'local audio really loaded');
+ assert(requests.some(u=>new URL(u).pathname.endsWith('/words/evidence.mp3')),'local audio really loaded');
  await close(a);console.log('PASS: local audio plays and English is hidden on a listening gate');
  const b=await setup({id:'evidence.support',reject:true});
  const fallback=await accessQuiz(b,'evidence.support',audioSeed);

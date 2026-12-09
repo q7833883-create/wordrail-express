@@ -19,7 +19,19 @@
 
 拼词庆祝换成 1.82 秒的原创交响风格短奏。跳跃上行的弦乐先起，圆号感和短号感的铜管接过，定音鼓、钹和轻铃点亮约 0.7 秒的 D 大调终止，随后由弱合唱与短教堂式反射收尾。1.16 秒后开始给单词朗读让位，1.4 秒后仅留很轻的空间尾音。乐句和音色均由本项目自行合成，没有取样原声、现成游戏配乐或商业曲目。播放器接口、其他音效及音量设置不变。
 
-## 全词库美音和连续朗读
+## 1.11 Kokoro 美音
+
+全库 7,320 个拼写使用 Kokoro-82M v1.0 Q8 的 af_heart 美式女声。构建脚本使用游戏已有的美式音素与重音，转换为模型的符号后离线渲染。音频用同样的 MP3 与分片格式分发，网页和 APK 无需模型或外部接口。Kokoro 权重采用 [Apache 2.0 授权](https://huggingface.co/hexgrad/Kokoro-82M)，模型及推理工具不随游戏分发。
+
+重新生成时准备 [ONNX 版模型、af_heart.bin 和 tokenizer.json](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/main)，在构建环境安装 onnxruntime、numpy 和 lameenc 后运行：
+
+```sh
+python tools/make-kokoro-speech.py --model model_quantized.onnx --voice af_heart.bin --tokenizer tokenizer.json --out /tmp/wordrail-kokoro
+```
+
+先在临时目录生成并检查音频，再用生成的 MP3 和分片替换对应资源，运行 `npm test` 和 `node tools/voice-assets.mjs pack`。
+
+## 旧版 Flite 全词库美音和连续朗读
 
 所有 **7,320 个唯一拼写**（对应 7,324 个义项）现在都有随站发布的美式合成音频。原 359 条词音仍走原 MP3 路径；另外 6,961 个拼写用同一 CMU SLT 美式音色构建成 291 个分片。分片最多包含 24 个独立 MP3；首次点读只读取一个小分片，不下载整套语音。手机优先用已由点击解锁的 Web Audio 解码、播放；必要时退回浏览器的媒体播放器。普通读词只有在本地媒体不可用时才尝试设备明确报告的本机 `en-US` 声线，不使用设备默认语言、联网语音或第三方 API。听力题只接受随站音频，未能及时播放时改为同一道词义题。
 

@@ -8,7 +8,7 @@
 
 # 词轨快线 · WORDRAIL EXPRESS
 
-**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.10.2
+**[GitHub Pages 在线试玩](https://q7833883-create.github.io/wordrail-express/)** · 当前版本 v1.11.0
 
 原创单人 3D 四六级跑酷游戏，竖屏优先。真实 Three.js 场景，离线构建，无帐号和数据库。
 

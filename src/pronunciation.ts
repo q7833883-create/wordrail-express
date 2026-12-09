@@ -17,6 +17,7 @@ function catalogue(){
  }
  return aliases;
 }
+const VOICE_REVISION='?v=kokoro-q8';
 const keyOf=(w:Spelling)=>w.word.normalize('NFC').toLowerCase();
 export function pronunciationIPA(w:Spelling){return catalogue().get(keyOf(w))?.ipa}
 const boundary=(p:Promise<unknown>,ms:number)=>{
@@ -135,7 +136,7 @@ export class Pronouncer{
  private shard(pack:number){
   const hit=this.packs.get(pack);if(hit){this.packs.delete(pack);this.packs.set(pack,hit);return hit}
   if(this.packs.size>=8)this.packs.delete(this.packs.keys().next().value!);
-  const target=`${this.base}us-v1/${String(pack).padStart(3,'0')}.bin`;
+  const target=`${this.base}us-v1/${String(pack).padStart(3,'0')}.bin${VOICE_REVISION}`;
   const p=fetch(target).then(async response=>{
    const n=Number(response.headers.get('content-length')??0);
    if(!response.ok||n>200000)throw new Error('Speech pack unavailable');
@@ -145,7 +146,7 @@ export class Pronouncer{
  }
  private async perform(j:Job){
   if(recordings.has(j.key)){
-   const url=this.base+'words/'+encodeURIComponent(j.key)+'.mp3';
+   const url=this.base+'words/'+encodeURIComponent(j.key)+'.mp3'+VOICE_REVISION;
    if(await this.html(j,url))return;
    // Android may reject queued element playback even after a gesture. The
    // unlocked game graph does not need a second click once resumed.
