@@ -72,7 +72,7 @@ try {
  await p.locator('#wordcard.quick-teach').waitFor({timeout:3000});
  const preview=await state();assert(preview.answer.guided);assert(preview.elapsed<8.4);assert.equal(await p.locator('.lane-tag').count(),0);
  const q1=await reachQuestion(0);
- assert(q1.elapsed<9.6);assert.equal(q1.answer.w.word,'maintain');
+ assert(q1.elapsed<9.6);assert.equal(q1.answer.w.word,'federal');
  assert(await p.locator('.lane-tag').count()===3);
  const beforeCommit=await p.evaluate(id=>JSON.parse(localStorage.getItem('wordrail.learning.v1')).records[id],q1.answer.w.id);
  assert.equal(beforeCommit.attempts,0);
@@ -159,8 +159,8 @@ try {
  await d.getByRole('button',{name:'下一页'}).click();assert.match(await d.locator('#bookpage').textContent(),/^2 \/ /);
  await d.getByRole('button',{name:'高频'}).click();assert.equal(await d.locator('.high-badge').count(),24);
  await d.getByRole('button',{name:'全部',exact:true}).click();
- await d.getByRole('searchbox',{name:'搜索词本'}).fill('maintain');assert((await d.locator('.entries article').count())>0);
- assert.match(await d.locator('.entries article').first().textContent(),/maintain/i);
+ await d.getByRole('searchbox',{name:'搜索词本'}).fill('federal');assert((await d.locator('.entries article').count())>0);
+ assert.match(await d.locator('.entries article').first().textContent(),/federal/i);
  await d.getByRole('button',{name:'待复习'}).click();assert.equal(await d.locator('.entries article').count(),0);
  report.push('1280×900 keyboard: consecutive lane changes, jump/fast-fall, pause/resume freeze, Tier 6 persists after reload; glossary filter');
  assert.deepEqual([...logs,...desktop.logs],[]);

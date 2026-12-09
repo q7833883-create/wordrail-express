@@ -4,7 +4,7 @@ import ts from 'typescript';
 const compile=(f)=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
-const {pickDistractors,bank,random,clash,tally,today,streakOf,load,dayKey}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+const {pickDistractors,bank,random,clash,tally,today,streakOf,load,dayKey}=await import(url(compile('study').replace("'./cet-selection.ts'",JSON.stringify(new URL('../src/cet-selection.ts',import.meta.url).href)).replace(/'\.\/words(?:\.ts)?'/,JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const verbose=process.argv.includes('-v');
 for(const level of ['4','6']){

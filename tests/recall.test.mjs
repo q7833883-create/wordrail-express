@@ -4,7 +4,7 @@ import ts from 'typescript';
 const js=(f)=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 const inline=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const source=inline(js('words')), {WORDS}=await import(source);
-const {chooseQuizMode,confusables,bank,Lesson,random,logAnswer,load,due,semanticClash,pickDistractors,LEARNING_DELAY}=await import(inline(js('study').replace("'./words'",JSON.stringify(source))));
+const {chooseQuizMode,confusables,bank,Lesson,random,logAnswer,load,due,semanticClash,pickDistractors,LEARNING_DELAY}=await import(inline(js('study').replace("'./cet-selection.ts'",JSON.stringify(new URL('../src/cet-selection.ts',import.meta.url).href)).replace(/'\.\/words(?:\.ts)?'/,JSON.stringify(source))));
 const {recordings}=await import(inline(js('recordings')));
 globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
 const day=86400000, time=1700000000000;
@@ -20,8 +20,9 @@ assert.equal(cloze.mode,'cloze');assert.equal(cloze.prompt,'____ the equipment')
 assert.equal(chooseQuizMode(evidence,make(evidence,2),'4',()=>.10,true).mode,'audio2zh');
 assert.notEqual(chooseQuizMode(evidence,make(evidence,2),'4',()=>.10,false)?.mode,'audio2zh');
 const reverse=chooseQuizMode(adapt,make(adapt,1),'4',()=>.10,false);
-assert.equal(reverse.mode,'zh2en');assert(reverse.foils.includes('adopt'));assert(!reverse.foils.includes(adapt.word));
-assert(confusables(adapt,'4').some(w=>w.word==='adopt'));
+assert.equal(reverse.mode,'zh2en');assert.equal(reverse.foils.length,2);assert(!reverse.foils.includes(adapt.word));
+assert(confusables(get('ec.conscious'),'4').some(w=>w.word==='conscience'));
+assert(!confusables(adapt,'4').some(w=>w.word==='adopt'));
 const audioFiles=readdirSync(new URL('../public/audio/words/',import.meta.url)).filter(f=>f.endsWith('.mp3')).map(f=>f.slice(0,-4)).sort();
 assert.deepEqual([...recordings].sort(),audioFiles);
 const ipa=WORDS.filter(w=>w.phonetic).length;assert(ipa>6500);assert(maintain.phonetic);assert.equal(WORDS.length,7324);
@@ -43,8 +44,10 @@ for(const [remaining,want] of [[.1,2],[.4,3],[.8,3]]){
  assert(!due(maintain,s,time),'slow correct choices respect their next date instead of forcing an immediate repeat');
  assert.equal(s.records[maintain.id].due,time+day*(remaining<.2?1:remaining>.55?18.9:14));
 }
-const qsave=make(maintain,2), l=new Lesson(qsave,'4',0,[maintain]);
-l.quiz(2);l.finish(maintain,true,2,false,{remaining:.12,seconds:2.5});
+const active=bank('4').find(w=>w.word==='federal');
+const qsave=make(active,2), l=new Lesson(qsave,'4',0,[active]);
+assert.equal(l.quiz(2).w.id,active.id);l.finish(active,true,2,false,{remaining:.12,seconds:2.5});
+assert.equal(qsave.records[active.id].stage,2);
 assert.equal(l.quiz(4),undefined);assert.equal(l.quiz(120),undefined);
 for(let i=0;i<3;i++)logAnswer(maintain,qsave,false,time);
 assert.equal(qsave.records[maintain.id].lapse,3);assert(qsave.records[maintain.id].missed);

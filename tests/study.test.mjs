@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import ts from 'typescript';
 const compile=(f)=>ts.transpileModule(readFileSync(new URL('../src/'+f+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 const url=(s)=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const wordsUrl=url(compile('words'));
 const {WORDS}=await import(wordsUrl);
 import {Runner,RAIL} from '../src/runner.ts';
-const {Lesson,LEARNING_DELAY,bank,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,CARD_GROUP,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./words'",JSON.stringify(wordsUrl))));
+const {Lesson,LEARNING_DELAY,bank,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,CARD_GROUP,vocabularyEligible,highFrequency,wordDifficulty,logAnswer,see,due,load,persist}=await import(url(compile('study').replace("'./cet-selection.ts'",JSON.stringify(new URL('../src/cet-selection.ts',import.meta.url).href)).replace(/'\.\/words(?:\.ts)?'/,JSON.stringify(wordsUrl))));
 let mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=v}};
 const oneDay=86400000, base=1700000000000, blank=()=>({...load(),records:{},quizRecent:undefined});
 for(const tier of ['4','6'])assert.ok(bank(tier).length>=30);
@@ -51,7 +52,7 @@ for(const tier of ['4','6']){
  const isolated=blank(), l=new Lesson(isolated,'4',721041,[],true);
  assert.equal(l.quiz(1),undefined,'strict callers never get a preview automatically');
  const first=l.quiz(1,7.4);
- assert(first.guided);assert.equal(first.w.word,'maintain');assert.equal(first.mode,'en2zh');
+ assert(first.guided);assert.equal(first.w.word,'federal');assert.equal(first.mode,'en2zh');
  assert.equal(isolated.records[first.w.id].attempts,0,'opening a lane never counts as an answer');
  l.finish(first.w,true,1,first.guided);
  assert.equal(l.answered,1);assert.equal(l.correct,1);assert.equal(l.streak,1);
@@ -245,28 +246,28 @@ for(const level of ['4','6']){
  console.log('PASS: varied ordinary CET-'+level+' openers',JSON.stringify({runs:72,uniqueFirst:starters.size,uniqueFirstFour:four.size,
   mostReplayed:Math.max(...four.values()),highFrequency:frequent,total:288}));
 }
-const fixed4=['maintain.upkeep','objective.impartial','maintain.upkeep','consume.useup','ex.minute','objective.impartial'];
-const fixed6=['alleviate.relieve','ex.help','alleviate.relieve','ec.sheet','preserve.protect','ex.help'];
+const fixed4=['ec.federal','vulnerable.atrisk','ec.federal','discourage.dissuade','ec.gene','vulnerable.atrisk'];
+const fixed6=['alleviate.relieve','ec.sector','alleviate.relieve','advocate.support','trace.track','ec.sector'];
 for(const [level,expected] of [['4',fixed4],['6',fixed6]]){
  const save=blank(), fixed=opening(level,721041,{profile:save,training:true,count:6});
- assert.deepEqual(fixed.map(q=>q.w.id),expected,'the demo retains exactly its existing first six words');
+ assert.deepEqual(fixed.map(q=>q.w.id),expected,'the demo retains its new six-word sequence reproducibly');
  assert.equal(save.quizRecent,undefined,'practice does not modify ordinary run novelty history');
 }
 {
  // Start a new Lesson from the saved profile, with the same RNG seed, to
  // model replaying soon after exiting or refreshing the page.
  const save=blank(), now=Date.now();
- const list=bank('4'), cool=list.find(w=>w.id==='charge.battery'), other=list.find(w=>w.word==='magnetic');
+ const list=bank('4'), cool=list.find(w=>w.id==='ex.march'), other=list.find(w=>w.word==='magnetic');
  assert(cool&&other);
  for(const w of list)if(w!==cool&&w!==other)
   save.records[w.id]={seen:now-10,attempts:4,correct:4,stage:4,due:Number.MAX_SAFE_INTEGER,missed:false};
- save.quizRecent=['ChArGe'];
+ save.quizRecent=['MaRcH'];
  persist(save);
  const sameProfile=load(), l=new Lesson(sameProfile,'4',44181,[]);
  assert.equal(l.quiz(1,7.4).w.id,other.id,'a related recently-seen spelling yields to an unseen spelling after a reload');
- assert.deepEqual(load().quizRecent,['magnetic','charge']);
- assert.equal(l.quiz(4,13.9).w.id,cool.id,'cooldown does not permanently hide an alternate meaning');
- const forced=list.find(w=>w.id==='charge.bill');
+ assert.deepEqual(load().quizRecent,['magnetic','march']);
+ assert.equal(l.quiz(4,13.9).w.id,cool.id,'cooldown does not permanently hide an eligible word');
+ const forced=cool;
  const replay=new Lesson(load(),'4',44181,[forced]);
  assert.equal(replay.quiz(1,7.4).w.id,forced.id,'explicit practice bypasses the novelty filter');
  assert(!due(forced,load()),'novelty cannot mutate learned mastery/deadlines');
@@ -286,45 +287,49 @@ for(const [level,expected] of [['4',fixed4],['6',fixed6]]){
 }
 console.log('PASS: bounded recent-spelling persistence, fresh replay variety, intentional review, and the exact fixed practice sequence');
 
+// Hashes were independently calculated from the two supplied headword columns.
+const expectedDecks={'4':[3442,'7a9c70200932323ea45e726e53055cc2eb479bd77a19b0efb25213bc4d55a43f'],
+ '6':[5117,'7bfa1aad0c60f2d39dc71df70c8341f86e176482209a1fe3aee5ed4cb46d6f1d']};
 for(const level of ['4','6']){
- const standard=bank(level), hard=bank(level,'hard');
+ const standard=bank(level),hard=bank(level,'hard'), words=[...new Set(standard.map(w=>w.word.toLowerCase()))].sort();
+ assert.deepEqual([words.length,createHash('sha256').update(words.join('\n')).digest('hex')],expectedDecks[level]);
  assert.strictEqual(standard,bank(level,'normal'));
- assert.equal(standard.length,WORDS.filter(w=>w.levels.includes(level)).length);
  assert.ok(hard.length>standard.length*.85&&hard.length<standard.length);
- for(const word of ['apple','banana','cat','yellow']){
-  assert.ok(standard.some(w=>w.word===word),word);
+ assert.ok(standard.some(w=>w.id==='cet.democrat'));
+ assert.ok(standard.some(w=>w.id==='ec.federal'));
+ assert.ok(standard.some(w=>w.id==='cet.pole'&&w.meaning==='杆子'));
+ assert.ok(!standard.some(w=>w.id==='ex.march.month'));
+ for(const word of ['apple','banana','cat','yellow','maintain']){
+  assert.ok(!standard.some(w=>w.word===word),word);
   assert.ok(!hard.some(w=>w.word===word),word);
  }
- for(const word of ['yield','maintain']){
-  assert.ok(hard.some(w=>w.word===word),word);
- }
- const apple=standard.find(w=>w.word==='apple');
+ const apple=WORDS.find(w=>w.word==='apple');
  const dueSave=blank();delete dueSave.vocabularyMode;persist(dueSave);
- assert.equal(load().vocabularyMode,'normal','legacy saves default to the full bank');
- const now=Date.now();
- logAnswer(apple,dueSave,false,now-2*LEARNING_DELAY);
- dueSave.vocabularyMode='hard';persist(dueSave);
- const filtered=new Lesson(load(),level,41,[apple]);
- assert.equal(filtered.quiz(1),undefined,'excluded words cannot return as due or forced review');
- const fresh=new Lesson(load(),level,71,[]);
- for(let i=1;i<=28;i++){
-  const q=fresh.quiz(i*3,i*26);
-  if(!q)continue;
-  assert.ok(vocabularyEligible(q.w,'hard'));
-  if(q.mode==='zh2en'||q.mode==='cloze')assert.ok(q.options.every(o=>!['apple','banana','cat','teacher','yellow'].includes(o)));
-  fresh.finish(q.w,true,i*3,q.guided);
+ assert.equal(load().vocabularyMode,'normal');
+ logAnswer(apple,dueSave,false,Date.now()-2*LEARNING_DELAY);
+ const data=structuredClone(dueSave.records);
+ for(const mode of ['normal','hard']){
+  dueSave.vocabularyMode=mode;persist(dueSave);
+  assert.equal(new Lesson(load(),level,41,[apple]).quiz(1),undefined,'excluded words cannot return as due or forced review');
+  assert.deepEqual(load().records,data,'removed words are not erased from the save');
+  const fresh=new Lesson(load(),level,71,[]);
+  for(let i=1;i<=28;i++){
+   const q=fresh.quiz(i*3,i*26);
+   if(!q)continue;
+   assert.ok(bank(level,mode).includes(q.w));
+   if(q.mode==='zh2en'||q.mode==='cloze')assert.ok(q.options.every(o=>!['apple','banana','cat','teacher','yellow'].includes(o)));
+   fresh.finish(q.w,true,i*3,q.guided);
+  }
  }
- const restored=load();assert.equal(restored.vocabularyMode,'hard');
- restored.vocabularyMode='normal';
- assert.ok(due(apple,restored));
- assert.equal(new Lesson(restored,level,41,[apple]).quiz(1).w.id,apple.id);
 }
-console.log('PASS: vocabulary mode defaults, filtering, saved reviews and forced selection on both levels');
+assert(!bank('4').some(w=>w.word==='alleviate'));
+assert.ok(bank('6').some(w=>w.word==='alleviate'));
+console.log('PASS: exact supplied CET word sets, starters excluded from both modes, removed saves retained, new and existing cards');
 
 for(const level of ['4','6']){
  const profile={...blank(),level,vocabularyMode:'hard',cardPacks:undefined,cardUnknown:undefined,cardRecent:undefined,daily:undefined};
- const source=bank(level), apple=source.find(w=>w.word==='apple'),
-   maintain=source.find(w=>w.word==='maintain'), yieldWord=source.find(w=>w.word==='yield');
+ const source=bank(level), apple=WORDS.find(w=>w.word==='apple'),
+   maintain=source.find(w=>w.word==='federal'), yieldWord=source.find(w=>w.word==='yield');
  logAnswer(yieldWord,profile,false,base);
  const previous=structuredClone(profile.records);
  const auto=newCardPack(profile,undefined,[],base+LEARNING_DELAY+1);
@@ -415,5 +420,14 @@ assert.deepEqual(examplePieces('Settle it; then resettle.','settle').filter(v=>v
 assert.deepEqual(examplePieces('Test C++ today.','C++').filter(v=>v.target).map(v=>v.text),['C++']);
 const settle=await loadCardExample('ec.settle');
 assert.ok(settle.en.includes('settle')&&settle.zh.includes('解决')&&!settle.related);
+const newExamples=JSON.parse(readFileSync(new URL('../public/study-examples/cet-selection.json',import.meta.url),'utf8'));
+assert.equal(Object.keys(newExamples).length,351);
+const activeById=new Map(bank('6').map(w=>[w.id,w]));
+for(const [id,[source,en,zh,related]] of Object.entries(newExamples)){
+ assert.equal(source,'atlas');assert.equal(related,true);assert.ok(typeof zh==='string'||zh===null);
+ const word=activeById.get(id);assert.ok(word?.id.startsWith('cet.')&&examplePieces(en,word.word).some(p=>p.target),id);
+}
+const newest=await loadCardExample('cet.democrat');
+assert.ok(newest.en.includes('democrat')&&newest.related);
 globalThis.fetch=originalFetch;
 console.log('PASS: '+coverage+' known-card examples have valid shards, attribution and offline lookup');

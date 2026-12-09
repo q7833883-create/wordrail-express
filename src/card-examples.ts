@@ -1,7 +1,7 @@
 export type CardExample={en:string;zh?:string;related:boolean};
 type Row=[source:'original'|'atlas'|'tatoeba',en:string,zh:string|null,related:boolean,id?:number];
 type Shard=Record<string,Row>;
-const shards=new Map<number,Promise<Shard>>();
+const shards=new Map<string,Promise<Shard>>();
 export function exampleShard(id:string){
  let hash=2166136261;
  for(let i=0;i<id.length;i++)hash=Math.imul(hash^id.charCodeAt(i),16777619);
@@ -9,11 +9,10 @@ export function exampleShard(id:string){
 }
 /** Read a bundled local data shard only when the player opens an example. */
 export async function loadCardExample(id:string):Promise<CardExample|undefined>{
- const index=exampleShard(id);
+ const index=id.startsWith('cet.')?'cet-selection':'v1/'+exampleShard(id).toString(16).padStart(2,'0');
  let request=shards.get(index);
  if(!request){
-  const name=index.toString(16).padStart(2,'0');
-  request=fetch(`${import.meta.env.BASE_URL}study-examples/v1/${name}.json`).then(r=>{
+  request=fetch(`${import.meta.env.BASE_URL}study-examples/${index}.json`).then(r=>{
    if(!r.ok)throw Error('example data unavailable');return r.json() as Promise<Shard>;
   });
   shards.set(index,request);

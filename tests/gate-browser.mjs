@@ -48,7 +48,7 @@ try{
   assert.equal(near.gateLayout.depth,near.gateLayout.physical,'words stay at the line as the runner approaches');
   assert(near.gateLayout.lanes.every(({plate:a})=>a.right-a.left>=38),'words naturally grow near the line');
   assert.equal(await p.locator('#lanes').evaluate(n=>getComputedStyle(n).clip),'rect(0px, 0px, 0px, 0px)');
-  assert.match(await p.locator('#wordcard').innerText(),/maintain/i);
+  assert.match(await p.locator('#wordcard').innerText(),/federal/i);
   await p.waitForFunction(()=>globalThis.__qa?.seen===1,null,{timeout:11000});
   assert.deepEqual(errors,[]);
   console.log(`PASS: ${backend} at ${width}px, three upright words fixed to the scoring stripe, question stays up top, no floating cards, and the crossing stripe grades once`);
