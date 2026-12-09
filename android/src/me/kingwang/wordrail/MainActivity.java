@@ -6,6 +6,10 @@ import android.content.Intent;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.Button;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -25,9 +29,15 @@ public final class MainActivity extends Activity {
     private static final Pattern RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
     private WebView web;
     private AppUpdates updates;
+    private boolean foreground;
+    private long lastRecovery = -10000;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        openGame(state, false);
+    }
+
+    private void openGame(Bundle state, boolean recovery) {
         web = new WebView(this);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -38,6 +48,20 @@ public final class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
         web.setBackgroundColor(0xff143638);
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != web) return true;
+                if (updates != null) updates.setForeground(false);
+                updates = null;
+                web = null;
+                if (view.getParent() instanceof ViewGroup)
+                    ((ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                getWindow().getDecorView().post(() -> {
+                    if (web == null && foreground && !isFinishing() && !isDestroyed()) recoverGame();
+                });
+                return true;
+            }
+
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (!local(request.getUrl()) || !"GET".equals(request.getMethod())) return empty(403, "Forbidden");
                 return asset(request);
@@ -57,8 +81,10 @@ public final class MainActivity extends Activity {
         });
         setContentView(web);
         updates = new AppUpdates(this, web);
-        if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/index.html");
-        updates.check();
+        if (state == null || web.restoreState(state) == null)
+            web.loadUrl("https://" + HOST + "/index.html" + (recovery ? "?graphics-recovery=1" : ""));
+        updates.setForeground(foreground);
+        if (!recovery) updates.check();
     }
 
     private static boolean local(Uri url) {
@@ -150,15 +176,42 @@ public final class MainActivity extends Activity {
         return textAsset(p) ? "text/plain" : "application/octet-stream";
     }
 
-    @Override protected void onPause() { updates.setForeground(false); web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); updates.setForeground(true); }
+    private void recoverGame() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastRecovery < 8000) {
+            // A second rapid exit must not produce a reload loop.
+            Button retry = new Button(this);
+            retry.setText("画面未恢复，点此重新打开游戏");
+            retry.setOnClickListener(v -> { lastRecovery = SystemClock.elapsedRealtime(); openGame(null, true); });
+            setContentView(retry);
+            return;
+        }
+        lastRecovery = now;
+        openGame(null, true);
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        if (updates != null) updates.setForeground(false);
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        if (web == null) { recoverGame(); return; }
+        web.onResume();
+        web.invalidate();
+        web.evaluateJavascript("window.dispatchEvent(new Event('wordrail-foreground'))", null);
+        if (updates != null) updates.setForeground(true);
+    }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == AppUpdates.INSTALL_PERMISSION) updates.permissionResult();
+        if (updates != null && requestCode == AppUpdates.INSTALL_PERMISSION) updates.permissionResult();
     }
-    @Override protected void onSaveInstanceState(Bundle state) { web.saveState(state); super.onSaveInstanceState(state); }
+    @Override protected void onSaveInstanceState(Bundle state) { if (web != null) web.saveState(state); super.onSaveInstanceState(state); }
     @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
 }

@@ -142,7 +142,7 @@ function openNotice(){
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
   <h3 id="notice-latest">v${releaseVersion} <span>风羽展翼</span></h3>
-  <ul><li>风羽票二段跳展开双翼，滑翔带风尾；角色跑姿更自然。</li><li>踩滑板下滑改为屈膝，不翻滚；登车坡接得住跳落和下砸。</li><li>英语老师同轨追赶；背词卡只保留例句和可点开的译文。</li></ul>
+  <ul><li>风羽票二段跳展开双翼，滑翔带风尾；角色跑姿更自然。</li><li>踩滑板下滑改为屈膝，不翻滚；登车坡接得住跳落和下砸。</li><li>英语老师同轨追赶；背词卡只保留例句和可点开的译文。</li><li>切后台回来时，如果画面中断会自动恢复。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
   <h3 id="notice-previous">v1.14.1 <span>离线发音</span></h3>
@@ -757,7 +757,18 @@ canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup',e=>{swipe(e);if(gesture?.id===e.pointerId)gesture=undefined});
 canvas.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId)gesture=undefined});
 by<HTMLButtonElement>('pause').onclick=freeze;
-document.addEventListener('visibilitychange',()=>{if(document.hidden){gesture=undefined;deck.hush();freeze()}last=performance.now();acc=0});
+function foregroundFrame(){
+ gesture=undefined;last=performance.now();acc=0;visualPhase=undefined;world?.refresh();
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){gesture=undefined;deck.hush();freeze();last=performance.now();acc=0}
+ else foregroundFrame();
+});
+window.addEventListener('pageshow',foregroundFrame);
+window.addEventListener('wordrail-foreground',()=>{
+ // Android can resume the Activity without a visibilitychange in its page.
+ freeze();foregroundFrame();
+});
 // ---------------------------------------------------------------- loop
 let visualPhase:Phase|undefined;
 function tick(now:number){
@@ -886,11 +897,15 @@ function tick(now:number){
      visualPhase=phase;
     }
    }
-  }catch(e){console.error(e);world=undefined}
+  }catch(e){
+   console.error(e);
+   try{if(world.useCanvas())visualPhase=undefined;else world=undefined}
+   catch{world=undefined}
+  }
  }
  requestAnimationFrame(tick)
 }
-try{world=new World(canvas,graphicsMode(save.graphics))}catch(e){console.warn('WebGL unavailable',e)}
+try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){

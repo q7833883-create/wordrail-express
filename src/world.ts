@@ -26,7 +26,7 @@ import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
- private gl?:T.WebGLRenderer;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
+ private gl?:T.WebGLRenderer;private gpu?:WebGL2RenderingContext;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
  private wings?:FeatherWings;private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
@@ -36,19 +36,21 @@ export class World {
  private reduced=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined;
  learningMarker:'gate'|'sign'|null=null;learningZ=NaN;startSeason=0;gateVerdict:{correct:number;chosen:number}|null=null;gateOptions:readonly string[]|null=null;
  crashProgress:number|null=null;wordPartyProgress:number|null=null;missionLetters='';partyLetters='';chaseEnabled=true;
- constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto'){this.canvas=canvas;
+ constructor(canvas:HTMLCanvasElement,mode:GraphicsMode='auto',software=false){this.canvas=canvas;
   const phone=window.innerWidth<=900&&(window.matchMedia?.('(pointer: coarse)').matches||navigator.maxTouchPoints>0);
   this.budget=new GraphicsBudget(phone,mode);
   if(typeof ResizeObserver!=='undefined'){
    this.sizeWatcher=new ResizeObserver(()=>{this.viewportDirty=true;});this.sizeWatcher.observe(canvas);
   }
   window.addEventListener('resize',()=>{this.viewportDirty=true;});
-  let gl:WebGL2RenderingContext|null=null;try{gl=canvas.getContext('webgl2',{alpha:false,antialias:!phone,powerPreference:'high-performance',stencil:false})}catch{}
+  let gl:WebGL2RenderingContext|null=null;try{if(!software)gl=canvas.getContext('webgl2',{alpha:false,antialias:!phone,powerPreference:'high-performance',stencil:false})}catch{}
   if(!gl){this.ctx=new ScenicCanvas(canvas);this.setGraphicsMode(mode);this.resize();return}
   try{this.gl=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:!phone,powerPreference:'high-performance',precision:'highp'});}catch(e){
    // Some GPUs expose a context but not the required extensions. Keep the input canvas, paint on a pointer-transparent sibling.
-   const spare=document.createElement('canvas');spare.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';canvas.insertAdjacentElement('afterend',spare);this.ctx=new ScenicCanvas(spare);this.setGraphicsMode(mode);this.resize();return;
+   this.useCanvas();return;
   }
+  this.gpu=gl;
+  canvas.addEventListener('webglcontextlost',()=>{this.useCanvas()},{once:true});
   this.bufferLimit=Math.min(3840,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||3840);
   this.gl.outputColorSpace=T.SRGBColorSpace;this.gl.toneMapping=T.NoToneMapping;
   this.gl.setClearColor(0xc9e0ce);this.scene=new T.Scene();this.scene.fog=new T.Fog(0xc5e0d2,42,147);
@@ -68,6 +70,26 @@ export class World {
   lightTree(this.scene);
   const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
   this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
+ }
+ /** Rendering is only a view: swap backends without rebuilding Runner. */
+ useCanvas(){
+  if(this.ctx)return false;
+  const spare=document.createElement('canvas');spare.dataset.graphicsFallback='';
+  spare.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+  spare.setAttribute('aria-hidden','true');
+  const fallback=new ScenicCanvas(spare);
+  this.canvas.insertAdjacentElement('afterend',spare);
+  this.ctx=fallback;
+  try{this.gl?.dispose()}catch{/* Context already gone. */}
+  this.gl=undefined;this.gpu=undefined;this.scene=undefined;this.cam=undefined;this.env=undefined;
+  this.objs=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
+  this.trackReel=undefined;this.gateInk=undefined;this.rewardEffect=undefined;this.surfInk=undefined;this.surfTerrain=undefined;
+  this.ratio=0;this.refresh();
+  return true;
+ }
+ refresh(){
+  this.viewportDirty=this.ratioDirty=true;
+  if(this.gpu?.isContextLost())this.useCanvas();
  }
  get needsResize(){return this.viewportDirty||this.ratioDirty}
  get renderScale(){return this.ratio}

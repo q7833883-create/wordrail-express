@@ -18,6 +18,7 @@
     "postinstall": "node tools/voice-assets.mjs restore",
     "test:wings": "node tests/wing-browser.mjs",
     "test:skate": "node tests/skate-browser.mjs",
+    "test:recovery": "node tests/recovery-browser.mjs",
     "test:surf": "node tests/surf-browser.mjs",
     "test:newcomer": "node tests/newcomer-browser.mjs",
     "prebuild": "npm run prepare:cet-audio",
