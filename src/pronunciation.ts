@@ -3,9 +3,11 @@ import {SPEECH_LINES,SPEECH_SLOTS} from './speech-index';
 
 export type VoicePurpose='auto'|'manual'|'feedback'|'listen';
 type Spelling={word:string};
+export type CETVoiceLevel='4'|'6';
+export const cetVoiceWord=(word:string)=>word.normalize('NFKC').toLowerCase().trim().replace(/[\s_]+/g,' ');
 type Asset={ipa?:string;index:number};
-type Job={w:Spelling;key:string;purpose:VoicePurpose;scope?:number;started:boolean;resolve:(ok:boolean)=>void;cancel?:()=>void;timer?:ReturnType<typeof setTimeout>};
-type BankOptions={context:()=>AudioContext|undefined;duck:(active:boolean)=>void};
+type Job={w:Spelling;key:string;cet?:CETVoiceLevel;purpose:VoicePurpose;scope?:number;started:boolean;resolve:(ok:boolean)=>void;cancel?:()=>void;timer?:ReturnType<typeof setTimeout>};
+type BankOptions={context:()=>AudioContext|undefined;duck:(active:boolean)=>void;cetVoice?:(word:string)=>CETVoiceLevel|undefined};
 let aliases:Map<string,Asset>|undefined;
 function catalogue(){
  if(!aliases){
@@ -19,6 +21,7 @@ function catalogue(){
 }
 const VOICE_REVISION='?v=kokoro-q8';
 const keyOf=(w:Spelling)=>w.word.normalize('NFC').toLowerCase();
+const clipKey=(word:string,level?:CETVoiceLevel)=>level?`cet:${level}:${cetVoiceWord(word)}`:word;
 export function pronunciationIPA(w:Spelling){return catalogue().get(keyOf(w))?.ipa}
 const boundary=(p:Promise<unknown>,ms:number)=>{
  let timer:ReturnType<typeof setTimeout>;
@@ -45,7 +48,7 @@ export class Pronouncer{
  private decoded=new Map<string,AudioBuffer>();
  private lengths=new Map<string,number>();
  constructor(private base:string,private out:BankOptions){}
- has(w:Spelling){const key=keyOf(w);return recordings.has(key)||catalogue().has(key)}
+ has(w:Spelling){const key=keyOf(w);return !!this.out.cetVoice?.(w.word)||recordings.has(key)||catalogue().has(key)}
  set(volume:number,enabled:boolean){
   this.volume=Math.max(0,Math.min(1,volume));this.enabled=enabled&&this.volume>0;
   if(this.media)this.media.volume=this.enabled?this.volume:0;
@@ -55,7 +58,7 @@ export class Pronouncer{
  speak(w:Spelling,purpose:Exclude<VoicePurpose,'listen'>='auto'){void this.enqueue(w,purpose)}
  listen(w:Spelling,scope=0){return this.has(w)?this.enqueue(w,'listen',scope):Promise.resolve(false)}
  canReplay(w:Spelling,seconds:number){
-  const duration=this.lengths.get(keyOf(w));
+  const duration=this.lengths.get(clipKey(keyOf(w),this.out.cetVoice?.(w.word)));
   return duration!==undefined&&!this.current&&!this.waiting.length&&seconds>=duration+.52;
  }
  clearListening(scope?:number){
@@ -89,17 +92,17 @@ export class Pronouncer{
   j.timer=setTimeout(()=>{if(this.alive(j))this.dropCurrent()},(Math.max(6,seconds+4))*1000);
   if(duration&&Number.isFinite(duration)){
    if(this.lengths.size>=128)this.lengths.delete(this.lengths.keys().next().value!);
-   this.lengths.set(j.key,duration);
+   this.lengths.set(clipKey(j.key,j.cet),duration);
   }
   this.out.duck(true);
   if(!j.started){j.started=true;j.resolve(true)}
  }
  private enqueue(w:Spelling,purpose:VoicePurpose,scope?:number):Promise<boolean>{
   if(!this.enabled)return Promise.resolve(false);
-  const key=keyOf(w);
+  const key=keyOf(w),cet=this.out.cetVoice?.(w.word);
   if(!key)return Promise.resolve(false);
   return new Promise(resolve=>{
-   const same=(j:Job)=>j.key===key&&j.purpose===purpose&&j.scope===scope;
+   const same=(j:Job)=>j.key===key&&j.cet===cet&&j.purpose===purpose&&j.scope===scope;
    if(this.current&&same(this.current)){
     // Double taps and auto re-renders are coalesced. Gameplay repeats use
     // canReplay(), so the second deliberate listen is only after end.
@@ -119,7 +122,7 @@ export class Pronouncer{
    }else{
     this.dropWaiting(j=>j.purpose==='feedback'||j.purpose==='auto');
    }
-   const job={w,key,purpose,scope,started:false,resolve};
+   const job={w,key,cet,purpose,scope,started:false,resolve};
    if(purpose==='listen'||purpose==='manual')this.waiting.unshift(job);else this.waiting.push(job);
    this.next();
   });
@@ -145,6 +148,20 @@ export class Pronouncer{
   this.packs.set(pack,p);return p;
  }
  private async perform(j:Job){
+  if(j.cet){
+   const url=`${this.base}cet-v1/${j.cet}/${encodeURIComponent(cetVoiceWord(j.w.word))}.mp3?v=20261210`;
+   if(await this.html(j,url)||j.started||!this.alive(j))return;
+   // Queued HTML media may be denied on mobile; reuse the unlocked audio graph.
+   if(this.out.context()?.decodeAudioData){
+    let b:ArrayBuffer|undefined;
+    try{
+     const response=await fetch(url,{signal:AbortSignal.timeout(1400)});
+     if(response.ok)b=await response.arrayBuffer();
+    }catch{/* try the previous bundled recording */}
+    if(b&&b.byteLength<=65_536&&await this.web(j,b,clipKey(j.key,j.cet)))return;
+   }
+   if(j.started||!this.alive(j))return;
+  }
   if(recordings.has(j.key)){
    const url=this.base+'words/'+encodeURIComponent(j.key)+'.mp3'+VOICE_REVISION;
    if(await this.html(j,url))return;
@@ -173,16 +190,16 @@ export class Pronouncer{
   // words on a device only with an explicitly local en-US voice.
   if(this.alive(j)&&j.purpose!=='listen')await this.device(j);
  }
- private async web(j:Job,bytes:ArrayBuffer){
+ private async web(j:Job,bytes:ArrayBuffer,assetKey=j.key){
   const ctx=this.out.context();if(!this.alive(j)||!ctx?.decodeAudioData)return false;
   if(ctx.state!=='running')await boundary(ctx.resume().catch(()=>{}),300);
   if(!this.alive(j)||ctx.state!=='running')return false;
-  let b=this.decoded.get(j.key);
+  let b=this.decoded.get(assetKey);
   if(!b){
    try{b=await ctx.decodeAudioData(bytes.slice(0))}catch{return false}
    if(!this.alive(j))return false;
    if(this.decoded.size>=12)this.decoded.delete(this.decoded.keys().next().value!);
-   this.decoded.set(j.key,b);
+   this.decoded.set(assetKey,b);
   }
   if(!this.alive(j))return false;
   return new Promise<boolean>(ok=>{

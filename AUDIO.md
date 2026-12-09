@@ -64,3 +64,11 @@ python3 -B tools/master-pronunciation.py public/audio /tmp/wordrail-voice-master
 ### GitHub 源码与离线安装
 
 GitHub 仓库的 `voice-source/` 包含按校验清单分块的完整语音资源。`npm ci` 自动在本地恢复并校验 `public/audio/words/*.mp3` 与 `public/audio/us-v1/*.bin`，不另行下载语音或改变游戏的网址和音频内容。需要手动恢复可运行 `node tools/voice-assets.mjs restore`；替换或重新生成音频后，用 `node tools/voice-assets.mjs pack` 更新并提交清单和分块，不提交还原后的副本。
+
+## 1.14 四六级专项发音
+
+构建从本项目的 [Release 音频包](https://github.com/q7833883-create/wordrail-express/releases/tag/audio-cet46-20261210) 取用 `cet-audio.zip`。按 `CET-4/`、`CET-6/` 中的词名分别找发音，分别覆盖 3,442、5,117 个词；同词在不同级别不强行共用。同包少数词组的下划线在构建时映射为词库中的空格。保留原始 MP3，不再剪切或换声线；词卡音标只是参考，不标注这批音频为特定口音。
+
+`npm run build`（以及 `npm run dev`）会先下载并校验固定 SHA-256，再按词库检查 ZIP 文件名与覆盖。不会把 ZIP 或解压后的 MP3 提交到 Git。已有本地 ZIP 可使用环境变量 `CET_AUDIO_ZIP`，或保存到 `.cache/cet-voice/cet-audio.zip`。下载需支持 HTTPS 的系统 curl（GitHub Actions 与现代 Windows 都提供）。若文件尚未缓存且无法联网，构建会报错，避免静默发布没有新音频的版本。
+
+浏览器只按需加载当前单词对应的同站 MP3，不下载整包；Android 构建使用同一 dist，装好后可离线朗读。单条音频加载失败时优先用旧版随包读音，再依原规则处理设备发音或文字回退。音频来源、词名匹配和部分样本可解码性已验证；没有逐词听辨或真机审音。

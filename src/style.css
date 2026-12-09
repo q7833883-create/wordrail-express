@@ -331,9 +331,9 @@
 .card-queue-list small{display:block;color:#56726a;font-size:13px}
 .card-queue-list button{color:#75442f;background:#fff0df;border-color:#ecd6be;white-space:nowrap}
 
-/* Keep the prompt and its result in the same sightline above the answer gates.
-   Leave room for the actual top HUD, including a display cutout or larger text. */
+/* Dock the prompt and its result below the coin/distance row. The measured
+   bottom already includes display cutouts, larger text and safe-area spacing. */
 #app{
- --question-top:max(clamp(78px,calc(24dvh - 14px),194px),var(--hud-bottom,calc(64px + env(safe-area-inset-top))) + 12px);
+ --question-top:calc(var(--hud-bottom,calc(64px + env(safe-area-inset-top))) + 12px);
 }
 #toast:is([data-theme=good],[data-theme=fix]){top:var(--question-top)}

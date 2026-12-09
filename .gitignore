@@ -12,3 +12,8 @@ android-out/
 *.keystore
 *.jks
 *.p12
+
+# Restored at build time from the pinned Release attachment, never checked in.
+/public/audio/cet-v1/
+/public/audio/.cet-v1-stage-*/
+/.cache/cet-voice/

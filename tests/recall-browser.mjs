@@ -27,7 +27,7 @@ async function setup({id,stageNum=2,sound=true,reject=false,small=false}={}){
   localStorage.setItem(k,JSON.stringify({level:'4',sound,intro:true,best:0,records}));
   if(reject){
    const p=HTMLMediaElement.prototype.play;
-   const unavailable=url=>/\/audio\/(words\/|us-v1\/)/.test(url);
+   const unavailable=url=>/\/audio\/(words\/|us-v1\/|cet-v1\/)/.test(url);
    HTMLMediaElement.prototype.play=function(){return unavailable(this.src)?Promise.reject(new Error('test: blocked pronunciation')):p.call(this)};
    const fetchAsset=globalThis.fetch.bind(globalThis);
    globalThis.fetch=(url,...options)=>unavailable(String(url))?Promise.reject(new Error('test: blocked pronunciation fetch')):fetchAsset(url,...options);
@@ -54,7 +54,7 @@ try{
  assert(!((await a.p.locator('#wordcard').textContent()).includes('abundant')));
  assert.equal(await a.p.locator('.lane-tag').count(),3);
  const requests=await a.p.evaluate(()=>performance.getEntriesByType('resource').map(x=>x.name));
- assert(requests.some(u=>new URL(u).pathname.endsWith('/words/abundant.mp3')),'local audio really loaded');
+ assert(requests.some(u=>new URL(u).pathname.endsWith('/cet-v1/4/abundant.mp3')),'local audio really loaded');
  await close(a);console.log('PASS: local audio plays and English is hidden on a listening gate');
  const b=await setup({id:'abundant.plentiful',reject:true});
  const fallback=await accessQuiz(b,'abundant.plentiful',audioSeed);

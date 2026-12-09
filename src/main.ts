@@ -12,6 +12,7 @@ import { type Word } from './words';
 import { loadCardExample, examplePieces } from './card-examples';
 import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
+import {cetVoiceWord} from './pronunciation';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
 const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=by('screen'),hud=by('hud'), learning=by('learning'), card=by('wordcard'),lanes=by('lanes'), toast=by('toast'), hint=by('runnerhint'), countdown=by('countdown'), powerbox=by('powers'), powerannounce=by('powerannounce'), seasonHud=by('seasonHud'), combo=by('combo'), dailyHud=by('dailyhud');
@@ -61,6 +62,13 @@ const powerRail=new PowerRail(powerbox);
 const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
 const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
 const deck=new AudioDeck();deck.setMix(mix(save),save.sound);
+const cetVoiceWords=new Map<Level,Set<string>>();
+deck.useCETVoices(word=>{
+ const level=save.level;
+ let names=cetVoiceWords.get(level);
+ if(!names){names=new Set(bank(level).map(w=>cetVoiceWord(w.word)));cetVoiceWords.set(level,names)}
+ return names.has(cetVoiceWord(word))?level:undefined;
+});
 const seasonKey='wordrail.departure.v1';
 const routeShort=['春 · 草原','夏 · 海岸','秋 · 针叶林','冬 · 雪山'];
 const routeLong=['春季草原','夏季海岸','秋季针叶林','冬季雪山'];
@@ -74,7 +82,11 @@ const active=new Map<number,{zone:Zone;w:Word;quiz?:NonNullable<ReturnType<Lesso
 const html=(x:string)=>x.replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]!));
 const mark=`<span class="mark" aria-hidden="true"><img draggable="false" alt="" src="${new URL('../favicon.svg',import.meta.url).href}"></span>`;
 const speaker='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 7h3l4-3v10l-4-3H2zM12 6c1 1 1 5 0 6m3-8c2 3 2 7 0 10"/></svg>';
-const spokenPhonetic=(w:Word)=>{const us=deck.phonetic(w);return us?`美音 /${us}/`:w.phonetic?`参考音标 /${w.phonetic}/`:''};
+const spokenPhonetic=(w:Word)=>{
+ const us=deck.phonetic(w);
+ if(deck.usesCETVoice(w)){const ref=w.phonetic||us;return ref?`参考音标 /${ref}/`:''}
+ return us?`美音 /${us}/`:w.phonetic?`参考音标 /${w.phonetic}/`:'';
+};
 const ipa=(w:Word)=>{const label=spokenPhonetic(w);return label?`<small class="ipa">${html(label)}</small>`:''};
 const compare=(w:Word)=>{const related=confusables(w,save.level).slice(0,2);return related.length?`<small class="compare">易混对比：${related.map(v=>html(v.word)+'（'+html(v.meaning)+'）').join(' · ')}</small>`:''};
 const gear='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
