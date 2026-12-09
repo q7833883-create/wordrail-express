@@ -373,7 +373,7 @@ assert.deepEqual(cardRunWords(legacy),[],'old dwell-based queue is not treated a
 console.log('PASS: cards restore, only explicit unfamiliar words enter the bounded run batch, and marks do not alter reviews');
 
 const exampleModule=await import(url(compile('card-examples').replaceAll('import.meta.env.BASE_URL',JSON.stringify('./'))));
-const {exampleShard,loadCardExample}=exampleModule;
+const {exampleShard,loadCardExample,examplePieces}=exampleModule;
 const byId=new Map(WORDS.map(w=>[w.id,w]));
 let coverage=0;
 for(let shard=0;shard<32;shard++){
@@ -401,5 +401,9 @@ assert.equal(sentence.zh,'技术人员每周维护设备。');
 assert.equal(sentence.related,false);
 assert.deepEqual(await loadCardExample('maintain.upkeep'),sentence);
 assert.equal(fetches,1,'bundle fragments are loaded once on demand');
+assert.deepEqual(examplePieces('Settle it; then resettle.','settle').filter(v=>v.target).map(v=>v.text),['Settle']);
+assert.deepEqual(examplePieces('Test C++ today.','C++').filter(v=>v.target).map(v=>v.text),['C++']);
+const settle=await loadCardExample('ec.settle');
+assert.ok(settle.en.includes('settle')&&settle.zh.includes('解决')&&!settle.related);
 globalThis.fetch=originalFetch;
 console.log('PASS: '+coverage+' known-card examples have valid shards, attribution and offline lookup');

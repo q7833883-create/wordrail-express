@@ -9,7 +9,7 @@ import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText} from './world-assets/cinematics';
 import { type Word } from './words';
-import { loadCardExample } from './card-examples';
+import { loadCardExample, examplePieces } from './card-examples';
 import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
@@ -499,15 +499,19 @@ function renderCards(direction=0,autoRead=false){
  const cue=w&&(w.question||w.cue!==w.word+' · '+w.pos)?w.question||w.cue:'';
  screen.innerHTML=`<section class="panel study-panel" aria-labelledby="cards-heading">
   <header class="study-head"><button id="cards-back">站台</button><h2 id="cards-heading">背单词</h2>
-   <details class="card-config"><summary>设置</summary><label><input id="card-chinese" type="checkbox"${chinese?' checked':''}> 直接显示中文释义</label></details></header>
+   <details class="card-config"><summary>设置</summary><label><input id="card-chinese" type="checkbox"${chinese?' checked':''}> 直接显示中文</label></details></header>
   ${w?`<div class="flip-card word-stream" id="swipe-card">
-   <div class="stream-hint"><span>${label} · ${save.vocabularyMode==='hard'?'困难':'普通'} · ${html(w.pos)}</span><span>${cardAt+1} / ${words.length}</span></div>
-   <div class="stream-word"><h3>${html(w.word)}</h3><p class="card-phonetic">${html(spokenPhonetic(w))}</p></div>
-   <button class="hear" id="card-hear" aria-label="${readLabel}">${speaker}</button>
-   <div class="card-flaps"><div class="card-flap"><button class="card-reveal" id="card-reveal" aria-expanded="${chinese}" aria-controls="stream-meaning">${chinese?'收起释义':'显示释义'}</button>
-    <div class="flip-definition" id="stream-meaning" aria-live="polite"${chinese?'':' hidden'}><strong>${html(w.meaning)}</strong></div></div>
-    <div class="card-flap"><button class="card-reveal" id="example-reveal" aria-expanded="false" aria-controls="stream-example">显示例句</button>
-    <div class="card-example" id="stream-example" aria-live="polite" hidden></div></div>
+   <div class="stream-hint"><span>${label} · ${save.vocabularyMode==='hard'?'困难':'普通'}</span><span>${cardAt+1} / ${words.length}</span></div>
+   <div class="stream-word"><h3 lang="en">${html(w.word)}</h3><div class="stream-sound">
+    <p class="card-phonetic">${html(spokenPhonetic(w))}</p><button class="hear" id="card-hear" aria-label="${readLabel}">${speaker}</button></div></div>
+   <div class="stream-gloss"><button class="card-reveal" id="card-reveal" aria-expanded="${chinese}" aria-controls="stream-meaning">${chinese?'收起释义':'显示释义'}</button>
+    <div class="flip-definition" id="stream-meaning" aria-live="polite"${chinese?'':' hidden'}><strong>${html(w.meaning)}</strong></div>
+   </div>
+   <div class="stream-context">
+    <span class="stream-context-label">例句</span>
+    <div class="card-example" id="stream-example" aria-live="polite"><small>正在读取例句…</small></div>
+    <button class="card-reveal" id="example-reveal" aria-expanded="false" aria-controls="stream-example-zh" hidden>显示译文</button>
+    <p class="stream-example-zh" id="stream-example-zh" aria-live="polite" hidden></p>
    </div>
   </div>
   <div class="card-vote"><button id="card-unknown">不认识</button><button id="card-known">认识</button></div>
@@ -518,11 +522,18 @@ function renderCards(direction=0,autoRead=false){
  </section>`;
  by<HTMLInputElement>('card-chinese').onchange=(event)=>{
   save.cardShowChinese=(event.target as HTMLInputElement).checked;persist(save);
-  if(w)setMeaning(save.cardShowChinese);
+  if(w){setMeaning(save.cardShowChinese);setTranslation(save.cardShowChinese)}
  };
  function setMeaning(shown:boolean){
   const def=by('stream-meaning'),button=by<HTMLButtonElement>('card-reveal');
   def.hidden=!shown;button.setAttribute('aria-expanded',String(shown));button.textContent=shown?'收起释义':'显示释义';
+ }
+ function setTranslation(shown:boolean){
+  const translation=by('stream-example-zh'),button=by<HTMLButtonElement>('example-reveal');
+  const available=!!translation.textContent;
+  translation.hidden=!available||!shown;
+  button.hidden=!available;
+  button.setAttribute('aria-expanded',String(available&&shown));button.textContent=available&&shown?'收起译文':'显示译文';
  }
  switchCard=(delta:number)=>{
   if(!w||delta<0&&cardAt===0)return;
@@ -534,18 +545,18 @@ function renderCards(direction=0,autoRead=false){
   deck.hush();renderCards(delta,true);
  };
  if(w){
-  const panel=by('swipe-card'),def=by('stream-meaning'),example=by('stream-example'),exampleButton=by<HTMLButtonElement>('example-reveal');
+  const panel=by('swipe-card'),def=by('stream-meaning'),example=by('stream-example'),translation=by('stream-example-zh');
   by<HTMLButtonElement>('card-reveal').onclick=()=>setMeaning(def.hidden);
-  exampleButton.onclick=async()=>{
-   const showing=example.hidden;
-   example.hidden=!showing;exampleButton.setAttribute('aria-expanded',String(showing));exampleButton.textContent=showing?'收起例句':'显示例句';
-   if(!showing||example.dataset.loaded)return;
-   example.textContent='正在读取例句…';
-   const sentence=await loadCardExample(w.id);
+  by<HTMLButtonElement>('example-reveal').onclick=()=>setTranslation(translation.hidden);
+  // The English sentence is part of the card, not part of its Chinese reveal.
+  void loadCardExample(w.id).then(sentence=>{
    if(!example.isConnected)return;
-   if(sentence){example.dataset.loaded='yes';example.innerHTML=`<p lang="en">${html(sentence.en)}</p>${sentence.zh?`<small>${html(sentence.zh)}</small>`:''}${sentence.related?'<small>用法参考，可能不是本卡义项</small>':''}`;}
-   else{example.innerHTML=cue?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
-  };
+   if(sentence){
+    const en=examplePieces(sentence.en,w.word).map(part=>part.target?`<strong>${html(part.text)}</strong>`:html(part.text)).join('');
+    example.innerHTML=`<p lang="en">${en}</p>${sentence.related?'<small>用法参考，可能不是本卡义项</small>':''}`;
+    translation.textContent=sentence.zh??'';setTranslation(save.cardShowChinese===true);
+   }else{example.innerHTML=cue?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
+  });
   const rate=(mark:CardMark)=>{
    if(!markCard(save,w.id,mark))return;
    cardFeedback=mark==='again'?`${w.word} 已加入`:'';

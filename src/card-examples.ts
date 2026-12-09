@@ -23,3 +23,11 @@ export async function loadCardExample(id:string):Promise<CardExample|undefined>{
   if(Array.isArray(row)&&typeof row[1]==='string')return {en:row[1],zh:row[2]??undefined,related:row[3]===true};
  }catch{shards.delete(index)}
 }
+
+/** Keep the original sentence and emphasize literal whole-word matches only. */
+export function examplePieces(sentence:string,word:string):{text:string;target:boolean}[]{
+ const phrase=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ if(!phrase)return [{text:sentence,target:false}];
+ const match=new RegExp(`(?<![a-z])(${phrase})(?![a-z])`,'gi');
+ return sentence.split(match).map((text,i)=>({text,target:i%2===1})).filter(part=>part.text);
+}

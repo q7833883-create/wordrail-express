@@ -49,8 +49,8 @@ python3 tests/verify_lexicon.py --ecdict /path/to/ecdict.csv --cet-data /path/to
 本包有 **6,626 / 7,324** 张词卡配例句（四级 5,034 / 5,260，六级 6,539 / 7,225）。它不是题门语料，既不替换原有义项也不参与出题。自动筛选尚未逐句人工校对；只匹配到词形、未确认对应释义的句子会标成「用法参考」。无例句时若有搭配，会明确标作搭配。没有使用上述 CETVocabulary 的例句，也没有从任何来源复制音频。
 
 - 5,484 条选自 [Word Atlas contributors（词光）](https://github.com/designfuchen/word-atlas/blob/a0116273219cd826303d0c2e5f485b3b342fb878/CONTENT_LICENSE.md)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名。按词形及现有义项筛选并重新索引，仅使用英句和原有译文，未改句子原文。原数据由其项目生成、未逐条人工审校。
-- 1,130 条补充英文选自 [Tatoeba 英语 CC0 子集](https://tatoeba.org/en/downloads)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，保留原句编号。该部分不自动生成中文翻译。
-- 12 条常用词义例句为本项目编写。
+- 1,129 条补充英文选自 [Tatoeba 英语 CC0 子集](https://tatoeba.org/en/downloads)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，保留原句编号。该部分不自动生成中文翻译。
+- 13 条常用词义例句为本项目编写。
 
 复现：将本仓库词库导出为 JSON，指定两个固定输入，然后运行筛选脚本：
 
