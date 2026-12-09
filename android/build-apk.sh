@@ -22,7 +22,7 @@ test -s dist/audio/us-v1/142.bin
 mkdir -p "$work"/{assets/www,classes,dex,res/values} android-out
 cp -R dist/. "$work/assets/www/"
 cp -R android/res/. "$work/res/"
-printf '<resources><string name="app_name">%s</string></resources>\n' "$label" > "$work/res/values/app.xml"
+printf '<resources><string name="app_name">%s</string><string name="update_authority">%s.updates</string></resources>\n' "$label" "$app_id" > "$work/res/values/app.xml"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest android/AndroidManifest.xml "$work/res.zip" \
   -A "$work/assets" --rename-manifest-package "$app_id" --min-sdk-version 23 --target-sdk-version 35 \

@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final Pattern RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
     private WebView web;
+    private AppUpdates updates;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,7 +56,9 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(web);
+        updates = new AppUpdates(this, web);
         if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/index.html");
+        updates.check();
     }
 
     private static boolean local(Uri url) {
@@ -147,8 +150,12 @@ public final class MainActivity extends Activity {
         return textAsset(p) ? "text/plain" : "application/octet-stream";
     }
 
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onPause() { updates.setForeground(false); web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); updates.setForeground(true); }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AppUpdates.INSTALL_PERMISSION) updates.permissionResult();
+    }
     @Override protected void onSaveInstanceState(Bundle state) { web.saveState(state); super.onSaveInstanceState(state); }
     @Override public void onBackPressed() {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
