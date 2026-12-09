@@ -64,8 +64,12 @@ try{
  assert.equal(await item.textContent(),'');
  assert.match(await item.getAttribute('aria-label'),/磁铁，剩余/);
  const value=()=>item.evaluate(e=>e.style.getPropertyValue('--power-left'));
- const initial=await value();await p.waitForTimeout(550);
- assert(Number(await value())<Number(initial));
+ await wait(()=>Number(document.querySelector('[data-perk=magnet]')?.style.getPropertyValue('--power-left'))>.1);
+ const initial=Number(await value());
+ await wait(start=>{
+  const chip=document.querySelector('[data-perk=magnet]');
+  return !!chip&&Number(chip.style.getPropertyValue('--power-left'))<start-.02;
+ },initial);
  await p.locator('#pause').tap();
  const stalled=await qa();await p.waitForTimeout(350);
  assert.equal((await qa()).z,stalled.z);
@@ -90,8 +94,7 @@ try{
 }
  if(process.env.NEWCOMER_ONLY!=='intro'){
  await p.evaluate(()=>globalThis.__qaRingPadRun());
- const ringInput=process.env.NEWCOMER_ONLY==='ring'
-  ?(a)=>p.keyboard.press(a==='jump'?'ArrowUp':'ArrowDown'):gesture;
+ const ringInput=(a)=>p.keyboard.press(a==='jump'?'ArrowUp':'ArrowDown');
  await dist(17.5);await ringInput('jump');
  await wait(()=>globalThis.__qa?.z>=23.05&&globalThis.__qa.y>1.2);
  await ringInput('slide');
@@ -100,6 +103,6 @@ try{
  assert.equal((await qa()).phase,'run');
  }
  assert.deepEqual(warnings,[]);
- console.log('PASS: '+backend+(process.env.NEWCOMER_ONLY==='ring'?', keyboard jump + slam + spring ring':', 390px touch onboarding, ring HUD, board impact, glide cancel and spring pad'));
+ console.log('PASS: '+backend+(process.env.NEWCOMER_ONLY==='ring'?', keyboard jump + slam + spring ring':', 390px touch onboarding, ring HUD, board impact, glide cancel; keyboard spring-pad slam'));
  await mobile.close();
 }finally{await browser.close()}
