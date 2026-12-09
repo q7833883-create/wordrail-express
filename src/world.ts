@@ -119,7 +119,7 @@ export class World {
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();surfSidings(spurs,r);for(const e of r.entities){
    if(e.appearsAt!==undefined&&r.z<e.appearsAt)continue;
-   if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX);continue}
+   if(e.surf){const z=e.z-r.z,L=e.length??1;if(z+L*.5>=-9&&z-L*.5<=136)surfObject(spurs,e,z,r.elapsed,reduced,cameraX,r.surf);continue}
    const z=e.z-r.z, L=e.length??1;if(z+L*.5<-3.7||z-L*.5>136)continue;
    switch(e.kind){case 'train':train(draw,e.x,z,e.y,L,e.variant??0,!!e.incoming);
     if(e.incoming)fx.headlight(e.x,z-L*.5,e.y,r.z>=e.incoming.start);

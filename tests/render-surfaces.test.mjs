@@ -29,11 +29,26 @@ try{
  const ink={blocks:[],faces:[],block(...v){this.blocks.push(v)},face(...v){this.faces.push(v)}};
  const e={kind:'train',id:1,surf:'red-deck',x:5.25,y:-.096,z:34,length:33};
  surfObject(ink,e,20,.09,true,5.25);
- const deck=ink.blocks.find(([x,y,z,w,h,l])=>x===e.x&&z===20&&l===e.length&&Math.abs(y+h-(e.y+RAIL.roof))<1e-8);
- assert(deck&&deck[3]===RAIL.roofHalfWidth*2,'shared deck uses the world-space collision span and suspension');
- for(const [,a,b,c,d,,paint] of ink.faces){
-   if([a,b,c,d].every(p=>p?.[1]===e.y+RAIL.roof))assert(paint,'coplanar deck decoration cannot write depth');
- }
+ const tolerance=1e-7, roof=e.y+RAIL.roof;
+ const spans=ink.faces.flatMap(([,a,b,c,d,,paint])=>{
+   const corners=[a,b,c,d];
+   if(!d||paint||!corners.every(pt=>Math.abs(pt[1]-roof)<tolerance))return [];
+   const xs=corners.map(pt=>pt[0]),zs=corners.map(pt=>pt[2]);
+   if(Math.abs(Math.max(...xs)-Math.min(...xs)-RAIL.roofHalfWidth*2)>tolerance)return [];
+   return [[Math.min(...zs),Math.max(...zs)]];
+ }).sort((a,b)=>a[0]-b[0]);
+ assert(spans.length>=7,'three separate wagons and flush gangway plates');
+ let reached=20-e.length/2;
+ for(const [from,to] of spans){assert(Math.abs(from-reached)<tolerance,'no visible or physical hole at a coupler');reached=to;}
+ assert(Math.abs(reached-(20+e.length/2))<tolerance);
+ const {SURF_RAIL_TOP,SURF_GAUGE,railPoint}=await vite.ssrLoadModule('/src/world-assets/surf-rolling-stock.ts');
+ const {surfRailX}=await vite.ssrLoadModule('/src/surf.ts');
+ const tread=ink.faces.flatMap(f=>f.slice(1,4)).filter(pt=>pt&&Math.abs(pt[1]-SURF_RAIL_TOP)<tolerance);
+ assert(tread.length>0,'wheel treads physically reach the head of the rails during suspension travel');
+ const left=railPoint('red',50,-SURF_GAUGE,SURF_RAIL_TOP,30);
+ const right=railPoint('red',50,SURF_GAUGE,SURF_RAIL_TOP,30);
+ assert(Math.abs((left[0]+right[0])*.5-surfRailX('red',50))<tolerance);
+ assert(Math.abs(Math.hypot(right[0]-left[0],right[2]-left[2])-2*SURF_GAUGE)<tolerance);
  ink.blocks.length=0;ink.faces.length=0;
  const ramp={...e,kind:'ramp',surf:'exit',endX:2.6,z:28,length:16};
  surfObject(ink,ramp,28,.09,true,5.25);

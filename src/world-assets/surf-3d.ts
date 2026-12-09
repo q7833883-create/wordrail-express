@@ -3,8 +3,8 @@ import type {Builder} from './models';
 import type {SurfPainter,SurfPoint,SurfSide} from './surf-track';
 
 class SurfStream{
- private readonly positions=new T.BufferAttribute(new Float32Array(3*3*1160),3).setUsage(T.DynamicDrawUsage);
- private readonly colors=new T.BufferAttribute(new Float32Array(3*3*1160),3).setUsage(T.DynamicDrawUsage);
+ private readonly positions=new T.BufferAttribute(new Float32Array(3*3*2550),3).setUsage(T.DynamicDrawUsage);
+ private readonly colors=new T.BufferAttribute(new Float32Array(3*3*2550),3).setUsage(T.DynamicDrawUsage);
  private readonly geo=new T.BufferGeometry();
  private readonly mesh:T.Mesh;
  private readonly tint=new T.Color();

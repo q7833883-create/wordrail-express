@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {Runner} from '../runner';
 import {TERRAIN_CELL} from './seasons';
-import {SURF_SPUR_END,surfGroundY,surfHidesProp} from './surf-track';
+import {SURF_SPUR_END,SURF_SPUR_START,surfGroundY,surfHidesProp} from './surf-track';
 
 type Edit={origin:number;start:number;undo:()=>void};
 /** Carve only the siding's active landscape cells. Heights and instances
@@ -16,7 +16,7 @@ export class SurfTerrain{
    // The environment scrolls by signed scene metres. The reconstructed
    // world origin is stable while the cell stays in the same ring slot.
    const origin=Math.round(r.z-g.position.z);
-   const usable=g.parent&&origin+TERRAIN_CELL>=s.start-9&&origin<=s.start+SURF_SPUR_END+12;
+   const usable=g.parent&&origin+TERRAIN_CELL>=s.start+SURF_SPUR_START-12&&origin<=s.start+SURF_SPUR_END+12;
    const edit=this.edited.get(g);
    if(usable&&edit&&edit.origin===origin&&edit.start===s.start)continue;
    if(edit){edit.undo();this.edited.delete(g)}

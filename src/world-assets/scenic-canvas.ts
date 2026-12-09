@@ -182,7 +182,7 @@ export class ScenicCanvas{
  }
  for(const sg of [-1,1]){
   this.poly('#c3bda1',this.p(sg*4.38,-.03,a),this.p(sg*4.71,-.03,a),this.p(sg*4.71,-.03,e),this.p(sg*4.38,-.03,e));
-  for(let k=13;k>=0;k--){const s=k*16-r.z%16,abs=r.z+s;if(s>-3&&!(sg>0&&r.surf&&abs>=r.surf.start&&abs<r.surf.end+22)){this.box(sg*4.78,-.27,s,.14,.71,.15,'#566b69','#d9e0c9','#546b69');this.box(sg*4.78,.372,s,.145,.113,.155,'#e4e7c8','#f3f3d2','#b6c2ab')}}
+  for(let k=13;k>=0;k--){const s=k*16-r.z%16,abs=r.z+s;if(s>-3&&!(sg>0&&r.surf&&abs>=r.surf.start-84&&abs<r.surf.end+54)){this.box(sg*4.78,-.27,s,.14,.71,.15,'#566b69','#d9e0c9','#546b69');this.box(sg*4.78,.372,s,.145,.113,.155,'#e4e7c8','#f3f3d2','#b6c2ab')}}
  }
  surfSidings(this.surfCanvas,r);
  const es=this.visibleEntities;es.length=0;
@@ -193,7 +193,7 @@ export class ScenicCanvas{
  let stationed=m!=='sign'||physicalGate< -3||physicalGate>136;
  const drawStation=()=>{for(const sg of [-1,1])this.box(sg*4,0,physicalGate,.28,3.72,.28,'#426e61','#d9c66d','#3d6c61')};
  for(const e of es){if(!stationed&&e.z-r.z<physicalGate){drawStation();stationed=true}const x=e.x,z=e.z-r.z,L=e.length??1;
- if(e.surf){surfObject(this.surfCanvas,e,z,t,reduced,this.cx);continue}
+ if(e.surf){surfObject(this.surfCanvas,e,z,t,reduced,this.cx,r.surf);continue}
  if(e.kind==='train'){
   const [cream,roof,jacket,brass,glass]=coachColors[e.incoming?3:Math.abs(e.variant??0)%3];
   const nose=z-L*.5,tail=z+L*.5,face=nose-.075,half=TRAIN_WIDTH*.5,near=nose<42;
