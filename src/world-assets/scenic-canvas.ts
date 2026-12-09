@@ -194,7 +194,12 @@ export class ScenicCanvas{
   }
  }
  else if(e.kind==='ramp'){const dir=e.variant===2?-1:1,n=z-L/2*dir,f=z+L/2*dir;this.poly('#78988b',this.p(x-1.14,0,n),this.p(x+1.14,0,n),this.p(x+1.14,2.55,f),this.p(x-1.14,2.55,f));for(const sg of [-1,1])this.line('#efb643',3,this.p(x+sg*1.06,.03,n),this.p(x+sg*1.06,2.58,f));for(let i=1;i<=6;i++){const u=i/7;this.line('#9aab99',1.3,this.p(x-.95,2.55*u,n+(f-n)*u),this.p(x+.95,2.55*u,n+(f-n)*u))}}
- else if(e.kind==='bar'||e.kind==='hurdle'){const tall=e.kind==='bar',ht=tall?1.16:.40;for(const sg of [-1,1])this.box(x+sg*.88,0,z,.12,ht+.14,.18,'#495e58','#b2bf9c','#667970');this.box(x,ht,z,2.05,tall?.93:.45,.32,tall?'#efb64a':'#f4ddaa','#f5c265','#927761');for(let i=-2;i<=2;i++)this.line(tall?'#595e4d':'#d67645',Math.max(1,this.f*.12/(z+this.d)),this.p(x+i*.34-.08,ht+.08,z-.17),this.p(x+i*.34+.08,ht+(tall?.75:.38),z-.17))}
+ else if(e.kind==='bar'||e.kind==='hurdle'){if(e.kind==='hurdle'&&e.variant===8){
+  this.box(x,.02,z-3,.12,.06,5,'#199e98','#55c9ba','#23796f');
+  this.box(x,.02,z-6,1.86,.14,2,'#199e98','#55c9ba','#23796f');
+  this.box(x,.17,z-6,1.25,.04,.28,'#ffdf83','#ffdf83','#c59858');
+  this.box(x,.86,z,1.8,.12,.24,'#199e98','#55c9ba','#23796f');
+ }const tall=e.kind==='bar',ht=tall?1.16:.40;for(const sg of [-1,1])this.box(x+sg*.88,0,z,.12,ht+.14,.18,'#495e58','#b2bf9c','#667970');this.box(x,ht,z,2.05,tall?.93:.45,.32,tall?'#efb64a':'#f4ddaa','#f5c265','#927761');for(let i=-2;i<=2;i++)this.line(tall?'#595e4d':'#d67645',Math.max(1,this.f*.12/(z+this.d)),this.p(x+i*.34-.08,ht+.08,z-.17),this.p(x+i*.34+.08,ht+(tall?.75:.38),z-.17))}
  else if(e.kind==='coin'){
   const p=this.p(x,e.y+.038*Math.sin(t*3+z*.1),z),rad=Math.max(.67,this.f*(COIN_DIAMETER*.5)/(z+this.d)),wv=.93-.19*Math.abs(Math.sin(t*3.2+e.z*.14));
   g.fillStyle='#9d4b1a';g.beginPath();g.ellipse(p.x,p.y,rad*wv,rad*1.03,0,0,2*Math.PI);g.fill();

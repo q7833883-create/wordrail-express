@@ -267,6 +267,13 @@ export class Runner {
   roofs=0;roofGapCrossings=0;lastHit='';lastCoinTime=-100;lastHitTime=-100;roofLandedAt=-100;
   entities:Entity[]=[];zones:Zone[]=[];sections:SectionInfo[]=[];
   seed:number;training:boolean;
+  featherTicket=false;
+  mintStamp=false;
+  grantStudyPrize(correctCount:number){
+    if(correctCount<=0||correctCount%2!==0)return;
+    if(correctCount%4===2)this.featherTicket=true;
+    else this.mintStamp=true;
+  }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;shield=false;lastPower:PowerEvent|null=null;
   teacherUntil=0;teacherPursuits=0;lastWall:WallContact|null=null;
   private wallSerial=0;private wallIntent:-1|0|1=0;private reviveGraceUntil=0;
@@ -307,6 +314,10 @@ export class Runner {
     if(a==='jump'){
       this.jumpBuffer=.135;
       if(this.grounded||this.coyote>0)this.jumpNow();
+      else if(this.featherTicket){
+        this.featherTicket=false;
+        this.jumpNow();
+      }
     }else if(a==='slide'){
       this.jumpBuffer=0;
       if(this.grounded){
@@ -412,6 +423,8 @@ export class Runner {
     for(const s of d.solids){
       const center=start+(s.from+s.to)*.5;
       const e=this.add(s.kind,LX[s.lane],center,0,s.to-s.from,s.variant,s.toward?showTraffic:undefined);
+      // Keep the plate and barrier inside the same obstacle section.
+      if(s.kind==='hurdle'&&s.from>=9)e.variant=8;
       if(s.toward)e.incoming={speed:s.toward,start,initialZ:center};
     }
     // The ordinary ribbon remains beyond the entire preceding quiz corridor,
@@ -635,6 +648,14 @@ export class Runner {
     for(let i=this.entities.length-1;i>=0;i--){
       const e=this.entities[i] as Live,len=e.length??0,near=e.z-len*.5,far=e.z+len*.5;
       if(far<this.z-16){this.removeAt(i);continue;}
+      if(e.kind==='hurdle'&&e.variant===8&&!inQuiz){
+        const plateZ=e.z-6;
+        const onPlate=Math.abs(this.x-e.x)<1.05&&this.grounded&&this.y<.2&&this.slideTime>0;
+        const magneticReach=magnet&&Math.abs(this.x-e.x)<3;
+        if(oldZ<plateZ+1&&this.z>=plateZ-1&&(onPlate||magneticReach)){
+          e.kind='coin';e.variant=0;e.y=.94;
+        }
+      }
       if(e.kind==='coin'){
         if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2))continue;
         const dz=e.z-this.z;
@@ -647,6 +668,10 @@ export class Runner {
         // 1.12 m < the 1.30 m lane half-width, so no passive adjacent pickup.
         if(sweptPickup(e,oldX,oldY,oldZ,x1,y1,this.z,1.12,lead,tail,foot,reach)){
           this.coins+=this.doubleUntil>this.elapsed?2:1;this.coinPicks++;
+          if(this.mintStamp&&this.slideTime>0){
+            this.mintStamp=false;
+            this.coins+=5;
+          }
           this.lastCoinTime=this.elapsed;this.removeAt(i);
         }
         continue;

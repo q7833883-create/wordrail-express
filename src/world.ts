@@ -113,7 +113,14 @@ export class World {
     if(e.incoming)fx.headlight(e.x,z-L*.5,e.y,r.z>=e.incoming.start);
     break;
    case 'ramp':ramp(draw,e.x,z,e.y,L,e.variant===2);break;
-   case 'hurdle':hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
+   case 'hurdle':
+    if(e.variant===8){
+     draw.add('box',0x1a9f98,e.x,.09,z-6,1.86,.16,2);
+     draw.add('box',0xffdf83,e.x,.18,z-6,1.25,.04,.28);
+     draw.add('box',0x1a9f98,e.x,.04,z-3,.12,.07,5);
+     draw.add('box',0x1a9f98,e.x,.90,z,1.8,.12,.24);
+    }
+    hurdle(draw,e.x,z,e.y);break;case 'bar':bar(draw,e.x,z,e.y);break;
    case 'coin':coin(draw,e.x,z,e.y+.055*Math.sin(r.elapsed*3.1+e.id),r.elapsed);break;
    case 'power':power(draw,e.x,z,e.y,e.variant??0,r.elapsed);break;
    case 'letter':fx.pickup(letterGlyph(reel.letters,e.variant??0),e.x,e.y,z,r.elapsed);break;
