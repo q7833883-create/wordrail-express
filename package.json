@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -30,6 +30,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@cloudbase/js-sdk": "3.11.3",
     "@types/three": "0.187.0",
     "three": "0.187.0",
     "typescript": "5.9.3",

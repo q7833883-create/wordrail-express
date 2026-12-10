@@ -17,3 +17,7 @@ android-out/
 /public/audio/cet-v1/
 /public/audio/.cet-v1-stage-*/
 /.cache/cet-voice/
+
+# Optional public client config; never add CloudBase management credentials.
+.env.local
+.env.*.local

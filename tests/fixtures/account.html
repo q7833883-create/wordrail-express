@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><main id="screen"><button id="open">账号登录</button></main>
+<script type="module">
+import {openAccount} from '../../src/account-view.ts';
+let player = null;
+window.accountCheck = { sent: 0, provider: 0, allow: true, signedOut: 0 };
+const trigger = document.getElementById('open');
+trigger.addEventListener('click', () => openAccount(trigger, {
+  async current() { return player },
+  async requestCode(email) {
+    window.accountCheck.sent++;
+    if (!window.accountCheck.allow) throw Error();
+    return async code => {
+      if (code !== '123456') throw Error();
+      return player = {id:'test-player',label:email};
+    };
+  },
+  async github() { window.accountCheck.provider++; throw Error() },
+  async signOut() { window.accountCheck.signedOut++; player = null },
+}, true));
+</script></html>

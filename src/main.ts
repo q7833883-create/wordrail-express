@@ -1,5 +1,8 @@
 import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,redeemBoardPaint,equipBoardPaint,type BoardPaint,type BoardPaintId} from './board-shop';
 import './style.css';
+import {accountClient,accountEnabled,githubEnabled,resumeAccountCallback} from './cloud-account';
+import {openAccount} from './account-view';
+resumeAccountCallback();
 import { Runner,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
 import { SURF } from './surf';
@@ -221,7 +224,13 @@ function settings(back:()=>void){
   save.graphics=graphicsMode(b.dataset.graphics);persist(save);world?.setGraphicsMode(save.graphics);deck.click();
   screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
  });
- by<HTMLButtonElement>('done').onclick=()=>{deck.click();back()};
+ const done=by<HTMLButtonElement>('done');
+ if(accountEnabled&&back===splash){
+  const account=document.createElement('button');account.className='secondary';account.textContent='账号登录';
+  account.setAttribute('aria-haspopup','dialog');account.onclick=()=>openAccount(account,accountClient,githubEnabled);
+  done.before(account);
+ }
+ done.onclick=()=>{deck.click();back()};
  settingsBack=back;
 }
 let settingsBack:(()=>void)|undefined;
@@ -777,7 +786,7 @@ function action(k:Action){
  if(k==='jump'&&grounded&&r.springBoostAt!==r.elapsed)deck.jump();
  else if((k==='left'||k==='right')&&r.targetLane!==lane)deck.swoosh(k==='left'?-1:1);
 }
-document.addEventListener('keydown',e=>{const key=e.key.length===1?e.key.toLowerCase():e.key;
+document.addEventListener('keydown',e=>{if(by<HTMLDialogElement>('account-dialog')?.open)return;const key=e.key.length===1?e.key.toLowerCase():e.key;
  if(phase==='revive'){
   if(key==='Escape'){e.preventDefault();revive=undefined;end();return}
   if(e.repeat)return;
