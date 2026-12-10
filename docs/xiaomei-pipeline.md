@@ -61,3 +61,19 @@ node tools/retarget-xiaomei.mjs base.glb /path/to/AnimationLibrary_Godot_Standar
 blender -b --factory-startup --python-exit-code 1 --python tools/texture-xiaomei.py -- animated.glb reference/views/front.png src/assets/character/runner.glb output/textures
 node --experimental-strip-types tools/check-runner-asset.mjs
 ```
+
+## 1.16.23 体态与材质校正
+
+以 1.16.22 的 GLB 为输入，不重绑骨骼、不重定向动画。按下列顺序处理底色与可见网格，最后校验九段动作、三套皮肤和原有网格面数：
+
+```sh
+python tools/finish-xiaomei-colors.py runner-1.16.22.glb runner-colors.glb
+python tools/refine-xiaomei-silhouette.py runner-colors.glb runner-shaped.glb
+node --experimental-strip-types tools/check-runner-asset.mjs runner-shaped.glb
+```
+
+两个 Python 脚本用于离线资产制作，不增加运行时依赖。前者需 Pillow 和 NumPy，后者需 NumPy。体态处理只写顶点位置、法线和相应包围盒：头部与头发一起调整；躯干与服装共用轮廓；下移裤裆和胯部网格来缩短腿的视觉比例，不改髋膝踝骨段或脚底接触点。原有动画轨道、蒙皮权重、UV、发光图与游戏判定保留。
+
+固定顶点取样：正脸同一组点宽 +9.0%，可见腿内侧长 −6.4%，肩宽 +4.4%，腰周 −11.2%。从靴底到发冠、用下颏到发冠计一头，得到约 7.37 个头高；这不是改动腿骨长度。三套服装网格彼此一致。
+
+当前纹理以既有 2048² 正脸/眨眼投影为底图；没有把游戏截图当成三视图，也没有改脸部 alpha。原始正、侧、背三视图和头像 Blender 文件未随仓库提供，拿到原始文件后才可完成源图重投影和颈部拓扑接合。现有修订按原 UV 提亮皮肤、收实黑发和背心、还原蓝牛仔，并以同一物理高度重画左右袜纹。2K 底图保留，原法线、粗糙度和发光图逐字节保留。
