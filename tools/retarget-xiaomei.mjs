@@ -75,6 +75,44 @@ hips.traverse(node=>{
 assert(chains.length>=22,'Missing motion skeleton joints');
 tpose.stop();
 const sides=['Left','Right'];
+const arms=sides.map(side=>{
+ const upper=chains.find(joint=>nameOf(joint.node)===side+'Arm');
+ const lower=chains.find(joint=>nameOf(joint.node)===side+'ForeArm');
+ const normal=upper.direction.clone().cross(lower.direction).normalize();
+ return {side,upper,lower,normal};
+});
+
+function axes(direction,normal){
+ const across=normal.clone().cross(direction).normalize();
+ return q().setFromRotationMatrix(new T.Matrix4().makeBasis(direction,across,normal));
+}
+function armPose(name,progress){
+ const result=new Map();
+ for(const {side,upper,lower,normal:bindNormal} of arms){
+  const sign=side==='Left'?1:-1;
+  const axis=position(lower.src).sub(position(upper.src)).normalize();
+  const fore=position(sourceOf(lower.end)).sub(position(lower.src)).normalize();
+  let flex=T.MathUtils.clamp(axis.angleTo(fore),.20,1.95);
+  if(name==='run'){
+   const swing=-.16-sign*.40*Math.cos(progress*Math.PI*2);
+   axis.set(sign*.16,-Math.cos(swing),Math.sin(swing)).normalize();
+   flex=1.45-swing*.36;
+  }else if(name==='fly'||name==='jump'||name==='land'){
+   axis.lerp(v().set(sign*.24,-.78,.52).normalize(),.45).normalize();
+  }
+  const forward=v().set(-sign*.17,0,1);
+  const normal=axis.clone().cross(forward).normalize();
+  const bend=normal.clone().cross(axis).normalize();
+  const lowerAxis=axis.clone().multiplyScalar(Math.cos(flex)).addScaledVector(bend,Math.sin(flex)).normalize();
+  // Both bones use the same bend plane. Keeping the bind plane as a reference
+  // also preserves axial roll from shoulder to wrist during the swing.
+  for(const [joint,direction] of [[upper,axis],[lower,lowerAxis]]){
+   const orientation=axes(direction,normal).multiply(axes(joint.direction,bindNormal).invert());
+   result.set(joint.node,orientation.multiply(joint.bindWorld));
+  }
+ }
+ return result;
+}
 const soles=scene=>sides.flatMap((side,i)=>{
  const glb=scene===target;
  const foot=scene.getObjectByName(glb?'mixamorig'+side+'Foot':'DEF-foot'+(i?'R':'L'));
@@ -131,27 +169,15 @@ for(const [name,config] of Object.entries(clipNames)){
   // is needed for the braking, landing and skate poses.
   hips.position.z+=T.MathUtils.clamp((sourcePosition.z-sourceRoot.z)*.56,-.16,.10);
   hips.position.y+=(sourcePosition.y-sourceRoot.y)*(name==='jump'||name==='fly'?.30:.72);
-  const world=new Map();
-  for(const joint of chains){
-   const {node,src,end,direction,bindWorld,restRotation}=joint;
+  const world=new Map(),armRotations=armPose(name,progress);
+  for(const {node,src,bindWorld,restRotation} of chains){
    const key=nameOf(node);
    const parent=world.get(node.parent)??rotation(node.parent);
    const desired=rotation(src).multiply(restRotation);
-   if(/^(Left|Right)(Arm|ForeArm)$/.test(key)){
-    const side=key.startsWith('Left')?1:-1;
-    const upper=!key.endsWith('ForeArm');
-    const aim=position(sourceOf(end)).sub(position(src)).normalize();
-    if(name==='run'){
-     const stride=Math.cos(progress*Math.PI*2);
-     const swing=-.16-side*.40*stride;
-     // Drive the shoulder opposite the forward leg. Keep elbow flexion in
-     // the sagittal plane so the wrist passes beside the hip and ribs.
-     const angle=upper?swing:1.54+swing*.48;
-     aim.set(side*(upper?.14:-.06),-Math.cos(angle),Math.sin(angle)).normalize();
-    }else if(name==='fly'||name==='jump'||name==='land'){
-     aim.lerp(v().set(side*.24,-.78,.52).normalize(),upper?.38:.23).normalize();
-    }
-    desired.copy(q().setFromUnitVectors(direction,aim).multiply(bindWorld));
+   if(armRotations.has(node)){
+    desired.copy(armRotations.get(node));
+   }else if(key.endsWith('Shoulder')){
+    desired.slerp(parent.clone().multiply(bind.get(node)),.88);
    }else if(/^(Left|Right)Hand/.test(key)){
     // Retain the relaxed wrist and finger alignment of the fitted mesh.
     desired.copy(parent).multiply(bind.get(node));
@@ -177,7 +203,7 @@ for(const [name,config] of Object.entries(clipNames)){
    // Keep the knee bend shallower than the source's full squat.
    for(const {node} of chains){
     if(i===0)landingStart.set(node,node.quaternion.clone());
-    if(/(?:Hips|Spine[0-9]?|UpLeg|Leg|Foot|Arm)$/.test(node.name))node.quaternion.slerp(landingStart.get(node),.46);
+    if(/(?:Hips|Spine[0-9]?|UpLeg|Leg|Foot)$/.test(node.name))node.quaternion.slerp(landingStart.get(node),.46);
    }
   }
   if(config.floor){

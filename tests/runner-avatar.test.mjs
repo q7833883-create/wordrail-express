@@ -38,6 +38,15 @@ async function checkLimbSkinning(){
    });
   }
  }
+ const arms=['Left','Right'].map(side=>{
+  const [upper,lower,wrist]=['Arm','ForeArm','Hand'].map(part=>scene.getObjectByName('mixamorig'+side+part));
+  const at=joint=>joint.getWorldPosition(new T.Vector3());
+  const elbow=at(lower);
+  const normal=elbow.clone().sub(at(upper)).cross(at(wrist).sub(elbow)).normalize();
+  return [upper,lower].map(joint=>({
+   joint,axis:normal.clone().applyQuaternion(joint.getWorldQuaternion(new T.Quaternion()).invert()),
+  }));
+ });
  const mixer=new T.AnimationMixer(scene);
  for(const name of ['run','land','slide']){
   const clip=T.AnimationClip.findByName(animations,name);
@@ -45,6 +54,10 @@ async function checkLimbSkinning(){
   for(const phase of [.08,.29,.52,.77]){
    mixer.setTime(clip.duration*phase);
    scene.updateMatrixWorld(true);
+   for(const pair of arms){
+    const [upper,lower]=pair.map(({joint,axis})=>axis.clone().applyQuaternion(joint.getWorldQuaternion(new T.Quaternion())));
+    assert(upper.dot(lower)>.995,name+' twisted the upper arm against the forearm');
+   }
    for(const {mesh,a,b,position,distance} of samples){
     const current=mesh.applyBoneTransform(a,position(a)).distanceTo(mesh.applyBoneTransform(b,position(b)));
     assert(Math.abs(current-distance)<.001,name+' distorted a rigid limb segment');
