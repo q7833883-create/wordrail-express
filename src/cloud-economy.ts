@@ -35,17 +35,17 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  const unstored=new Map<string,Event>();
  let requests=Promise.resolve<unknown>(undefined);
  const key=(owner:string)=>'wordrail.sync.economy.v1.'+encodeURIComponent(owner)+'.';
- // Account and tab scope match the login session. The Android game has one WebView.
- const receiptStorage=()=>import.meta.env.MODE==='android'?localStorage:sessionStorage;
  const receiptKey=(active:string,kind:RunItem)=>key(active)+'run-item.'+kind;
  function readReceipt(active:string,kind:RunItem):RunReceipt|undefined{
-  try{return JSON.parse(receiptStorage().getItem(receiptKey(active,kind))??'null')??undefined}catch{return undefined}
+  const k=receiptKey(active,kind);
+  try{return JSON.parse(localStorage.getItem(k)??sessionStorage.getItem(k)??'null')??undefined}catch{return undefined}
  }
  function writeReceipt(active:string,kind:RunItem,receipt?:RunReceipt){
   if(active===owner)runReceipts[kind]=receipt;
   try{
-   const storage=receiptStorage(),k=receiptKey(active,kind);
-   if(receipt)storage.setItem(k,JSON.stringify(receipt));else storage.removeItem(k);
+   const k=receiptKey(active,kind);
+   if(receipt)localStorage.setItem(k,JSON.stringify(receipt));else localStorage.removeItem(k);
+   sessionStorage.removeItem(k);
   }catch{/* session still owns the in-memory receipt */}
  }
  function events(owner:string){
@@ -198,11 +198,16 @@ export function createCloudEconomy(save:Save,wake:()=>void){
    }catch{/* retry on a later preparation window */}
    finally{pass.checking=false}
   },
-  takePreparedItem(kind:RunItem){
+  queueRunItem(kind:RunItem){
+   const active=owner,receipt=runReceipts[kind];
+   if(!active||receipt?.delivered)return false;
+   if(receipt?.ready){writeReceipt(active,kind);return true;}
    const pass=reservations[kind];
-   if(!owner||!navigator.onLine||runReceipts[kind]||!pass||pass.until<=performance.now())return false;
-   writeReceipt(owner,kind,{id:pass.id,ready:false,delivered:true});
+   if(!receipt&&!ticketCount(save,kind))return false;
+   const id=receipt?.id??pass?.id??crypto.randomUUID();
+   writeReceipt(active,kind,{id,ready:false,delivered:true});
    delete reservations[kind];
+   wake();
    return true;
   },
   releasePreparedItems(){
@@ -219,11 +224,9 @@ export function createCloudEconomy(save:Save,wake:()=>void){
     if(receipt?.delivered)await sync(`use-${kind}`,undefined,undefined,undefined,receipt.id);
    }
   },
-  runItemStatus(kind:RunItem){const receipt=runReceipts[kind];return receipt?receipt.ready?'ready':'retry':undefined},
-  claimRunItem(kind:RunItem){
-   if(!owner||!runReceipts[kind]?.ready)return false;
-   writeReceipt(owner,kind);
-   return true;
+  runItemStatus(kind:RunItem){
+   const receipt=runReceipts[kind];
+   return receipt?.delivered?'pending':receipt?.ready?'ready':receipt?'retry':undefined;
   },
   earn(amount:number){const id=crypto.randomUUID();return record(id,{credit:{id,amount}})},
   answer(day:string,correct:boolean,fresh:boolean){const id=crypto.randomUUID();record(id,{answer:{id,day,correct,fresh}})},

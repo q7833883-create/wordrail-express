@@ -15,6 +15,7 @@ export type Save={level:Level;sound:boolean;intro:boolean;best:number;bestScore?
  graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;prodigy?:boolean;streakDays?:number;lastGoalDay?:string;bank?:number;boardPaint?:BoardPaintId;boardPaints?:BoardPaintId[];featherTickets?:number;boardPasses?:number;epicMisses?:number;legendMisses?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
+const CARD_MISS_DELAY=10*60_000,CARD_RECALL_DELAY=2*60*60_000;
 export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});
 export function load():Save{
  const defaults:Save={level:'4',sound:true,intro:false,best:0,records:{},vocabularyMode:'normal'};
@@ -99,7 +100,7 @@ export function see(w:Word,s:Save,t=Date.now()){
 }
 export type RecallEvidence={remaining:number;seconds:number};
 export const recallRating=(e?:RecallEvidence)=>!e?'normal':e.remaining>.55?'easy':e.remaining<.20?'hard':'normal';
-export function logAnswer(w:Word,s:Save,success:boolean,t=Date.now(),guided=false,evidence?:RecallEvidence){
+export function logAnswer(w:Word,s:Save,success:boolean,t=Date.now(),guided=false,evidence?:RecallEvidence,carried=false){
  const r=s.records[w.id]??(s.records[w.id]={seen:t,attempts:0,correct:0,stage:0,due:t+LEARNING_DELAY,missed:false});
  const first=r.correct===0, wasMissed=r.missed;
  r.attempts++;
@@ -107,12 +108,12 @@ export function logAnswer(w:Word,s:Save,success:boolean,t=Date.now(),guided=fals
  if(evidence&&!guided&&Number.isFinite(evidence.seconds)&&evidence.seconds>=0)r.rt=Math.round(evidence.seconds*1000);
  const rating=recallRating(evidence);
  r.recheck=success&&rating==='hard'&&r.stage<4;
- if(!success){r.missed=true;r.stage=0;r.due=t+LEARNING_DELAY;r.lapse=(r.lapse??0)+1;r.ef=Math.max(.75,(r.ef??1)-.1)}
+ if(!success){r.missed=true;r.stage=0;r.due=t+(carried?CARD_MISS_DELAY:LEARNING_DELAY);r.lapse=(r.lapse??0)+1;r.ef=Math.max(.75,(r.ef??1)-.1)}
 
  else{
   r.correct++;r.missed=false;
   if(rating==='easy')r.ef=Math.min(1.35,(r.ef??1)+.1);
-  if(first||wasMissed){r.stage=0;r.due=t+day}
+  if(first||wasMissed){r.stage=0;r.due=t+(carried?CARD_RECALL_DELAY:day)}
   else if(r.stage<4&&t>=r.due){
    if(rating==='hard')r.due=t+day;
    else{r.stage++;r.due=r.stage===4?Number.MAX_SAFE_INTEGER:t+delays[r.stage]*day*(rating==='easy'?1.35:Math.max(.85,r.ef??1))}
@@ -180,7 +181,7 @@ type JobKind='missed'|'forced'|'first'|'due'|'demo';
 type Job={w:Word;earliest:number;kind:JobKind};
 export type QuizMode='en2zh'|'audio2zh'|'zh2en'|'cloze';
 export type Difficulty='easy'|'hard';
-export type Quiz={w:Word;correct:number;options:string[];review:boolean;guided?:true;fresh?:true;mode:QuizMode;prompt?:string;difficulty:Difficulty};
+export type Quiz={w:Word;correct:number;options:string[];review:boolean;guided?:true;fresh?:true;airborne?:true;mode:QuizMode;prompt?:string;difficulty:Difficulty};
 const clusters=[
  'adapt adopt adept','aboard abroad board','altitude attitude aptitude','complement compliment compliance',
  'accept except expect','access assess excess','affect effect effort','economic economical ecological',
@@ -342,7 +343,7 @@ export function markCard(s:Save,id:string,mark:CardMark){
  persist(s);return true;
 }
 export function cardRunWords(s:Save){
- return pendingCards(s).slice(0,CARD_GROUP);
+ return pendingCards(s);
 }
 export function removePendingCard(s:Save,id:string){
  const ids=pendingCards(s).map(w=>w.id), at=ids.indexOf(id);
@@ -360,7 +361,8 @@ export function restorePendingCard(s:Save,entry:{id:string;at:number}){
 }
 export function finishCardRunWord(s:Save,id:string,correct:boolean){
  const ids=pendingCards(s).map(w=>w.id);
- if(!ids.includes(id))return;
+ if(!ids.includes(id)&&correct)return;
+ if(!cardIndex(s).has(id))return;
  const remaining=ids.filter(x=>x!==id);
  if(!correct)remaining.push(id);
  s.cardUnknown={...s.cardUnknown,[cardKey(s)]:remaining};
@@ -391,7 +393,11 @@ export class Lesson{
  private cycle=-1;private count=0;private gates=0;private lastReviewGate=0;private lastDueScan=0;
  private lastTerm='';private lastDifficulty?:Difficulty;private previousReverse=false;
  private random:()=>number;private foil:()=>number;private modal:()=>number;private freshRng:()=>number;private recentTerms:string[];
- private cardOrder=new Map<string,number>();
+ private cardOrder=new Set<string>();
+ private cardFirst:Job[]=[];
+ private cardNext=0;
+ private cardRepeats:{w:Word;after:number}[]=[];
+ private lastCardRepeat=0;
  private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
  readonly vocabularyMode:VocabularyMode;
  answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
@@ -407,7 +413,10 @@ export class Lesson{
   const allowed=force.length?new Map(bank(level,this.vocabularyMode).map(w=>[w.id,w])):undefined;
   for(const input of force){
    const w=allowed?.get(input.id);if(!w)continue;
-   if(fromCards&&!this.cardOrder.has(w.id))this.cardOrder.set(w.id,this.cardOrder.size);
+   if(fromCards&&!this.cardOrder.has(w.id)){
+    this.cardOrder.add(w.id);
+    this.cardFirst.push({w,earliest:0,kind:'forced'});
+   }
    const existing=byId.get(w.id);
    if(existing)existing.kind='forced';
    else {
@@ -510,7 +519,7 @@ export class Lesson{
  }
  teach(elapsed:number,segment:number){
   if(this.prodigy)return;
-  if(this.cardOrder.size&&[...this.cardOrder.keys()].some(id=>!this.tested.has(id)))return;
+  if(this.cardNext<this.cardFirst.length)return;
   const c=this.updateCycle(elapsed);
   if(this.count>=5)return;
   const w=this.fresh(c);if(!w)return;
@@ -558,11 +567,17 @@ export class Lesson{
    const job=this.take(segment,()=>true);return job?this.present(job):undefined;
   }
   this.gates++;
-  // The study page provides an ordered deck. Do not interleave the ordinary
-  // scheduler or reorder the words the player just marked as unfamiliar.
-  for(const id of this.cardOrder.keys()){
-   const at=this.queue.findIndex(q=>q.w.id===id&&q.earliest<=segment&&!this.tested.has(id));
-   if(at>=0)return this.present(this.queue.splice(at,1)[0]);
+  // Space repeats out while keeping the first pass in the player's order.
+  if(this.gates-this.lastCardRepeat>=3){
+   const at=this.cardRepeats.findIndex(q=>q.after<=this.gates&&term(q.w)!==this.lastTerm);
+   if(at>=0){
+    this.lastCardRepeat=this.gates;
+    return this.present({w:this.cardRepeats.splice(at,1)[0].w,earliest:segment,kind:'forced'});
+   }
+  }
+  while(this.cardNext<this.cardFirst.length){
+   const card=this.cardFirst[this.cardNext++];
+   if(!this.tested.has(card.w.id))return this.present(card);
   }
   let job=this.take(segment,q=>q.kind==='forced'||q.kind==='demo');
   if(job)return this.present(job);
@@ -593,8 +608,17 @@ export class Lesson{
    if(next)return this.present({w:next,earliest:segment,kind:'due'});
   }
  }
+ airQuiz(segment:number,elapsed:number):Quiz{
+  this.gates++;
+  const w=this.fresh(this.updateCycle(elapsed));
+  if(w)this.introduce(w);
+  const available=bank(this.level,this.vocabularyMode);
+  const word=w??available.find(v=>term(v)!==this.lastTerm&&!this.cardOrder.has(v.id))??available[0];
+  return {...this.present({w:word,earliest:segment,kind:'first'},true),airborne:true};
+ }
  finish(w:Word,yes:boolean,segment:number,guided=false,evidence?:RecallEvidence){
-  this.answered++;logAnswer(w,this.save,yes,Date.now(),guided,evidence);
+  const carried=!guided&&this.cardOrder.has(w.id);
+  this.answered++;logAnswer(w,this.save,yes,Date.now(),guided,evidence,carried);
   if(yes){this.correct++;this.streak++;if(!guided)this.misses.delete(w.id)}
   else{this.streak=0;this.misses.set(w.id,w)}
   if(guided){
@@ -605,6 +629,7 @@ export class Lesson{
     this.schedule(w,segment+(demo?demoGap:firstGap),demo?'demo':'first');
    return;
   }
+  if(carried&&!this.tested.has(w.id))this.cardRepeats.push({w,after:this.gates+(yes?5:3)});
   this.tested.add(w.id);this.queue=this.queue.filter(q=>q.w.id!==w.id);
  }
  wasTested(w:Word){return this.tested.has(w.id)}

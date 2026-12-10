@@ -60,7 +60,8 @@ export class RunnerAvatar{
  }
  constructor(private readonly model:T.Group,clips:T.AnimationClip[]){
   model.rotation.y=Math.PI;
-  this.featherMount.position.y=.99;
+  model.scale.setScalar(1.12);
+  this.featherMount.position.y=1.11;
   this.dustGeometry.setAttribute('position',new T.BufferAttribute(this.particles,3).setUsage(T.DynamicDrawUsage));
   this.dust.frustumCulled=false;
   this.anchor.add(model,this.featherMount,this.dust);

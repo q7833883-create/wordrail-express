@@ -167,8 +167,13 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  window.addEventListener('wordrail-foreground',()=>schedule(0));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)});
  return {signedIn:economy.signedIn,earn:economy.earn,answer:economy.answer,goal:economy.goal,
-  runItemStatus:economy.runItemStatus,claimRunItem:economy.claimRunItem,
-  prepareRunItem:economy.prepareRunItem,takePreparedItem:economy.takePreparedItem,
+  runItemStatus:economy.runItemStatus,
+  prepareRunItem:economy.prepareRunItem,
+  useRunItem(kind:Parameters<typeof economy.queueRunItem>[0]){
+   if(!economy.queueRunItem(kind))return false;
+   void economy.flushRunItems().then(()=>economy.viewWallet()).catch(()=>schedule(2000));
+   return true;
+  },
   releasePreparedItems:economy.releasePreparedItems,
   async refresh(){
    await cycle();
