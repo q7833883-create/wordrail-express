@@ -197,8 +197,8 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>分数排行榜</span></h3>
-  <ul><li>排行榜按正确率折算后的单局最高分排名。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>成绩结算与跑道体验</span></h3>
+  <ul><li>排行榜按正确率折算后的单局最高分排名，主动返回站台也会保存成绩。</li><li>答题时用大字分列显示三个选项，长答案自动换行。</li><li>穿环踏板下方有可见的弹簧，踩下时会压缩回弹。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
   <h3 id="notice-previous">v1.16.14 <span>炫彩涂装与局内道具</span></h3>

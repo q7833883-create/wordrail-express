@@ -46,7 +46,7 @@ try{
   for(let i=s.targetLane;i!==s.answer.correct;i+=Math.sign(s.answer.correct-s.targetLane)){
    await p.keyboard.press(s.answer.correct>s.targetLane?'ArrowRight':'ArrowLeft');
   }
-  assert.equal(await p.locator('#lanes').getAttribute('data-selected'),String(s.answer.correct));
+  await p.locator(`#lanes[data-selected="${s.answer.correct}"]`).waitFor();
   if(process.env.GATE_SHOTS)await p.screenshot({path:process.env.GATE_SHOTS+'/' + backend + '-far-gates.png'});
   assert.equal(s.gateLayout.depth,s.gateLayout.physical,'words appear at the physical stripe from the first visible frame');
   assert(Math.abs(s.gateLayout.physical-(s.zone.line-s.z))<.3,'decision line uses the actual scoring distance');
