@@ -2,7 +2,7 @@
  * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
  */
 import * as T from 'three';
-import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
+import {entityVisible,RAIL,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
 import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,rocketPack,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
@@ -220,6 +220,7 @@ export class World {
    anchor.rotation.copy(hero.root.rotation);
    avatar.tick(step,{idle:!reel.chase||reel.party!==null,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
     grounded:r.grounded||!!r.surf?.route,landing:r.grounded&&!avatar.landedLastFrame,speed:r.speed,
+    laneVelocity:((r.targetLane-1)*RAIL.lane-r.x)*7,
     detail:reduced?0:this.budget.particleQuality});
    this.avatarWings?.pose(wings,hero.bank);
   }
