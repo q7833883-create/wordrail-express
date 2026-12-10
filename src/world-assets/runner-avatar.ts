@@ -16,17 +16,26 @@ function lightCloth(material:T.MeshStandardMaterial,effect:Effect,clock:{value:n
   shader.uniforms.runnerRim={value:ink};
   shader.uniforms.runnerSpeed={value:effect.flowSpeed};
   shader.uniforms.runnerIntensity={value:effect.intensity};
+  shader.uniforms.runnerSpectrum={value:effect.spectrum};
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`
    #include <common>
-   uniform float runnerClock, runnerDetail, runnerSpeed, runnerIntensity;
+   uniform float runnerClock, runnerDetail, runnerSpeed, runnerIntensity, runnerSpectrum;
    uniform vec3 runnerRim;`).replace('#include <emissivemap_fragment>',`
    #include <emissivemap_fragment>
+   float spectralAmount = runnerDetail * runnerSpectrum;
+   vec3 spectralInk = runnerRim;
+   if (spectralAmount > 0.) {
+    float spectralPhase = runnerClock * runnerSpeed + vViewPosition.y * 2.5;
+    spectralInk = .58 + .42 * cos(spectralPhase + vec3(0., 2.094, 4.189));
+   }
    #ifdef USE_EMISSIVEMAP
     float weave = .68 + .32 * sin((vEmissiveMapUv.y - runnerClock * runnerSpeed * .14) * 16.);
     totalEmissiveRadiance *= mix(.64, weave, runnerDetail);
+    float ray = max(max(totalEmissiveRadiance.r,totalEmissiveRadiance.g),totalEmissiveRadiance.b);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance,ray * spectralInk,spectralAmount);
    #endif
    float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-   totalEmissiveRadiance += runnerRim * rim * runnerDetail * runnerIntensity;`);
+   totalEmissiveRadiance += mix(runnerRim,spectralInk,spectralAmount) * rim * runnerDetail * runnerIntensity;`);
  };
  material.customProgramCacheKey=()=> 'wordrail-runner-fresnel';
 }
