@@ -27,6 +27,9 @@ import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 import {paintProtectionBurst} from './world-assets/protection-burst';
 import {emberTrail,magmaLines} from './world-assets/hellfire-board';
 import {HellfireWings} from './world-assets/hellfire-wings-3d';
+import {RunnerAvatar,runnerAvatarAvailable} from './world-assets/runner-avatar';
+import {RunnerBloom} from './world-assets/runner-bloom';
+import type {RunnerSkin} from './world-assets/runner-skins';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
@@ -36,6 +39,10 @@ export class World {
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private boardGlow?:DynamicBatch;
  private hellfireWings?:HellfireWings;
+ private runnerAvatar?:RunnerAvatar;
+ private runnerBloom?:RunnerBloom;
+ private avatarWings?:FeatherWings;
+ private runnerSkin:RunnerSkin='courier';
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
@@ -72,6 +79,13 @@ export class World {
   // keys keep the instanced foreground and terrain shading reusable.
   const foreground=MAT.clone();applyStoryLight(foreground,true);
   this.wings=new FeatherWings(this.hero.torso);
+  if(runnerAvatarAvailable)void RunnerAvatar.load().then(avatar=>{
+   if(!avatar)return;
+   if(!this.scene){avatar.dispose();return}
+   this.runnerAvatar=avatar;avatar.select(this.runnerSkin);
+   this.avatarWings=new FeatherWings(avatar.featherMount);
+   this.scene.add(avatar.anchor);
+  }).catch(error=>console.warn('Runner asset could not be loaded',error));
   lightTree(this.hero.root,true);
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
@@ -89,6 +103,8 @@ export class World {
   const fallback=new ScenicCanvas(spare);
   this.canvas.insertAdjacentElement('afterend',spare);
   this.ctx=fallback;
+  this.runnerAvatar?.dispose();this.runnerAvatar=undefined;this.avatarWings=undefined;
+  this.runnerBloom?.dispose();this.runnerBloom=undefined;
   try{this.gl?.dispose()}catch{/* Context already gone. */}
   this.gl=undefined;this.gpu=undefined;this.scene=undefined;this.cam=undefined;this.env=undefined;
   this.objs=undefined;this.boardGlow=undefined;this.hellfireWings=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
@@ -102,7 +118,9 @@ export class World {
  }
  get needsResize(){return this.viewportDirty||this.ratioDirty}
  get renderScale(){return this.ratio}
+ get hasRunnerAvatar(){return !!this.runnerAvatar}
  setGraphicsMode(mode:GraphicsMode){this.budget.setMode(graphicsMode(mode,!this.ctx));this.ratioDirty=true;}
+ setRunnerSkin(skin:RunnerSkin){this.runnerSkin=skin;this.runnerAvatar?.select(skin)}
  observeFrame(ms:number){if(this.budget.sample(ms))this.ratioDirty=true;}
  get backend(){return this.ctx?'canvas':'webgl2'}
  get teacherOnScreen(){return this.ctx?.teacherOnScreen??this.teacher?.onScreen??false}
@@ -193,6 +211,18 @@ export class World {
   }
   this.wings!.pose(wings,hero.bank);
   fx.apply(hero,r,reel,reduced);
+  const avatar=this.runnerAvatar;
+  hero.root.visible=!avatar;
+  if(avatar){
+   const anchor=avatar.anchor,p=board?boardPoint(board,0,SKATE.top,0):null;
+   anchor.position.copy(hero.root.position);
+   if(p)anchor.position.set(p.x,p.y,-p.z);
+   anchor.rotation.copy(hero.root.rotation);
+   avatar.tick(step,{idle:!reel.chase||reel.party!==null,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
+    grounded:r.grounded||!!r.surf?.route,landing:r.grounded&&!avatar.landedLastFrame,speed:r.speed,
+    detail:reduced?0:this.budget.particleQuality});
+   this.avatarWings?.pose(wings,hero.bank);
+  }
   // Chase is independent of the question. Keep blocking only the
   // separate staged celebrations and standard crash animation.
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
@@ -256,6 +286,10 @@ export class World {
   if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
   paintProtectionBurst(r,reduced,(ink,a,b,c,d,e,f,width)=>draw.beam(ink,a,b,c,d,e,f,width));
   draw.end();spurs.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
+  if(avatar?.bloomEnabled){
+   this.runnerBloom??=new RunnerBloom();
+   this.runnerBloom.render(this.gl!,sc,c,draw=>avatar.drawEmission(draw));
+  }
  }
  /** Geometry snapshot for viewport tests, not a drawing path. */
  gateLayout(r:Runner){
