@@ -11,7 +11,7 @@ import {boardPoint,boardView,skatePose,SKATE} from './skate-board';
 import {paintFor,type BoardPaintId} from '../board-shop';
 import {paintSpringPad} from './spring-pad';
 import {paintProtectionBurst} from './protection-burst';
-import {magmaLines} from './hellfire-board';
+import {FLAME_WING_EDGE,FLAME_WING_ROOT,magmaLines} from './hellfire-board';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
@@ -180,8 +180,19 @@ export class ScenicCanvas{
   this.line(cssHex(paint.accent),1.25,project(.063,d.top,.031),project(.187,d.top,-.024));
   if(paint.tier===1)for(const side of [-1,1])this.line(cssHex(paint.accent),1.8,project(side*.1,d.top,-.31),project(side*.1,d.top,.31));
   if(paint.tier===2)for(let i=-2;i<=2;i++)this.line(i%2?'#7eeaff':'#c09aff',1.45,project(-.16,d.top,i*.115-.06),project(.16,d.top,i*.115+.06));
-  if(paint.effect==='hellfire')magmaLines(board,0,false,(ink,x,y,z,bx,by,bz,w)=>
-   this.line(cssHex(ink),w*56,this.p(x,y,z),this.p(bx,by,bz)));
+  if(paint.effect==='hellfire'){
+   magmaLines(board,0,false,(ink,x,y,z,bx,by,bz,w)=>
+    this.line(cssHex(ink),w*56,this.p(x,y,z),this.p(bx,by,bz)));
+   g.save();
+   for(const side of [-1,1]){
+    const [x,y,z]=FLAME_WING_ROOT,root=project(x*side,y,z);
+    const tip=project(side*.79,.41,-.91);
+    const flame=g.createLinearGradient(root.x,root.y,tip.x,tip.y);
+    flame.addColorStop(0,'#ffe19ad9');flame.addColorStop(1,'#fd542c65');
+    this.poly(flame,root,...FLAME_WING_EDGE.map(([u,h,v])=>project(u*side,h,v)));
+   }
+   g.restore();
+  }
   else if(paint.tier===3){
    this.line('#ffe6a1',2,project(-.16,d.top,0),project(.16,d.top,0));
    this.line('#ffe6a1',2,project(0,d.top,-.15),project(0,d.top,.15));

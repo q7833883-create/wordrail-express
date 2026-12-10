@@ -26,6 +26,7 @@ import {paintFor,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 import {paintProtectionBurst} from './world-assets/protection-burst';
 import {emberTrail,magmaLines} from './world-assets/hellfire-board';
+import {HellfireWings} from './world-assets/hellfire-wings-3d';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
@@ -34,6 +35,7 @@ export class World {
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private boardGlow?:DynamicBatch;
+ private hellfireWings?:HellfireWings;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
@@ -75,6 +77,7 @@ export class World {
   lightTree(this.scene);
   const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
   this.boardGlow=new DynamicBatch(moving,new T.MeshBasicMaterial({transparent:true,opacity:.68,blending:T.AdditiveBlending,depthWrite:false}),64);
+  this.hellfireWings=new HellfireWings(this.scene);
   this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
  }
  /** Rendering is only a view: swap backends without rebuilding Runner. */
@@ -88,7 +91,7 @@ export class World {
   this.ctx=fallback;
   try{this.gl?.dispose()}catch{/* Context already gone. */}
   this.gl=undefined;this.gpu=undefined;this.scene=undefined;this.cam=undefined;this.env=undefined;
-  this.objs=undefined;this.boardGlow=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
+  this.objs=undefined;this.boardGlow=undefined;this.hellfireWings=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
   this.trackReel=undefined;this.gateInk=undefined;this.rewardEffect=undefined;this.surfInk=undefined;this.surfTerrain=undefined;
   this.ratio=0;this.refresh();
   return true;
@@ -196,6 +199,7 @@ export class World {
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
   const glow=this.boardGlow!;glow.begin();
+  this.hellfireWings!.pose(this.boardPaint==='hellfire'?board:null,r.elapsed,!reduced&&this.budget.particleQuality>0);
   if(r.rocketing&&reel.crash===null&&reel.party===null)rocketPack(draw,r.x,r.y,r.elapsed,reduced);
   if(board){
    const paint=paintFor(this.boardPaint);

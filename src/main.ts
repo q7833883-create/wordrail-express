@@ -244,6 +244,9 @@ function paintPreview(p:BoardPaint){
  return `<svg aria-hidden="true" viewBox="0 0 112 54">
   <ellipse cx="56" cy="46" rx="48" ry="5" fill="#132f33" opacity=".18"/>
   <g transform="rotate(-11 56 27)">
+  ${p.effect==='hellfire'?`<g fill="#ff6a35" fill-opacity=".60" stroke="#ffc780" stroke-opacity=".7" stroke-width=".75">
+  <path d="M25 29Q15 23 8 12L18 16Q10 10 13 3Q18 10 27 13L25 8Q35 13 39 30Z"/>
+  <path d="M24 32Q17 39 19 48L23 43Q24 49 30 50L29 45Q37 44 42 33Z"/></g>`:''}
   <path d="M10 23Q4 27 11 33L91 39Q102 40 106 31L99 29L19 22Z" fill="${c(p.deck)}"/>
   <path d="M12 23Q14 16 25 16L93 23Q104 25 104 31Q102 34 92 34L20 28Z" fill="${c(p.ply)}"/>
   <path d="M16 22Q19 17 27 18L90 24Q99 25 101 29Q98 32 92 32L22 26Z" fill="${c(p.grip)}"/>

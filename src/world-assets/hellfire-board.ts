@@ -9,6 +9,17 @@ const cracks=[
 ] as const;
 export const HELLFIRE_EFFECT={sparks:22,flowSpeed:5.2,tailLength:2.1} as const;
 
+// Paired swept flames taper to separate tips at the tail. The 3D and 2D
+// renderers share the same points in board space.
+export const FLAME_WING_ROOT=[.19,.23,-.36] as const;
+export const FLAME_WING_EDGE=[
+ [.21,.29,-.33],[.44,.52,-.43],[.75,.64,-.72],[.61,.44,-.67],
+ [.79,.41,-.91],[.55,.30,-.77],[.66,.24,-.98],[.39,.22,-.73],[.23,.21,-.50],
+] as const;
+export function flameWingPulse(elapsed:number,animate:boolean){
+ return animate?.94+.06*Math.sin(elapsed*7.6):1;
+}
+
 /** Pitch follows the deck. A traveling hot edge runs over the fixed cracks. */
 export function magmaLines(board:Board,elapsed:number,animate:boolean,beam:Beam){
  for(const [ax,az,bx,bz] of cracks){
