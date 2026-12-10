@@ -82,23 +82,19 @@ def edit_positions(positions, weights, index, joints, mesh_role):
                 w *= 1 - smooth(1.31, 1.39, y)
             out -= radial * (w*amp)[:, None]
     else:
-        # Grow the head and scalp together, taper at the existing neck cut.
-        # Ponytail tips keep their original silhouette/weight near the shoulders.
-        head = smooth(1.438, 1.478, y)
-        out[:, 0] *= 1+.09*head
-        out[:, 1] += ((y-1.455)*.09-.013)*head
-        # The reference shell has a tall cap of hair; keep eyes/jaw fixed and
-        # flatten excess hair volume to keep the overall silhouette near 7.5 heads.
-        out[:, 1] -= .032*smooth(1.595, 1.715, y)
-        out[:, 2] += (p[:, 2]-.022)*.09*head
+        # Only trim the cap of the hairstyle, not the forehead or hairline.
+        # Use the same field for the scalp and both ponytail roots.
+        out[:, 1] -= .018*smooth(1.615, 1.708, y)
     return out
 
 
 def bake(doc, data):
-    roles = {'Body_Skin_Face', 'Hair_Scalp', 'HairTail_L', 'HairTail_R'}
+    roles = {'Hair_Scalp', 'HairTail_L', 'HairTail_R'}
     changed = set()
     for node in doc['nodes']:
-        if 'mesh' not in node or 'skin' not in node:
+        # Preserve the original face POSITION and NORMAL accessors byte-for-byte,
+        # including jaw and cheek width; neck sculpting must not distort them.
+        if 'mesh' not in node or 'skin' not in node or node.get('name') == 'Body_Skin_Face':
             continue
         skin = doc['skins'][node['skin']]
         inv = accessor(doc, data, skin['inverseBindMatrices'])
