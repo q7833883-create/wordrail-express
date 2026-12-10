@@ -11,5 +11,7 @@ export function rpcStore(call){
   revoke:(owner,id)=>call('revoke',{owner,id}),
   pull:(owner,cursor)=>call('pull',{owner,cursor}),
   push:(owner,changes)=>call('push',{owner,changes}),
+  accountState:(owner,command)=>call('accountState',{owner,command}),
+  leaderboard:(owner,command)=>call('leaderboard',{owner,command}),
  };
 }

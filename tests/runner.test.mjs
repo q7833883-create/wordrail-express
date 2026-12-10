@@ -416,16 +416,23 @@ check('Word magnet extends visible attraction without crossing the hidden/quiz b
  const guard=gate.entities.find(e=>e.z===106);
  stepTo(gate,108);assert(guard&&guard.x===RAIL.lane&&gate.coinPicks===0,'not moved or consumed during quiz');
 });
-check('Shield saves one fatal collision only; nonfatal bumps do not consume it; no invulnerability grace on rescue',()=>{
+check('Shield clears nearby obstacles on every lane without redirecting the runner; distant obstacles stay live',()=>{
  const front=fixture([{kind:'power',z:1.8,variant:1},{kind:'hurdle',z:3.7,length:.8,y:0}]);
  stepTo(front,4.3);assert(front.shield&&front.lastHit==='hurdle');assert.equal(front.shieldBlocks,0);
- const r=fixture([{kind:'power',z:2,variant:1},
-  {kind:'train',z:11.5,length:7,y:0},{kind:'train',x:-RAIL.lane,z:18.9,length:6,y:0}]);
+ const r=fixture([{kind:'power',z:2,variant:1},{kind:'coin',z:13},
+  {kind:'train',z:11.5,length:7,y:0},{kind:'train',x:-RAIL.lane,z:14,length:6,y:0},
+  {kind:'bar',x:RAIL.lane,z:13.8,y:0},{kind:'train',z:25,length:6,y:0}]);
  stepTo(r,4);assert(r.shield);assert.equal(r.lastPower.kind,'shield');
  stepTo(r,8.5);assert(!r.dead&&!r.shield);assert.equal(r.shieldBlocks,1);
  assert.equal(r.lastHit,'shield');assert.equal(r.lastPower.event,'used');
- stepTo(r,22);assert(r.dead&&r.lastHit==='train');assert.equal(r.shieldBlocks,1);
- assert(r.elapsed-r.lastPower.at<.85,'second impact was within the original graze window');
+ assert.equal(r.protectionBurst.obstacles.length,3);
+ assert.equal(r.targetLane,1);assert.equal(r.x,0);
+ stepTo(r,15);assert.equal(r.coinPicks,1);
+ stepTo(r,25);assert(r.dead&&r.lastHit==='train');assert.equal(r.shieldBlocks,1);
+ const board=fixture([{kind:'train',z:11.5,length:7,y:0},{kind:'hurdle',x:RAIL.lane,z:12,y:0}]);
+ board.boardUntil=20;stepTo(board,9);
+ assert.equal(board.lastHit,'board');assert.equal(board.targetLane,1);
+ assert.equal(board.protectionBurst.obstacles.length,2);
 });
 check('Double coins count 2 per pickup while active, but not after simulated expiry',()=>{
  const r=fixture([{kind:'power',z:2,variant:2},{kind:'coin',z:6},{kind:'coin',z:9}]);

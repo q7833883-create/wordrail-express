@@ -5,6 +5,7 @@ export interface AccountClient {
  requestCode(email: string): Promise<VerifyCode>;
  github(): Promise<void>;
  signOut(): Promise<void>;
+ nickname?(owner:string,value?:string):Promise<string|null>;
 }
 type Session={account:Account;accessToken:string;refreshToken:string;expiresIn:number;expiresAt:number};
 const endpoint = (import.meta.env.VITE_WORDRAIL_SYNC_API ?? '').trim().replace(/\/$/,'');
@@ -68,6 +69,11 @@ export function observeAccount(listener:(account:Account|null)=>void){
 }
 export const accountClient:AccountClient={
  async current(){return session?.account??null},
+ async nickname(owner,value){
+  const command=value===undefined?{action:'profile'}:{action:'nickname',nickname:value};
+  const {leaderboard}=await saveRequest<{leaderboard:{nickname:string|null}}>(owner,'/v1/save',{leaderboard:command});
+  return leaderboard.nickname;
+ },
  async requestCode(email){
   const {id}=await request<{id:string}>('/v1/auth/email/send',{email});
   if(typeof id!=='string')throw new Error('otp_unavailable');

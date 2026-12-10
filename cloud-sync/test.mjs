@@ -72,6 +72,81 @@ const secondDevice=await verify((await send('one@example.test')).id);
 assert.equal(secondDevice.account.id,a.account.id);
 assert.notEqual(secondDevice.accessToken,a.accessToken);
 assert.deepEqual((await pull(secondDevice)).changes,[word]);
+const day='2026-12-10', yesterday='2026-12-09';
+const accountState=async(s,wallet={},daily={})=>(await api('POST','/v1/save',{accountState:{
+ wallet:{credits:[],...wallet},daily:{day,answers:[],...daily},
+}},s.accessToken)).accountState;
+const seed={balance:500,paints:[],tickets:0}, goal={at:now,id:randomUUID(),value:5};
+const answer=(day,correct=true)=>({id:randomUUID(),day,correct,fresh:correct});
+const credit={id:randomUUID(),amount:75};
+const purchase=sku=>({id:randomUUID(),sku});
+await assert.rejects(accountState(a,{credits:[{id:randomUUID(),amount:-4}]}),{status:400});
+await assert.rejects(accountState(a,{}, {day:'2026-02-30'}),{status:400});
+assert.equal((await accountState(b)).wallet.balance,0);
+const firstAnswer=answer(day);
+const seeded=await accountState(a,{legacy:seed,credits:[credit]},{
+ legacy:{daily:{day,answered:2,correct:1,fresh:0},goal:15,lastDay:yesterday,streak:3},
+ goal,answers:[firstAnswer,firstAnswer],
+});
+assert.equal(seeded.wallet.balance,575);
+assert.equal(seeded.daily.daily.answered,3);
+assert.equal(seeded.daily.goal,5);
+const synced=await accountState(secondDevice,{legacy:{...seed,balance:1000},credits:[credit]},{
+ answers:[firstAnswer,answer(day),answer(day,false)],
+ goal:{id:randomUUID(),at:now-1,value:30},
+});
+assert.equal(synced.wallet.balance,575);
+assert.deepEqual(synced.daily.daily,{day,answered:5,correct:3,fresh:2});
+assert.equal(synced.daily.streak,4);
+assert.equal(synced.daily.goal,5);
+const draw=purchase('draw');
+const prize=await accountState(a,{purchase:draw});
+assert.match(prize.wallet.purchase,/^draw:(sea|pine|ice)$/);
+assert.equal(prize.wallet.balance,475);
+assert.equal((await accountState(secondDevice,{purchase:draw})).wallet.purchase,prize.wallet.purchase);
+const ticket=purchase('feather');
+const bought=await accountState(secondDevice,{purchase:ticket});
+assert.equal(bought.wallet.balance,75);
+assert.equal(bought.wallet.tickets,1);
+assert.equal((await accountState(a,{purchase:ticket})).wallet.tickets,1);
+const use=purchase('use-feather');
+assert.equal((await accountState(a,{purchase:use})).wallet.purchase,'used');
+assert.equal((await accountState(a,{purchase:use})).wallet.purchase,'used');
+assert.equal((await accountState(secondDevice,{purchase:purchase('use-feather')})).wallet.purchase,'no_ticket');
+assert.equal((await accountState(secondDevice,{purchase:purchase('draw')})).wallet.purchase,'insufficient');
+const extra={id:randomUUID(),amount:250};
+const nextPrize=await accountState(a,{credits:[extra],purchase:purchase('draw')});
+assert.notEqual(nextPrize.wallet.purchase,prize.wallet.purchase);
+const collected=await accountState(secondDevice,{purchase:purchase('draw')});
+assert.equal(collected.wallet.balance,125);
+assert.equal(collected.wallet.paints.length,3);
+assert.equal((await accountState(a,{purchase:purchase('draw')})).wallet.purchase,'collected');
+const tomorrow=await accountState(secondDevice,{}, {day:'2026-12-11'});
+assert.equal(tomorrow.daily.daily.answered,0);
+assert.equal(tomorrow.daily.streak,4);
+const isolated=await accountState(b);
+assert.equal(isolated.wallet.balance,0);
+assert.equal(isolated.daily.daily.answered,0);
+const rank=async(s,action,nickname)=>(await api('POST','/v1/save',{leaderboard:{action,...(nickname===undefined?{}:{nickname})}},s.accessToken)).leaderboard;
+const best=value=>({kind:'best',key:'best',value,updatedAt:now,mutation:randomUUID()});
+await push(a,best(240));await push(b,best(500));
+assert.equal((await accountState(b,{},{})).wallet.balance,0);
+await assert.rejects(rank(a,'nickname','someone@example.test'),{status:400});
+assert.deepEqual(await rank(a,'nickname','四季旅客'),{nickname:'四季旅客'});
+assert.deepEqual(await rank(secondDevice,'profile'),{nickname:'四季旅客'});
+assert.deepEqual((await rank(b,'read')).leaders,[]);
+assert.equal((await rank(a,'publish','四季旅客')).rank,1);
+const board=await rank(b,'publish','站台学员');
+assert.deepEqual(board.leaders,[
+ {rank:1,nickname:'站台学员',distance:500,mine:true},
+ {rank:2,nickname:'四季旅客',distance:240,mine:false},
+]);
+assert.equal((await rank(secondDevice,'read')).rank,2);
+assert.equal((await rank(secondDevice,'hide')).listed,false);
+assert.deepEqual(await rank(a,'profile'),{nickname:'四季旅客'});
+assert.equal((await rank(b,'read')).leaders.length,1);
+const bundled=await api('POST','/v1/save',{accountState:{cursor:'0',wallet:{credits:[]},daily:{day,answers:[]}}},secondDevice.accessToken);
+assert.equal(bundled.accountState.learning.changes.find(change=>change.kind==='best').value,240);
 if(!viaRpc){
 await pg.exec("select set_config('wordrail.owner','account2',false)");
 assert.equal((await pg.query('select * from wordrail_private.vocab_marks where owner=$1',[a.account.id])).rows.length,0);
@@ -89,8 +164,8 @@ const group=Array.from({length:100},(_,i)=>mark('test'+i,true));
 await push(a,...group);
 const page=await pull(a), next=await pull(a,page.cursor);
 assert.equal(page.changes.length,100);assert.equal(page.more,true);
-assert.equal(next.changes.length,2);assert.equal(next.more,false);
-assert.equal(new Set([...page.changes,...next.changes].map(r=>r.key)).size,102);
+assert.equal(next.changes.length,3);assert.equal(next.more,false);
+assert.equal(new Set([...page.changes,...next.changes].map(r=>r.key)).size,103);
 now+=16*60*1000;
 await assert.rejects(pull(a),{status:401});
 const refresh=s=>api('POST','/v1/auth/refresh',{refreshToken:s.refreshToken},s.accessToken);
@@ -101,4 +176,4 @@ await api('POST','/v1/auth/logout',{},newer.accessToken);
 await assert.rejects(pull(newer),{status:401});
 await assert.rejects(refresh(newer),{status:401});
 await pg.close();
-console.log((viaRpc?'RPC: ':'Cloud-save: ')+'migrations, database roles, OTP attempts, JWT rotation, isolation, revision cursor, conflict and tombstone passed.');
+console.log((viaRpc?'RPC: ':'Cloud-save: ')+'auth, migration, wallet receipts, daily goals, nickname privacy, ranking, account isolation and learning cursors passed.');

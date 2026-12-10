@@ -24,6 +24,7 @@ import {SurfTerrain} from './world-assets/surf-terrain';
 import {boardPoint,boardView,skatePose,SKATE} from './world-assets/skate-board';
 import {BOARD_PAINTS,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
+import {paintProtectionBurst} from './world-assets/protection-burst';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
@@ -117,7 +118,7 @@ export class World {
   const portrait=T.MathUtils.clamp((.77-this.aspect)/.286,0,1);
   const tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,this.aspect)));
   c.fov=T.MathUtils.radToDeg(2*Math.atan(tv));c.aspect=this.aspect;c.updateProjectionMatrix();
-  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-.62*portrait+Math.max(0,.42-this.aspect)*2.2;
+  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-1.40*portrait+Math.max(0,.42-this.aspect)*2.2;
   this.y0=this.cameraDistance*Math.tan(this.pitch+Math.atan(tv*.56));
  }
  render(r:Runner,dt:number){
@@ -233,6 +234,7 @@ export class World {
   else if(this.learningMarker==='sign'&&zz>-3&&zz<136)stationSign(draw,zz);
   this.gateInk!.render(cue,this.gateOptions,this.gateVerdict);
   if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
+  paintProtectionBurst(r,reduced,(ink,a,b,c,d,e,f,width)=>draw.beam(ink,a,b,c,d,e,f,width));
   draw.end();spurs.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
  }
  /** Geometry snapshot for viewport tests, not a drawing path. */

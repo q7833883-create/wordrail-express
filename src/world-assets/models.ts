@@ -275,11 +275,18 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:Bo
  add('bevel',paint.deck,0,.173,0,d.width,d.length,.048,PI/2);
  add('bevel',paint.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
  add('bevel',paint.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
+ for(const side of SIDES){
+  add('box',paint.cream,side*.234,.199,0,.009,.010,.88);
+  add('box',paint.accent,side*.177,.238,0,.012,.005,.69);
+ }
  // Blunt upward tails stay clear of both the actor's planted stance and the
  // rails. The thin print is part of the deck, not a trail effect.
  for(const end of SIDES){
   add('box',paint.cream,0,.235,end*.516,.45,.008,.035);
-  for(const side of SIDES)add('disc',paint.hub,side*.139,.238,end*.431,.028,.006,.028);
+  for(const side of SIDES){
+   add('disc',paint.hub,side*.139,.238,end*.431,.028,.006,.028);
+   add('disc',paint.hub,side*.139,.238,end*.370,.024,.006,.024);
+  }
   add('bevel',paint.deck,0,.224,end*.648,.487,.249,.024,PI/2+end*.15);
  }
  // Twin bolts printed on the grip; the dash shape reads even at chase scale.

@@ -7,13 +7,15 @@ import {SURF,clampSurf,exitCenter,exitHeight,makeSurf,railBounce,railLength,rail
  */
 export type Action = 'left'|'right'|'jump'|'slide';
 export type IncomingTrain = {speed:number;start:number;initialZ:number};
-export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute};
+export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute;cleared?:boolean};
 export type LetterEvent = {index:number;serial:number;at:number};
 export type Zone = {id:number;kind:'teach'|'quiz';start:number;end:number;line:number;reveal?:number};
 const POWER_KIND=['magnet','shield','double','slow','spring','board'] as const;
 export const BOARD_SECONDS=10;
 export type PowerKind = typeof POWER_KIND[number];
 export type PowerEvent = {kind:PowerKind;event:'pickup'|'used';at:number;serial:number};
+type ImpactPoint={x:number;y:number;z:number};
+export type ProtectionBurst=ImpactPoint&{at:number;kind:'shield'|'board';obstacles:ImpactPoint[]};
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
 export const WIND_COIN_VARIANT=3;
@@ -24,8 +26,8 @@ export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDi
 export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, rampHalfWidth:1.14, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
 /** Preview only. The collection and attraction gates still use appearsAt. */
 export function entityVisible(e:Entity,playerZ:number){
-  return e.appearsAt===undefined||playerZ>=e.appearsAt||
-    (e.z>playerZ&&(e.kind==='coin'||e.kind==='power'));
+  return !e.cleared&&(e.appearsAt===undefined||playerZ>=e.appearsAt||
+    (e.z>playerZ&&(e.kind==='coin'||e.kind==='power')));
 }
 type Lane = 0|1|2;
 type Solid = {kind:'train'|'ramp'|'hurdle'|'bar'; lane:Lane; from:number; to:number; variant:number; toward?:number};
@@ -317,6 +319,7 @@ export class Runner {
     else this.mintStamp=true;
   }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
+  protectionBurst?:ProtectionBurst;
   // Animation telemetry only; these are never inputs to jump or collision.
   skateJumpAt=-Infinity;skateLandAt=-Infinity;skateLandForce=0;
   get boardRiding(){return !this.dead&&this.boardUntil>this.elapsed}
@@ -541,7 +544,7 @@ export class Runner {
   private add(kind:Entity['kind'],x:number,z:number,y:number,length:number,variant=0,appearsAt?:number){
     const e=this.recycled.pop()??({} as Live);
     e.id=++this.id;e.kind=kind;e.x=x;e.z=z;e.y=y;e.length=length;e.variant=variant;e.hit=false;e.contacting=false;e.appearsAt=appearsAt;e.incoming=undefined;e.oldZ=undefined;
-    e.windState=undefined;e.surf=undefined;e.endX=undefined;e.surfRail=undefined;
+    e.windState=undefined;e.surf=undefined;e.endX=undefined;e.surfRail=undefined;e.cleared=false;
     this.entities.push(e);
     return e;
   }
@@ -649,15 +652,15 @@ export class Runner {
     else this.doubleUntil=this.elapsed+POWER.doubleSeconds;
     this.powerEvent(kind,'pickup');
   }
-  private escapeLane(e:Entity,shieldRescue=false){
+  private escapeLane(e:Entity){
     let best=-1,bestCost=Infinity;
     for(let lane=0;lane<3;lane++){
       if(Math.abs(LX[lane]-e.x)<.1)continue;
       let blocked=false;
       for(const other of this.entities){
-        const half=(other.length??1)*.5, ahead=shieldRescue?this.speed*.3+1:2.6;
-        if(other.kind==='train' && Math.abs(other.x-LX[lane])<.2 &&
-          other.z-half<this.z+ahead && other.z+half>this.z-0.4){blocked=true;break;}
+        const half=(other.length??1)*.5;
+        if(!other.cleared&&other.kind==='train' && Math.abs(other.x-LX[lane])<.2 &&
+          other.z-half<this.z+2.6 && other.z+half>this.z-0.4){blocked=true;break;}
       }
       const cost=Math.abs(LX[lane]-this.x)+(blocked?8:0);
       if(cost<bestCost){bestCost=cost;best=lane;}
@@ -665,10 +668,7 @@ export class Runner {
     this.targetLane=best<0?1:best;
     // A graze redirects but never teleports a full lane.
     const dir=Math.sign(LX[this.targetLane]-e.x)||1;
-    // Only if both neighboring tracks are blocked do we need a rescue
-    // directly onto the available far lane. No timed invulnerability follows.
-    this.x=shieldRescue&&Math.abs(LX[this.targetLane]-e.x)>RAIL.lane*1.5
-      ?LX[this.targetLane]:e.x+dir*Math.max(Math.abs(this.x-e.x),1.29);
+    this.x=e.x+dir*Math.max(Math.abs(this.x-e.x),1.29);
   }
   private startPursuit(){
     if(this.beginner&&this.z<firstGateEnd)return;
@@ -691,17 +691,34 @@ export class Runner {
     this.boardUntil=0;this.powerEvent('board','used');
     this.lastHit='board';this.lastHitTime=this.elapsed;
     this.stumble=.26;this.invulnerable=Math.max(this.invulnerable,.32);
+    this.clearTrack('board');
     return true;
+  }
+  private breakShield(){
+    this.shield=false;this.shieldBlocks++;this.powerEvent('shield','used');
+    this.lastHit='shield';this.lastHitTime=this.elapsed;this.stumble=.25;
+    this.invulnerable=Math.max(this.invulnerable,.22);
+    this.clearTrack('shield');
+  }
+  private clearTrack(kind:ProtectionBurst['kind']){
+    const obstacles:ImpactPoint[]=[];
+    const ahead=Math.max(8,this.speed*.44);
+    for(const e of this.entities){
+      if(e.cleared||e.surf||(e.kind!=='train'&&e.kind!=='bar'&&e.kind!=='hurdle'))continue;
+      const half=(e.length??0)*.5,near=e.z-half;
+      if(near>this.z+ahead||e.z+half<this.z-.8)continue;
+      if(e.kind==='train'&&!e.incoming&&this.onRoof&&Math.abs(e.x-this.x)<=RAIL.roofHalfWidth&&near<this.z)continue;
+      e.cleared=true;
+      if(obstacles.length<8)obstacles.push({x:e.x,y:e.y+(e.kind==='hurdle'?.55:1.1),z:Math.max(this.z+.65,near)});
+    }
+    this.protectionBurst={kind,at:this.elapsed,x:this.x,y:this.y+.24,z:this.z,obstacles};
   }
   private catchOrShield(){
     if(this.elapsed<this.reviveGraceUntil)return false;
     if(this.breakBoard())return true;
     this.lastHitTime=this.elapsed;
-    if(this.shield){
-      this.shield=false;this.shieldBlocks++;this.powerEvent('shield','used');
-      this.lastHit='shield';this.stumble=.25;
-      this.invulnerable=Math.max(this.invulnerable,.22);
-    }else{this.dead=true;this.lastHit='caught';}
+    if(this.shield)this.breakShield();
+    else{this.dead=true;this.lastHit='caught';}
     return true;
   }
   private scrape(name:string){
@@ -887,7 +904,7 @@ export class Runner {
     for(const e of this.entities){
       if((stomp||sail)&&this.onRingPad(e,impactX,impactZ))ringPad=e;
       if((e.kind!=='train'&&e.kind!=='ramp')||e.incoming)continue;
-      if(e.surf&&(!q?.active||!e.surfRail||!(e.surf.endsWith('deck')||e.surf==='exit'&&e.surfRail===q.route)))continue;
+      if(e.cleared||e.surf&&(!q?.active||!e.surfRail||!(e.surf.endsWith('deck')||e.surf==='exit'&&e.surfRail===q.route)))continue;
       const len=e.length??1,near=e.z-len*.5;
       const train=e.kind==='train';
       // The visible roof is 2.42 m wide. A descending foot inside that
@@ -980,6 +997,7 @@ export class Runner {
     const attraction=wordMagnet?POWER.wordAttractionDistance:POWER.attractionDistance;
     for(let i=this.entities.length-1;i>=0;i--){
       const e=this.entities[i] as Live,len=e.length??0,near=e.z-len*.5,far=e.z+len*.5;
+      if(e.cleared){this.removeAt(i);continue}
       if(e.surf){
         if(q&&this.z>q.end+35)this.removeAt(i);
         continue; // Surf sidings are outside the ground lane; only deck/support interacts.
@@ -1056,23 +1074,18 @@ export class Runner {
         const front=oldZ<=prevNear+.39 && this.z+.22>=near;
         if(this.teacherChasing&&this.catchOrShield()){
           if(this.dead)break;
-          this.escapeLane(e,true);this.groundLane=this.lane=laneOf(this.x);
           continue;
         }
         if(front&&ax<=.85&&this.invulnerable<=0){
-          if(this.breakBoard()){
-            this.escapeLane(e,true);this.groundLane=this.lane=laneOf(this.x);
-            continue;
-          }
+          if(this.breakBoard())continue;
           if(!this.shield){this.dead=true;this.lastHit='train';this.lastHitTime=this.elapsed;break;}
-          this.shield=false;this.shieldBlocks++;this.powerEvent('shield','used');
-          this.lastHit='shield';this.lastHitTime=this.elapsed;this.stumble=.40;
-          this.escapeLane(e,true);this.groundLane=this.lane=laneOf(this.x);
+          this.breakShield();
           continue;
         }
         // Register each distinct train only once; the flank must not be its
         // own 'second collision' across two physics ticks.
-        this.scrape('graze');this.escapeLane(e);
+        this.scrape('graze');if(e.cleared)continue;
+        this.escapeLane(e);
         this.groundLane=this.lane=laneOf(this.x);
       } else {
         if(e.kind==='hurdle'&&this.y>=e.y+RAIL.hurdle-.07)continue;

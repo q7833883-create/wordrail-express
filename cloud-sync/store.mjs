@@ -13,6 +13,15 @@ export function pgStore(pool) {
     }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   }
   const wire = r => ({kind:r.kind,key:r.key,value:r.value,updatedAt:Number(r.updated_at),mutation:r.mutation});
+  async function pullRows(q,owner,cursor){
+    const {rows}=await q(`select kind,key,value,updated_at,mutation,revision from (
+      select 'progress' as kind,key,value,updated_at,mutation,revision from wordrail_private.progress where owner=$1 and revision>$2
+      union all select 'mark',key,value,updated_at,mutation,revision from wordrail_private.vocab_marks where owner=$1 and revision>$2
+      union all select 'best','best',to_jsonb(best),updated_at,mutation,best_revision from wordrail_private.profiles where owner=$1 and best_revision>$2
+    ) ordered order by revision limit 101`,[owner,cursor]);
+    const page=rows.slice(0,100);
+    return {changes:page.map(wire),cursor:String(page.at(-1)?.revision??cursor),more:rows.length>100};
+  }
   return {
     async limit(key,bucket,max,retry) {
       const {rowCount}=await db(`insert into wordrail_private.auth_limits as a(key,bucket,n) values($1,$2,1)
@@ -39,17 +48,18 @@ export function pgStore(pool) {
     async active(owner,id,now){return tx(owner,async q=>(await q('select 1 from wordrail_private.auth_sessions where owner=$1 and id=$2 and expires_at>$3',[owner,id,now])).rowCount===1);},
     async rotate(owner,id,oldHash,next,now){return tx(owner,async q=>(await q('update wordrail_private.auth_sessions set refresh_hash=$4 where owner=$1 and id=$2 and refresh_hash=$3 and expires_at>$5 returning id',[owner,id,oldHash,next,now])).rowCount===1);},
     async revoke(owner,id){return tx(owner,q=>q('delete from wordrail_private.auth_sessions where owner=$1 and id=$2',[owner,id]));},
-    async pull(owner,cursor){
+    async accountState(owner,command){
       return tx(owner,async q=>{
-        const {rows}=await q(`select kind,key,value,updated_at,mutation,revision from (
-          select 'progress' as kind,key,value,updated_at,mutation,revision from wordrail_private.progress where owner=$1 and revision>$2
-          union all select 'mark',key,value,updated_at,mutation,revision from wordrail_private.vocab_marks where owner=$1 and revision>$2
-          union all select 'best','best',to_jsonb(best),updated_at,mutation,best_revision from wordrail_private.profiles where owner=$1 and best_revision>$2
-        ) ordered order by revision limit 101`,[owner,cursor]);
-        const page=rows.slice(0,100);
-        return {changes:page.map(wire),cursor:String(page.at(-1)?.revision??cursor),more:rows.length>100};
+        const {rows:[{wallet}]}=await q('select wordrail_private.apply_wallet($1,$2) as wallet',[owner,JSON.stringify(command.wallet)]);
+        const {rows:[{daily}]}=await q('select wordrail_private.apply_daily($1,$2) as daily',[owner,JSON.stringify(command.daily)]);
+        const learning=command.cursor===undefined?undefined:await pullRows(q,owner,command.cursor);
+        return {wallet,daily,learning};
       });
     },
+    async leaderboard(owner,command){
+      return tx(owner,async q=>(await q('select wordrail_private.leaderboard($1,$2) as leaderboard',[owner,JSON.stringify(command)])).rows[0].leaderboard);
+    },
+    async pull(owner,cursor){return tx(owner,q=>pullRows(q,owner,cursor));},
     async push(owner,changes){
       return tx(owner,async q=>{
         const {rows:[profile]}=await q('select revision,best,updated_at,mutation from wordrail_private.profiles where owner=$1 for update',[owner]);
