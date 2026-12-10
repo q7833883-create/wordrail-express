@@ -11,6 +11,7 @@ import {firstDriveCue,firstGateEnd} from './onboarding';
 import {PowerRail,pickupBadges,powerHelp,powerIcon,powerLabel} from './power-hud';
 import {version as releaseVersion} from '../package.json';
 import {graphicsMode} from './graphics-budget';
+import {RUNNER_SKINS,runnerSkin} from './world-assets/runner-skins';
 import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText,wordRibbonOpacity} from './world-assets/cinematics';
 import { type Word } from './words';
@@ -464,6 +465,14 @@ function settings(back:()=>void){
  <p class="quality-note" id="prodigy-note">直接出题，优先练新词。下一局生效。</p>`;
  screen.innerHTML=`<div class="panel settings"><div class="eyebrow">SETTINGS</div><h2>设置</h2>${prodigy}<button class="secondary" id="master" aria-pressed="${save.sound}">声音总开关 · ${save.sound?'开启':'关闭'}</button><div class="sliders"${save.sound?'':' data-off'}>${slider('music','音乐')}${slider('sfx','音效')}${slider('voice','发音')}</div><label class="switch"><input type="checkbox" id="autospeak" ${m.autoSpeak?'checked':''}><span>新词出现时自动朗读</span></label><div class="legendl"><span>画面模式</span><small>卡顿时可选流畅优先</small></div><div class="chips quality-picks" aria-label="画面模式"><button data-graphics="auto" aria-pressed="${graphics==='auto'}">自动</button><button data-graphics="smooth" aria-pressed="${graphics==='smooth'}">流畅优先</button><button data-graphics="cinema" aria-pressed="${graphics==='cinema'}"${software?' disabled':''}>电影 · 4K</button></div><p class="quality-note">${software?'当前使用兼容渲染，电影 4K 档不可用。':'WebGL 最高 4K，视屏幕比例和性能；持续掉帧会自动回落。'}</p><div class="legendl"><span>每日目标（作答题数）</span><small>达成后连续打卡 +1</small></div><div class="chips goal">${[15,30,50,80].map(n=>`<button data-goal="${n}" aria-pressed="${n===goal}">${n} 题</button>`).join('')}</div>${updates}<button class="primary" id="done">完成</button></div>`;
  const commit=()=>{persist(save);deck.setMix(mix(save),save.sound)};
+ if(world?.hasRunnerAvatar){
+  const label=document.createElement('label'),select=document.createElement('select');
+  label.className='switch';label.textContent='角色皮肤';
+  for(const skin of Object.values(RUNNER_SKINS))select.add(new Option(`${skin.name} · ${skin.rarity}`,skin.id));
+  select.value=runnerSkin(save.runnerSkin);
+  select.onchange=()=>{save.runnerSkin=runnerSkin(select.value);world?.setRunnerSkin(save.runnerSkin);commit()};
+  label.append(select);by('done').before(label);
+ }
  screen.querySelectorAll<HTMLInputElement>('[data-mix]').forEach(input=>{
   input.oninput=()=>{const k=input.dataset.mix as 'music'|'sfx'|'voice';save.mix={...mix(save),[k]:Number(input.value)/100};(input.nextElementSibling as HTMLOutputElement).value=input.value;commit()};
   input.onchange=()=>{const k=input.dataset.mix;if(k==='sfx'){deck.unlock();deck.coin(performance.now()/1000)}else if(k==='voice'){deck.unlock();deck.speak(bank(save.level).find(w=>w.word==='maintain')??bank(save.level)[0],'manual')}};
@@ -1277,7 +1286,7 @@ function tick(now:number){
  }
  requestAnimationFrame(tick)
 }
-try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
+try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1');world.setRunnerSkin(runnerSkin(save.runnerSkin))}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();
 if(accountEnabled)cloudSaves=startCloudSaves(save,()=>phase==='title'||phase==='settings'||phase==='shop'||phase==='leaderboard',()=>{
