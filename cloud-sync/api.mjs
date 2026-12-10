@@ -75,13 +75,13 @@ export function createCore({store,provider,secret,clock=Date.now}) {
     if(action==='POST /v1/auth/email/send') {
       const email=typeof body?.email==='string'?body.email.trim().toLowerCase():'';
       if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad();
-      await store.limit('global',Math.floor(now/day),80,3600);
       await store.limit(t.hash('ip',clientIp||'unknown'),Math.floor(now/3600000),8,600);
       await store.limit(t.hash('email',email),Math.floor(now/day),5,3600);
       await store.limit(t.hash('cooldown',email),Math.floor(now/60000),1,60);
+      await store.limit('global',Math.floor(now/day),80,3600);
       const mail=await provider.send(email);
       const id=randomUUID(), expiresIn=Math.min(mail.expiresIn,600);
-      await store.challenge(id,mail.id,mail.existing,now+expiresIn*1000);
+      await store.challenge(id,mail.id,mail.existing,now+expiresIn*1000,email);
       return {id,expiresIn,retryAfter:60};
     }
     if(action==='POST /v1/auth/email/verify') {

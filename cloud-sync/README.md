@@ -6,9 +6,9 @@
 
 - 先核对体验版额度、超额停服和到期日。用云开发已开启的邮件代发，不开独立的收费邮件推送。
 - 新建独立 **HTTP 云函数**，设置 9000 端口。网关只为该路由关闭跨域代管，让函数处理 CORS；环境其他路由不动。关闭路径透传。默认网关域名仅用于开发验证，不能假设它具有生产可用性。
-- 为 PostgreSQL 单独创建 `wordrail_runtime` 登录账号。不给管理员权限、不授予 BYPASSRLS、不持有任何其他角色的成员资格。由数据库所有者执行 `schema.sql` 一次，确认 `anon`、`authenticated` 不能访问私有 schema。三张业务表的行权限由数据库和函数双重约束。
-- 仅在云函数环境变量配置 `DATABASE_URL`（用上述专用角色和 `sslmode=verify-full`）、`WORDRAIL_JWT_SECRET`（至少 32 字节密码学随机值）、`CLOUDBASE_ENV_ID`、`CLOUDBASE_PUBLISHABLE_KEY`。无需 CloudBase 管理员 API Key。可选 `WORDRAIL_GATEWAY_IP_HEADER` 必须在确认网关会覆盖而不是信任客户端同名头后才启用；未配置则所有未知 IP 共用较严上限。
-- 构建函数包用 `npm ci --omit=dev`，将 `scf_bootstrap`、三个模块、`package*.json` 和生产依赖打包。不要把 .env、日志或 ZIP 提交进仓库。健康路由不打印凭证；它验证连通性，不代表数据库或登录已配置。
+- 用所有者身份按顺序执行 `schema.sql` 和 `rpc.sql`。数据库不对公网开放直连。三张业务表在非公开 schema；唯一暴露的 RPC 按明确的操作名单调用，函数体首先拒绝匿名和普通用户，即使网关不检查 EXECUTE 授权也不会泄露数据。
+- 云函数环境变量：`WORDRAIL_JWT_SECRET`（至少 32 字节密码学随机值）、`CLOUDBASE_ENV_ID`、`CLOUDBASE_PUBLISHABLE_KEY`、`CLOUDBASE_SERVICE_API_KEY`（专用隔离环境的服务端 Key，绝不可进入 Git、官网或 APK）。只在确认网关会覆盖客户端同名头后，才可配置 `WORDRAIL_GATEWAY_IP_HEADER`；未配置时未知来源共用较严上限。
+- 构建函数包：将 `scf_bootstrap` 与 `api.mjs`、`server.mjs`、`rpc-store.mjs` 打包（运行不依赖 npm 包）。不要把环境变量、日志或 ZIP 提交进仓库。健康路由不打印凭证，只验证连通性，不代表数据库或登录已配置。
 - 首轮验证从 `https://cmd.kingwang.me` 发起 GET 和 JSON/Bearer 预检，检查 `Access-Control-Allow-Origin` 仅限官网。再测试异常 origin 被拒。正式公网如不能零新增成本，保持构建变量为空。
 
 ## 同步行为

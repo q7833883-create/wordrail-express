@@ -4,9 +4,10 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {createCore,cors,ORIGIN} from './api.mjs';
 import {pgStore} from './store.mjs';
+import {rpcStore} from './rpc-store.mjs';
 
 const pg=new PGlite();
-await pg.exec('create role anon; create role authenticated; create role wordrail_runtime;');
+await pg.exec('create role anon; create role authenticated; create role wordrail_runtime; create role service_role;');
 const schema=await readFile(new URL('./schema.sql',import.meta.url),'utf8');
 await pg.exec(schema);
 await pg.exec(schema);
@@ -17,7 +18,19 @@ await assert.rejects(pg.query('select * from wordrail_private.profiles'),/permis
 await pg.exec('set role wordrail_runtime');
 const query=async(...a)=>{const ret=await pg.query(...a);return {...ret,rowCount:ret.rows.length||ret.affectedRows||0}};
 const pool={query,async connect(){return {query,release(){}}}};
-const store=pgStore(pool);
+const viaRpc=process.argv.includes('--rpc');
+if(viaRpc){
+  await pg.exec('reset role');
+  await pg.exec(await readFile(new URL('./rpc.sql',import.meta.url),'utf8'));
+  await assert.rejects(pg.query("select public.wordrail_store('pull','{}'::jsonb)"),/service credential required/);
+  await pg.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({role:'anon'})]);
+  await assert.rejects(pg.query("select public.wordrail_store('pull','{}'::jsonb)"),/service credential required/);
+  await pg.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({role:'authenticated'})]);
+  await assert.rejects(pg.query("select public.wordrail_store('pull','{}'::jsonb)"),/service credential required/);
+  await pg.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({role:'service_role'})]);
+  await pg.exec('set role service_role');
+}
+const store=viaRpc?rpcStore(async(op,args)=>(await pg.query('select public.wordrail_store($1,$2) as value',[op,JSON.stringify(args)])).rows[0].value):pgStore(pool);
 let now=Date.now();
 const core=createCore({store,secret:'a-fake-test-secret-at-least-32-bytes',clock:()=>now,provider:{
  async send(email){return {id:email,expiresIn:600,existing:false}},
@@ -51,10 +64,12 @@ await assert.rejects(push(a,{...word,owner:b.account.id}),{status:400});
 assert.equal((await push(a,word)).results[0].status,'saved');
 assert.equal((await push(a,word)).results[0].status,'duplicate');
 assert.deepEqual((await pull(b)).changes,[]);
+if(!viaRpc){
 await pg.exec("select set_config('wordrail.owner','account2',false)");
 assert.equal((await pg.query('select * from wordrail_private.vocab_marks where owner=$1',[a.account.id])).rows.length,0);
 assert.equal((await pg.query('update wordrail_private.vocab_marks set value=$1 where owner=$2 returning key',['true',a.account.id])).rows.length,0);
 await assert.rejects(pg.query('insert into wordrail_private.vocab_marks(owner,key,updated_at,mutation,revision) values ($1,$2,1,$3,1)',[a.account.id,'4:normal:unauthorized',randomUUID()]),/row-level security/);
+}
 const deleted=mark('specific',null,now+1);
 const cursor=(await pull(a)).cursor;
 assert.equal((await push(a,deleted)).results[0].status,'saved');
@@ -78,4 +93,4 @@ await api('POST','/v1/auth/logout',{},newer.accessToken);
 await assert.rejects(pull(newer),{status:401});
 await assert.rejects(refresh(newer),{status:401});
 await pg.close();
-console.log('Cloud-save: migrations, database roles, OTP attempts, JWT rotation, isolation, revision cursor, conflict and tombstone passed.');
+console.log((viaRpc?'RPC: ':'Cloud-save: ')+'migrations, database roles, OTP attempts, JWT rotation, isolation, revision cursor, conflict and tombstone passed.');

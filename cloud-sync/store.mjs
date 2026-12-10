@@ -20,12 +20,12 @@ export function pgStore(pool) {
         where a.bucket<>excluded.bucket or a.n<$3 returning key`,[key,bucket,max]);
       if(!rowCount) throw new ApiError(429,'rate_limited',retry);
     },
-    async challenge(id,providerId,existing,expires) {
+    async challenge(id,providerId,existing,expires,email) {
       await db('delete from wordrail_private.auth_challenges where expires_at < $1',[Date.now()]);
-      await db('insert into wordrail_private.auth_challenges(id,provider_id,existing,expires_at) values($1,$2,$3,$4)',[id,providerId,existing,expires]);
+      await db('insert into wordrail_private.auth_challenges(id,provider_id,existing,expires_at,email) values($1,$2,$3,$4,$5)',[id,providerId,existing,expires,email]);
     },
     async tryChallenge(id,now) {
-      const {rows}=await db('update wordrail_private.auth_challenges set attempts=attempts+1 where id=$1 and attempts<5 and expires_at>$2 returning provider_id,existing',[id,now]);
+      const {rows}=await db('update wordrail_private.auth_challenges set attempts=attempts+1 where id=$1 and attempts<5 and expires_at>$2 returning provider_id,existing,email',[id,now]);
       return rows[0];
     },
     async consumeChallenge(id){return (await db('delete from wordrail_private.auth_challenges where id=$1 returning id',[id])).rowCount===1;},

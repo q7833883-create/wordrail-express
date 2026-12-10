@@ -1,17 +1,28 @@
 import http from 'node:http';
-import pg from 'pg';
 import {ApiError,createCore,cors,ORIGIN} from './api.mjs';
-import {pgStore} from './store.mjs';
+import {rpcStore} from './rpc-store.mjs';
 
 const env=process.env;
-const ready=env.DATABASE_URL && env.WORDRAIL_JWT_SECRET && env.CLOUDBASE_ENV_ID && env.CLOUDBASE_PUBLISHABLE_KEY;
+const ready=env.CLOUDBASE_SERVICE_API_KEY && env.WORDRAIL_JWT_SECRET && env.CLOUDBASE_ENV_ID && env.CLOUDBASE_PUBLISHABLE_KEY;
 if(ready && !/^[a-z0-9-]+$/.test(env.CLOUDBASE_ENV_ID)) throw new Error('Invalid CloudBase environment');
-const readyUrl=ready ? new URL(env.DATABASE_URL) : null;
-if (readyUrl && (readyUrl.username!=='wordrail_runtime'||readyUrl.searchParams.get('sslmode')!=='verify-full')) {
-  throw new Error('Database URL must use wordrail_runtime and sslmode=verify-full');
+if(ready){
+  function role(key) {
+    try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role;}catch{return null;}
+  }
+  if(role(env.CLOUDBASE_SERVICE_API_KEY)!=='service_role' || role(env.CLOUDBASE_PUBLISHABLE_KEY)!=='anon')
+    throw new Error('CloudBase credentials have the wrong roles');
 }
-const pool=ready?new pg.Pool({connectionString:env.DATABASE_URL,max:3,connectionTimeoutMillis:4000,statement_timeout:5000}):null;
-pool?.on('error',()=>console.error('Cloud save idle connection failed'));
+const store=rpcStore(async (op,args)=>{
+  let res;
+  try{
+    res=await fetch(`https://${env.CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/wordrail_store`,{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
+        'Content-Type':'application/json',Authorization:'Bearer '+env.CLOUDBASE_SERVICE_API_KEY},
+      body:JSON.stringify({op,args})});
+    if(res.ok)return await res.json();
+  }catch{}
+  throw new ApiError(503,'save_unavailable');
+});
 async function providerCall(path,payload,device) {
   let response, data;
   try {
@@ -37,11 +48,11 @@ const provider={
   async verify(challenge,code){
     const verified=await providerCall('verification/verify',{verification_id:challenge.provider_id,verification_code:code});
     if(typeof verified.verification_token!=='string') throw new ApiError(503,'provider_unavailable');
-    const result=await providerCall(challenge.existing?'signin':'signup',{verification_token:verified.verification_token});
+    const result=await providerCall(challenge.existing?'signin':'signup',{verification_token:verified.verification_token,...(!challenge.existing?{email:challenge.email}:{})});
     return result.sub??result.user?.id;
   }
 };
-const serve=ready?createCore({store:pgStore(pool),provider,secret:env.WORDRAIL_JWT_SECRET}):null;
+const serve=ready?createCore({store,provider,secret:env.WORDRAIL_JWT_SECRET}):null;
 async function read(req){
   if(!(req.headers['content-type']??'').toLowerCase().startsWith('application/json')) throw new ApiError(415,'json_required');
   let size=0;const pieces=[];
