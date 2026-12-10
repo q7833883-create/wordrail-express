@@ -1,11 +1,12 @@
-import {isBoardPaint,RUN_ITEMS,selectedBoardPaint,ticketCount,type BoardPaintId,type RunItem,type ShopItem,type ShopResult} from './board-shop';
+import {isBoardPaint,RUN_ITEMS,selectedBoardPaint,ticketCount,type BoardPaintId,type RunItem,type CloudShopItem,type ShopResult} from './board-shop';
 import {saveRequest} from './cloud-account';
 import {dayKey,type Daily,type Save} from './study';
 
 type Credit={id:string;amount:number};
 type Answer={id:string;day:string;correct:boolean;fresh:boolean};
 type Goal={id:string;at:number;value:number};
-type RunReceipt={id:string;ready:boolean};
+type RunReceipt={id:string;ready:boolean;delivered?:boolean};
+type Reservation={id:string;until:number;checking:boolean};
 type Event={credit:Credit}|{answer:Answer}|{goal:Goal};
 type Economy={
  wallet:{balance:number;paints:NonNullable<Save['boardPaints']>;tickets:number;boardPasses?:number;epicMisses?:number;legendMisses?:number;imported:boolean;purchase:ShopResult|null};
@@ -30,6 +31,7 @@ function forget(key:string){try{localStorage.removeItem(key)}catch{}}
 export function createCloudEconomy(save:Save,wake:()=>void){
  let guest=snapshot(save), owner:string|undefined, state:Economy|undefined;
  const runReceipts:Partial<Record<RunItem,RunReceipt>>={};
+ const reservations:Partial<Record<RunItem,Reservation>>={};
  const unstored=new Map<string,Event>();
  let requests=Promise.resolve<unknown>(undefined);
  const key=(owner:string)=>'wordrail.sync.economy.v1.'+encodeURIComponent(owner)+'.';
@@ -97,7 +99,10 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  function switchAccount(next?:string){
   owner=next;
   state=next?load<Economy>(key(next)+'snapshot'):undefined;
-  for(const kind of RUN_ITEMS)runReceipts[kind]=next?readReceipt(next,kind):undefined;
+  for(const kind of RUN_ITEMS){
+   runReceipts[kind]=next?readReceipt(next,kind):undefined;
+   delete reservations[kind];
+  }
   if(next)view();
   else Object.assign(save,guest);
  }
@@ -110,7 +115,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
   const claim=load<string>(claimKey);
   if(claim&&claim!==active)return {};
   const balance=validCount(guest.bank)?guest.bank:0;
-  const paints=Array.isArray(guest.boardPaints)?[...new Set(guest.boardPaints.filter(p=>isBoardPaint(p)&&p!=='classic'))]:[];
+  const paints=Array.isArray(guest.boardPaints)?[...new Set(guest.boardPaints.filter(p=>isBoardPaint(p)&&p!=='classic'&&p!=='hellfire'))]:[];
   const tickets=validCount(guest.featherTickets)?Math.min(guest.featherTickets,999):0;
   const boardPasses=ticketCount(guest,'board');
   const wallet=balance||paints.length||tickets||boardPasses?{balance,paints,tickets,boardPasses}:undefined;
@@ -123,7 +128,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
   if(!claim&&(wallet||progress)&&!store(claimKey,active))return {};
   return {wallet,progress};
  }
- function operationId(active:string,item:ShopItem){
+ function operationId(active:string,item:CloudShopItem){
   const k=key(active)+'shop.'+item;
   try{
    const id=sessionStorage.getItem(k)??crypto.randomUUID();
@@ -133,18 +138,20 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  }
  function runItemOperation(active:string,kind:RunItem){
   // Reuse the operation ID after a lost response so a retry can recover the ticket.
-  const id=runReceipts[kind]?.id??crypto.randomUUID();
-  writeReceipt(active,kind,{id,ready:false});
-  return {id,complete:(result:ShopResult|null)=>writeReceipt(active,kind,result==='used'?{id,ready:true}:undefined)};
+  const receipt=runReceipts[kind]??{id:crypto.randomUUID(),ready:false};
+  writeReceipt(active,kind,receipt);
+  return {id:receipt.id,complete:(result:ShopResult|null)=>writeReceipt(active,kind,
+   result==='used'&&!receipt.delivered?{id:receipt.id,ready:true}:undefined)};
  }
- function sync<T=never>(item?:ShopItem,cursor?:string,materials?:BoardPaintId[]){
+ function sync<T=never>(item?:CloudShopItem,cursor?:string,materials?:BoardPaintId[],code?:string,reservationId?:string){
   const active=owner;
   if(!active)return Promise.resolve({result:null,more:false,learning:undefined as T|undefined});
   const job=requests.catch(()=>{}).then(async ()=>{
    if(active!==owner)return {result:null,more:false,learning:undefined as T|undefined};
    const kind=item==='use-feather'?'feather':item==='use-board'?'board':undefined;
+   if(kind&&reservationId&&runReceipts[kind]?.id!==reservationId)return {result:null,more:false,learning:undefined as T|undefined};
    if(kind&&runReceipts[kind]?.ready)return {result:'used' as const,more:false,learning:undefined as T|undefined};
-   const transaction=kind?runItemOperation(active,kind):item?operationId(active,item):undefined;
+   const transaction=kind?runItemOperation(active,kind):reservationId?{id:reservationId,complete:()=>{}}:item?operationId(active,item):undefined;
    let more:boolean;
    let result:ShopResult|null=null;
    let learning:T|undefined;
@@ -160,7 +167,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
     const next=await saveRequest<{accountState:Economy&{learning?:T}}>(active,'/v1/save',{accountState:{
      cursor,
      wallet:{catalog:3,credits:credits.map(([,e])=>e.credit),legacy:legacy.wallet,
-      purchase:item&&transaction&&final?{sku:item,id:transaction.id,equipped:selectedBoardPaint(save),materials}:undefined},
+      purchase:item&&transaction&&final?{sku:item,id:transaction.id,equipped:selectedBoardPaint(save),materials,code}:undefined},
      daily:{day:dayKey(),answers:answers.map(([,e])=>e.answer),goal,legacy:legacy.progress},
     }});
     if(!next.accountState?.wallet||!next.accountState?.daily)throw new Error('account_state_unavailable');
@@ -180,6 +187,38 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  }
  return {switchAccount,project,view,viewWallet,sync,
   signedIn:()=>!!owner,
+  async prepareRunItem(kind:RunItem){
+   if(!owner||!ticketCount(save,kind)||runReceipts[kind]||!navigator.onLine)return;
+   const now=performance.now(),pass=reservations[kind]??={id:crypto.randomUUID(),until:0,checking:false};
+   if(pass.checking||pass.until>now+15_000)return;
+   pass.checking=true;
+   try{
+    const {result}=await sync(`prepare-${kind}`,undefined,undefined,undefined,pass.id);
+    if(result==='prepared')pass.until=now+55_000;
+   }catch{/* retry on a later preparation window */}
+   finally{pass.checking=false}
+  },
+  takePreparedItem(kind:RunItem){
+   const pass=reservations[kind];
+   if(!owner||!navigator.onLine||runReceipts[kind]||!pass||pass.until<=performance.now())return false;
+   writeReceipt(owner,kind,{id:pass.id,ready:false,delivered:true});
+   delete reservations[kind];
+   return true;
+  },
+  releasePreparedItems(){
+   for(const kind of RUN_ITEMS){
+    const pass=reservations[kind];
+    if(!pass)continue;
+    delete reservations[kind];
+    void sync(`release-${kind}`,undefined,undefined,undefined,pass.id).catch(()=>{});
+   }
+  },
+  async flushRunItems(){
+   for(const kind of RUN_ITEMS){
+    const receipt=runReceipts[kind];
+    if(receipt?.delivered)await sync(`use-${kind}`,undefined,undefined,undefined,receipt.id);
+   }
+  },
   runItemStatus(kind:RunItem){const receipt=runReceipts[kind];return receipt?receipt.ready?'ready':'retry':undefined},
   claimRunItem(kind:RunItem){
    if(!owner||!runReceipts[kind]?.ready)return false;

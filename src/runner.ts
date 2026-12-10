@@ -22,6 +22,8 @@ export type ProtectionBurst=ImpactPoint&{at:number;kind:'shield'|'board';obstacl
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
 export const WIND_COIN_VARIANT=3;
+export const ROCKET_COIN_VARIANT=4;
+export const ROCKET=Object.freeze({seconds:4.8,height:8.4,speed:32,firstCoin:15,spacing:3.9});
 export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.39;
 export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
@@ -324,6 +326,8 @@ export class Runner {
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
   rocketUntil=0;
   get rocketing(){return !this.dead&&this.rocketUntil>this.elapsed}
+  get rocketCamera(){return this.rocketUntil>0&&this.elapsed<this.rocketUntil+1.1}
+  get rocketGateHeight(){return this.rocketing||this.rocketCamera&&this.y>1.6?ROCKET.height:0}
   protectionBurst?:ProtectionBurst;
   // Animation telemetry only; these are never inputs to jump or collision.
   skateJumpAt=-Infinity;skateLandAt=-Infinity;skateLandForce=0;
@@ -399,6 +403,7 @@ export class Runner {
       else {this.wallIntent=0;this.targetLane=next;}
       return;
     }
+    if(this.rocketing)return;
     if(a==='jump'){
       this.jumpBuffer=.135;
       if(this.grounded||this.coyote>0)this.jumpNow(false,true);
@@ -648,9 +653,14 @@ export class Runner {
     if(kind==='magnet')this.magnetUntil=this.elapsed+POWER.magnetSeconds;
     else if(kind==='shield')this.shield=true;
     else if(kind==='rocket'){
-      this.rocketUntil=this.elapsed+1.8;
+      this.rocketUntil=this.elapsed+ROCKET.seconds;
       this.clearFeatherGlide();
       this.grounded=false;this.slideTime=0;this.landRoll=false;this.vy=0;
+      const end=this.z+ROCKET.speed*ROCKET.seconds-3;
+      for(let z=this.z+ROCKET.firstCoin;z<=end;z+=ROCKET.spacing){
+        if(this.zones.some(q=>q.kind==='quiz'&&z>=q.start-1.5&&z<q.end))continue;
+        this.add('coin',LX[this.targetLane],z,ROCKET.height+.9,0,ROCKET_COIN_VARIANT);
+      }
     }
     else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
     else if(kind==='board')this.mountBoard();
@@ -855,14 +865,15 @@ export class Runner {
     this.stumble=Math.max(0,this.stumble-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
     const slow=this.slowUntil>this.elapsed?POWER.slowFactor:1;
     const q=this.surf;
-    if(this.rocketing&&this.zones.some(zone=>zone.kind==='quiz'&&zone.start<=this.z+12&&zone.end>this.z))this.rocketUntil=this.elapsed;
+    const airQuiz=wasRocketing&&this.zones.some(zone=>zone.kind==='quiz'&&zone.start<=this.z&&this.z<zone.line+1.5);
+    if(airQuiz)this.rocketUntil=Math.max(this.rocketUntil,this.elapsed+.15);
     const flying=this.rocketing;
     const mounted=q?.active&&q.route;
     const trainV=mounted?(mounted==='red'?q!.redSpeed:SURF.slowV):0;
     const normalPace=targetSpeed(this.z);
     const pace=this.beginner?firstDrivePace(this.z,normalPace):normalPace;
     const target=mounted?trainV+7.4:pace*(this.stumble>0?.85:1)*slow;
-    if(flying)this.speed=Math.max(31,target);
+    if(flying)this.speed=airQuiz?target:Math.max(ROCKET.speed,target);
     else if(mounted)this.speed=target; // Platform motion + the player's running pace.
     else {
       if(wasRocketing)this.speed=Math.min(this.speed,RAIL.maxSpeed);
@@ -894,7 +905,7 @@ export class Runner {
     this.rollBuffer=Math.max(0,this.rollBuffer-dt);
     this.coyote=Math.max(0,this.coyote-dt);
     if(flying){
-      this.grounded=false;this.vy=0;this.y+=Math.max(0,4.8-this.y)*Math.min(1,dt*12);
+      this.grounded=false;this.vy=0;this.y+=(ROCKET.height-this.y)*Math.min(1,dt*12);
     }else if(!this.grounded){
       const ballistic=Math.max(-29,this.vy-this.jumpGravity*dt);
       // Second-tap flight retains its rising arc. Give a short, capped
@@ -1044,6 +1055,7 @@ export class Runner {
       }
       if(e.kind==='hurdle'&&e.variant===9&&!inQuiz)this.awardWindRing(e,oldX,oldY,oldZ);
       if(e.kind==='coin'){
+        if(e.variant===ROCKET_COIN_VARIANT&&!flying){this.removeAt(i);continue;}
         if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2))continue;
         const dz=e.z-this.z;
         if(magnet && e.variant!==WIND_COIN_VARIANT && dz>-.58 && dz<=attraction &&

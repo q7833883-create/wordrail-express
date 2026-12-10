@@ -24,7 +24,7 @@ const store = rpcStore(async (op, args) => (await db.query(
 let now = Date.now();
 const calendar=new Date();
 const today=[calendar.getFullYear(),calendar.getMonth()+1,calendar.getDate()].map((n,i)=>i?String(n).padStart(2,'0'):String(n)).join('-');
-const core = createCore({store, clock: () => now, secret: 'synthetic-browser-test-configuration', provider: {
+const core = createCore({store, clock: () => now, secret: 'synthetic-browser-test-configuration', hellfireCode:'test-spark-9', provider: {
   async send(address) {
     assert.equal(address, email);
     return {id: address, existing: true, expiresIn: 600};
@@ -39,6 +39,7 @@ const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '
   args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 
 const pendingResponses=new Map(),useRequests=[];
+let blockBoardPreparation=false;
 function holdUse(sku,drop=false){
   let received,release;
   const sent=new Promise(resolve=>{received=resolve});
@@ -65,9 +66,12 @@ async function device(origin, directory, guest, ip) {
     if (method === 'OPTIONS') return route.fulfill({status: 204, headers});
     try {
       const body=request.postDataJSON();
+      const purchase=body?.accountState?.wallet?.purchase;
+      const block=blockBoardPreparation&&purchase?.sku==='prepare-board';
+      if(block)delete body.accountState.wallet.purchase;
       const json = await core({method, path: url.pathname.slice('/wordrail-sync'.length),
         query: url.searchParams, auth: incoming.authorization, clientIp: ip, body});
-      const purchase=body?.accountState?.wallet?.purchase;
+      if(block)json.accountState.wallet.purchase='no_ticket';
       if(purchase?.sku.startsWith('use-')){
         useRequests.push(purchase);
         const held=pendingResponses.get(purchase.sku);
@@ -121,7 +125,8 @@ async function refresh(page){
 }
 
 try {
-  const web = await device(ORIGIN, webDir, {best: 700,bestScore:900,bank:650,boardPasses:2,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
+  const commonPaints=Array.from({length:12},(_,i)=>'color-'+(0xb21001+i).toString(16));
+  const web = await device(ORIGIN, webDir, {best: 700,bestScore:900,bank:650,boardPasses:2,boardPaints:commonPaints,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
   await login(web.page);
   await waitForRow(web.page, 'best|best', 700);
   await gold(web.page,650);
@@ -154,11 +159,41 @@ try {
   await android.page.getByRole('button',{name:'购买风羽票 · 400 金币'}).click();
   await android.page.getByRole('button',{name:'确认购买'}).click();
   await android.page.getByText('已购买 1 张风羽票。',{exact:true}).waitFor();
+  await android.page.getByRole('button',{name:'兑换',exact:true}).click();
+  const exchange=android.page.getByRole('dialog',{name:'兑换滑板'});
+  await exchange.getByRole('textbox',{name:'兑换码'}).fill('wrong');
+  await exchange.getByRole('button',{name:'确认兑换'}).click();
+  await exchange.getByText('兑换码不正确。').waitFor();
+  await exchange.getByRole('textbox',{name:'兑换码'}).fill('TEST-SPARK-9');
+  await exchange.getByRole('button',{name:'确认兑换'}).click();
+  const hellfire=android.page.getByRole('dialog',{name:'获得地狱火'});
+  await hellfire.getByRole('heading',{name:'地狱火'}).waitFor();
+  if(process.env.HELLFIRE_SCREENSHOT)await hellfire.screenshot({path:process.env.HELLFIRE_SCREENSHOT,animations:'disabled'});
+  await hellfire.getByRole('button',{name:'立即装备'}).click();
+  await android.page.getByText('已装备「地狱火」').waitFor();
+  await android.page.getByText('合成涂装',{exact:true}).click();
+  await android.page.getByRole('button',{name:'普通 → 勇者',exact:true}).click();
+  const fusion=android.page.getByRole('dialog',{name:'选择合成材料'});
+  const confirm=fusion.getByRole('button',{name:'确认合成'});
+  assert(await confirm.isDisabled());
+  const selected=commonPaints.slice(1,11);
+  for(const id of selected)await fusion.locator(`[data-material="${id}"]`).click();
+  await fusion.getByText('已选 10 / 10').waitFor();
+  assert(await fusion.locator(`[data-material="${commonPaints[0]}"]`).isDisabled());
+  await confirm.click();
+  const fused=android.page.getByRole('dialog',{name:/^获得/});
+  await fused.getByRole('button',{name:'收下'}).click();
+  await android.page.waitForFunction(({selected,spared})=>Object.entries(localStorage).some(([k,v])=>{
+    if(!k.endsWith('.snapshot'))return false;
+    const owned=JSON.parse(v).wallet.paints;
+    return owned.includes(spared)&&selected.every(id=>!owned.includes(id));
+  }),{selected,spared:commonPaints[0]});
   await android.page.getByRole('button',{name:'返回站台'}).click();
 
   await refresh(web.page);
   await waitForRow(web.page, 'mark|4:normal:ec.test', true);
   await gold(web.page,150);
+  await web.page.waitForFunction(()=>Object.entries(localStorage).some(([k,v])=>k.endsWith('.snapshot')&&JSON.parse(v).wallet.paints.includes('hellfire')));
   await web.page.waitForFunction(()=>document.querySelector('.daily .ring')?.textContent==='8/80');
   await web.page.getByRole('button',{name:'排行榜'}).click();
   const profile=web.page.getByRole('textbox',{name:'榜单昵称'});
@@ -175,6 +210,7 @@ try {
   await android.page.getByText('四季测试员（我）',{exact:true}).waitFor();
 
   const page=android.page;
+  blockBoardPreparation=true;
   await page.getByRole('button',{name:'返回站台'}).click();
   await page.getByRole('button',{name:'试跑线路'}).click();
   const feather=page.locator('.run-inventory [data-item="feather"]');
@@ -185,6 +221,7 @@ try {
   const featherResponse=holdUse('use-feather');
   await feather.tap();
   await featherResponse.sent;
+  await page.locator('.power-chip.feather').waitFor();
   const distance=parseInt(await page.locator('#distance').innerText(),10);
   assert.equal(await feather.getAttribute('aria-busy'),'true');
   await page.waitForFunction(before=>parseInt(document.querySelector('#distance').textContent,10)>before+3,distance);
@@ -215,7 +252,18 @@ try {
   await page.locator('.power-chip.board').waitFor();
   assert.equal(useRequests.filter(purchase=>purchase.sku==='use-board').length,2,'a deferred receipt never spends a new ticket');
   assert.equal(await board.locator('b').innerText(),'1');
-  console.log('PASS: distinct active item icons, no freeze during a held request, idempotent retry and using the deferred board after reload.');
+  await page.getByRole('button',{name:'暂停',exact:true}).tap();
+  await page.getByRole('button',{name:'保存并返回站台',exact:true}).tap();
+  blockBoardPreparation=false;
+  await page.getByRole('button',{name:'试跑线路'}).click();
+  await board.waitFor();
+  const prepaid=holdUse('use-board');
+  await board.tap();
+  await prepaid.sent;
+  await page.locator('.power-chip.board').waitFor();
+  if(process.env.HELLFIRE_RIDE_SCREENSHOT)await page.screenshot({path:process.env.HELLFIRE_RIDE_SCREENSHOT});
+  prepaid.release();
+  console.log('PASS: both prepared items activate before the response; held requests, retry IDs and deferred fallback behave correctly.');
 
   await android.page.close();
   const reopened = await android.context.newPage();

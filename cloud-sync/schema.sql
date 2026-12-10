@@ -52,6 +52,14 @@ create table if not exists wallet_credits (
 alter table wallets add column if not exists board_passes integer not null default 0 check (board_passes between 0 and 999);
 alter table wallets add column if not exists epic_misses integer not null default 0 check (epic_misses between 0 and 9);
 alter table wallets add column if not exists legend_misses integer not null default 0 check (legend_misses between 0 and 39);
+create table if not exists wordrail_private.run_item_reservations (
+  owner text not null references wordrail_private.wallets(owner) on delete cascade,
+  id uuid not null,
+  item text not null check (item in ('feather','board')),
+  expires_at timestamptz not null,
+  primary key (owner,id)
+);
+revoke all on wordrail_private.run_item_reservations from public, anon, authenticated;
 
 -- The caller has already authenticated the owner. Lock one wallet for the
 -- whole operation so concurrent devices cannot spend the same coins.
@@ -75,6 +83,9 @@ declare
   rolls integer;
   chance double precision;
   purchase_result text;
+  reserved_kind text;
+  stock integer;
+  reserved integer;
 begin
   insert into wordrail_private.wallets(owner) values(account) on conflict do nothing;
   select * into strict w from wordrail_private.wallets where owner=account for update;
@@ -99,17 +110,47 @@ begin
     select result into purchase_result from wordrail_private.wallet_credits where owner=account and id=purchase_id;
     if not found then
       price := case sku when 'draw' then 100 when 'draw10' then 1000 when 'feather' then 400 when 'board' then 250
-        when 'use-feather' then 0 when 'use-board' then 0 when 'fuse-0' then 0 when 'fuse-1' then 0 when 'fuse-2' then 0 end;
+        when 'use-feather' then 0 when 'use-board' then 0 when 'fuse-0' then 0 when 'fuse-1' then 0 when 'fuse-2' then 0
+        when 'redeem-hellfire' then 0 when 'prepare-feather' then 0 when 'prepare-board' then 0
+        when 'release-feather' then 0 when 'release-board' then 0 end;
+      if sku ~ '^(use|prepare|release)-(feather|board)$' then
+        reserved_kind := split_part(sku,'-',2);
+        stock := case reserved_kind when 'feather' then w.tickets else w.board_passes end;
+        delete from wordrail_private.run_item_reservations r where r.owner=account and r.expires_at<=clock_timestamp();
+        select count(*) into reserved from wordrail_private.run_item_reservations r
+          where r.owner=account and r.item=reserved_kind and r.id<>purchase_id;
+      end if;
       if price is null then
         raise invalid_parameter_value using message = 'unknown shop item';
+      elsif sku = 'redeem-hellfire' then
+        purchase_result := 'collected';
+        if not 'hellfire'=any(w.paints) then
+          w.paints := array_append(w.paints,'hellfire');
+          purchase_result := 'draw:hellfire';
+        end if;
+      elsif sku in ('prepare-feather','prepare-board') then
+        purchase_result := 'no_ticket';
+        if stock>reserved then
+          insert into wordrail_private.run_item_reservations(owner,id,item,expires_at)
+            values(account,purchase_id,reserved_kind,clock_timestamp()+interval '90 seconds')
+            on conflict(owner,id) do update set expires_at=excluded.expires_at
+            where run_item_reservations.item=excluded.item;
+          if found then purchase_result := 'prepared'; end if;
+        end if;
+      elsif sku in ('release-feather','release-board') then
+        delete from wordrail_private.run_item_reservations r where r.owner=account and r.id=purchase_id and r.item=reserved_kind;
+        purchase_result := 'released';
       elsif sku in ('use-feather','use-board') then
         purchase_result := 'no_ticket';
-        if sku='use-feather' and w.tickets>0 then
+        if sku='use-feather' and stock>reserved then
           w.tickets := w.tickets - 1;
           purchase_result := 'used';
-        elsif sku='use-board' and w.board_passes>0 then
+        elsif sku='use-board' and stock>reserved then
           w.board_passes := w.board_passes - 1;
           purchase_result := 'used';
+        end if;
+        if purchase_result='used' then
+          delete from wordrail_private.run_item_reservations r where r.owner=account and r.id=purchase_id and r.item=reserved_kind;
         end if;
       elsif sku = 'draw' and not random_color and w.paints @> legacy_pool then
         purchase_result := 'collected';
@@ -130,7 +171,7 @@ begin
           if sku like 'fuse-%' then
             tier := right(sku,1)::integer;
             select array(select distinct p from jsonb_array_elements_text(purchase->'materials') as pool(p)
-              where p=any(w.paints) and p is distinct from purchase->>'equipped' and
+              where p=any(w.paints) and p<>'hellfire' and p is distinct from purchase->>'equipped' and
                 (case when p ~ '-[123]$' then right(p,1)::integer else 0 end)=tier)
             into materials;
             if cardinality(materials)<>10 then
@@ -341,6 +382,7 @@ begin
 grant select,insert,update on profiles,progress,vocab_marks to wordrail_runtime;
 grant select,insert,update on wallets to wordrail_runtime;
 grant select,insert on wallet_credits to wordrail_runtime;
+grant select,insert,update,delete on run_item_reservations to wordrail_runtime;
 grant execute on function apply_wallet(text,jsonb) to wordrail_runtime;
 grant select,insert,update on daily_settings,daily_totals to wordrail_runtime;
 grant select,insert on daily_answers to wordrail_runtime;

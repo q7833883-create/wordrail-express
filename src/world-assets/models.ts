@@ -229,12 +229,12 @@ export function bar(b:Builder,x:number,z:number,y:number){
   b.add('box',0x465362,x+a*.462+s*.111,y+1.684,z-.168,.284,.083,.045,0,0,s*.55);
  }
 }
-export function trackMarkings(b:Builder,q:TrackCue){
- const z=q.physical,y=STOP_PAINT.y,W=TRACK_PAINT.stopWidth,H=stopDepth(z);
+export function trackMarkings(b:Builder,q:TrackCue,altitude=0){
+ const z=q.physical,y=altitude+STOP_PAINT.y,W=TRACK_PAINT.stopWidth,H=stopDepth(z);
  // One flat finish stripe at the real submission coordinate, spanning all
  // tracks. The upright answers share this same coordinate.
  b.add('box',STOP_PAINT.shade,0,y-.008,z,W+.065,.012,H+.11);
- b.add('box',STOP_PAINT.fill,0,y+.003,z,W,.012,H);
+ b.add('box',altitude>0?0x79d7ff:STOP_PAINT.fill,0,y+.003,z,W,.012,H);
  for(let j=-6;j<=6;j++)b.add('box',STOP_PAINT.dashes,j*.556,y+.012,z,.055,.003,H*.86);
 
 }
@@ -294,10 +294,22 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:Bo
  add('box',paint.accent,.116,.237,0,.133,.006,.060,0,-.43);
  if(paint.tier===1)for(const side of SIDES)add('box',paint.accent,side*.1,.238,0,.032,.007,.63);
  if(paint.tier===2)for(let i=-2;i<=2;i++)add('box',i%2?0x7eeaff:0xc09aff,0,.239,i*.115,.32,.008,.036,0,.37);
- if(paint.tier===3){
+ if(paint.tier===3&&!paint.effect){
   add('box',paint.cream,0,.241,0,.33,.009,.034);
   add('box',paint.cream,0,.241,0,.032,.009,.31);
   add('gem',0xffebb2,0,.245,0,.12,.027,.12);
+ }
+}
+
+export function rocketPack(b:Builder,x:number,y:number,t:number,reduced:boolean){
+ b.add('bevel',0x33445e,x,y+1.25,-.31,.38,.48,.23);
+ b.add('box',0x81dce9,x,y+1.33,-.435,.27,.048,.018);
+ for(const side of SIDES){
+  const u=x+side*.235,lift=reduced?.45:.63+.12*Math.sin(t*28+side);
+  b.add('post',0xa2d6e0,u,y+1.24,-.29,.17,.48,.18);
+  b.add('post',0x594b68,u,y+1.007,-.30,.20,.108,.19);
+  b.beam(0xff8747,u,y+.97,-.303,u+side*.044,y+.97-lift,-.59,.102);
+  b.beam(0xffe7aa,u,y+.974,-.315,u+side*.024,y+.80-.30*lift,-.51,.062);
  }
 }
 

@@ -1,6 +1,6 @@
 import {paintFor,paintRarity,ownedPaints,boardBalance,selectedBoardPaint,equipBoardPaint,ticketCount,fusionMaterials,localShop,DRAW_PRICE,FEATHER_PRICE,BOARD_PRICE,FUSION_COUNT,RARITIES,RUN_ITEMS,isBoardPaint,type BoardPaint,type BoardPaintId,type RunItem,type ShopItem} from './board-shop';
 import './style.css';
-import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
+import {accountClient,accountEnabled,githubEnabled,SyncError} from './cloud-account';
 import {showLeaderboard} from './leaderboard-view';
 import {openAccount} from './account-view';
 import {startCloudSaves} from './cloud-save';
@@ -71,7 +71,7 @@ inventory.innerHTML=RUN_ITEMS.map(kind=>`<button type="button" data-item="${kind
 app.append(inventory);
 const inventoryButtons=[...inventory.querySelectorAll<HTMLButtonElement>('button')];
 const pendingRunItems=new Set<RunItem>();
-let inventorySignature='';
+let inventorySignature='',nextItemPreparation=0;
 const itemActive=(kind:RunItem)=>kind==='feather'?r.featherTicket:r.boardRiding;
 function updateRunInventory(){
  const visible=phase==='run';
@@ -99,18 +99,28 @@ for(const button of inventoryButtons)button.onclick=async ()=>{
  if(phase!=='run'||pendingRunItems.has(kind)||button.disabled||r.dead||itemActive(kind))return;
  const runner=r,cloud=cloudSaves?.signedIn()?cloudSaves:undefined;
  pendingRunItems.add(kind);updateRunInventory();deck.click();
+ const activate=()=>{
+  if(kind==='feather')runner.featherTicket=true;else runner.mountBoard();
+  if(phase==='run')note(kind==='feather'?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
+ };
+ const prepared=cloud?.takePreparedItem(kind)??false;
+ if(prepared)activate();
+ const boardUntil=runner.boardUntil,featherBoost=runner.featherBoostAt;
  try{
   const sku=`use-${kind}` as const;
   const result=!cloud?localShop(save,sku):cloud.runItemStatus(kind)==='ready'?'used':await cloud.shop(sku);
   if(r!==runner||r.dead)return;
   if(result==='used'){
-   if(itemActive(kind)||cloud&&!cloud.claimRunItem(kind))return;
-   if(kind==='feather')r.featherTicket=true;else r.mountBoard();
+   if(prepared||itemActive(kind)||cloud&&!cloud.claimRunItem(kind))return;
+   activate();
    if(!cloud)persist(save);
-   if(phase==='run')note(kind==='feather'?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
-  }else if(result==='no_ticket'&&phase==='run')note('道具已用完',1.25,'fix');
- }catch{if(r===runner&&phase==='run')note('确认失败 · 点道具重试',1.35,'fix')}
- finally{pendingRunItems.delete(kind);updateRunInventory()}
+  }else if(result==='no_ticket'){
+   if(prepared&&kind==='board'&&r.boardUntil===boardUntil)r.boardUntil=0;
+   if(prepared&&kind==='feather'&&r.featherBoostAt===featherBoost)r.featherTicket=false;
+   if(phase==='run')note('道具已用完',1.25,'fix');
+  }
+ }catch{if(r===runner&&phase==='run')note(prepared?'道具已使用 · 等待同步':'确认失败 · 点道具重试',1.35,'fix')}
+ finally{pendingRunItems.delete(kind);nextItemPreparation=0;updateRunInventory()}
 };
 const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
 const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
@@ -211,7 +221,11 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>主动道具</span></h3>
+  <h3 id="notice-latest">v${releaseVersion} <span>地狱火与自选合成</span></h3>
+  <ul><li>传说滑板「地狱火」可在商店兑换。合成时可以自己选择 10 款同级涂装。</li><li>开跑时预先确认道具库存。火箭背包飞得更高、更久，可以在空中收集金币和答题。</li></ul>
+ </section>
+ <section class="notice-release" aria-labelledby="notice-items">
+  <h3 id="notice-items">v1.16.16 <span>主动道具</span></h3>
   <ul><li>风羽票和滑板改用图标。账号库存确认时仍可继续跑酷和滑动。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-run-results">
@@ -230,6 +244,9 @@ function paintPreview(p:BoardPaint){
  return `<svg aria-hidden="true" viewBox="0 0 112 54">
   <ellipse cx="56" cy="46" rx="48" ry="5" fill="#132f33" opacity=".18"/>
   <g transform="rotate(-11 56 27)">
+  ${p.effect==='hellfire'?`<g fill="#ff6a35" fill-opacity=".60" stroke="#ffc780" stroke-opacity=".7" stroke-width=".75">
+  <path d="M25 29Q15 23 8 12L18 16Q10 10 13 3Q18 10 27 13L25 8Q35 13 39 30Z"/>
+  <path d="M24 32Q17 39 19 48L23 43Q24 49 30 50L29 45Q37 44 42 33Z"/></g>`:''}
   <path d="M10 23Q4 27 11 33L91 39Q102 40 106 31L99 29L19 22Z" fill="${c(p.deck)}"/>
   <path d="M12 23Q14 16 25 16L93 23Q104 25 104 31Q102 34 92 34L20 28Z" fill="${c(p.ply)}"/>
   <path d="M16 22Q19 17 27 18L90 24Q99 25 101 29Q98 32 92 32L22 26Z" fill="${c(p.grip)}"/>
@@ -237,6 +254,7 @@ function paintPreview(p:BoardPaint){
   <path d="M53 22l-8 6m13-5-9 5" stroke="${c(p.accent)}" stroke-width="2" stroke-linecap="round"/>
   ${p.tier===1?`<path d="M31 22l46 4m-45-1 44 4" stroke="${c(p.accent)}" stroke-width="1.3"/>`:
    p.tier===2?`<path d="M41 20l-4 8m11-8-4 8m11-7-4 8m11-7-4 8m11-7-4 8m11-7-4 8" stroke="#b18aff" stroke-width="1.2"/><path d="M31 25l52 4" stroke="#75e4fd" stroke-width="1"/>`:
+   p.effect==='hellfire'?`<path d="M18 26l19 2 8-6 8 7 9-6 7 5 12-4 12 1M44 22l-4-4m21 5 3-5m5 10 4 5" fill="none" stroke="#ff702d" stroke-width="3" stroke-linejoin="round"/><path d="M34 28l11-6 8 7 9-6 7 5 12-4" fill="none" stroke="#ffe0a1" stroke-width="1" stroke-linejoin="round"/>`:
    p.tier===3?`<path d="M57 19l2 5 6 1-6 2-2 5-2-5-6-2 6-1Z" fill="#ffe28c"/>`:''}
   <circle cx="24" cy="36" r="6" fill="${c(p.tire)}"/><circle cx="24" cy="36" r="2.8" fill="${c(p.hub)}"/>
   <circle cx="87" cy="42" r="6" fill="${c(p.tire)}"/><circle cx="87" cy="42" r="2.8" fill="${c(p.hub)}"/>
@@ -251,7 +269,7 @@ function openShop(message=''){
  const current=selectedBoardPaint(save),balance=boardBalance(save);
  const collection=ownedPaints(save).reverse(),groups=RARITIES.map((_,rank)=>collection.filter(id=>paintRarity(id)===rank));
  screen.innerHTML=`<section class="panel shop-panel" aria-labelledby="shop-title">
-  <header class="shop-heading"><button class="notice-close" id="shop-back">返回站台</button><h2 id="shop-title">商店</h2><span>${balance.toLocaleString('zh-CN')} 金币</span></header>
+  <header class="shop-heading"><button class="notice-close" id="shop-back">返回站台</button><h2 id="shop-title">商店</h2><div class="shop-wallet"><span>${balance.toLocaleString('zh-CN')} 金币</span><button type="button" class="notice-close" id="shop-exchange">兑换</button></div></header>
   <section class="shop-draw">
    <div class="shop-draw-art" aria-hidden="true">${paintPreview(paintFor(current))}<i class="shop-spectrum"></i></div>
    <div class="shop-draw-copy"><h3>随机涂装</h3>
@@ -303,22 +321,91 @@ function openShop(message=''){
  }
  by<HTMLButtonElement>('shop-draw').onclick=()=>confirmShop('draw');
  by<HTMLButtonElement>('shop-draw10').onclick=()=>confirmShop('draw10');
+ by<HTMLButtonElement>('shop-exchange').onclick=openExchange;
  for(const button of screen.querySelectorAll<HTMLButtonElement>('[data-purchase]'))button.onclick=()=>confirmShop(button.dataset.purchase as ShopItem);
- for(const button of screen.querySelectorAll<HTMLButtonElement>('[data-fuse]'))button.onclick=()=>confirmShop(`fuse-${button.dataset.fuse}` as ShopItem);
+ for(const button of screen.querySelectorAll<HTMLButtonElement>('[data-fuse]'))button.onclick=()=>chooseFusion(Number(button.dataset.fuse));
 }
 function confirmShop(item:ShopItem){
- const fusion=item.startsWith('fuse-'), rank=Number(item.at(-1)), draw=item.startsWith('draw');
- const materials=fusion?fusionMaterials(save,rank):undefined;
+ const draw=item.startsWith('draw');
  const label=draw?(item==='draw10'?'十连抽涂装':'抽一次滑板涂装'):(item==='board'?'购买轨道滑板':'购买风羽票');
  const price=item==='draw10'?DRAW_PRICE*10:draw?DRAW_PRICE:item==='board'?BOARD_PRICE:FEATHER_PRICE;
  const dialog=document.createElement('dialog');
  dialog.className='shop-modal';
- dialog.setAttribute('aria-label',fusion?'确认合成':draw?'确认抽取涂装':'确认购买');
- dialog.innerHTML=`<form method="dialog"><h3>${fusion?`合成${RARITIES[rank+1]}涂装`:label}</h3>
- ${materials?`<ul class="shop-roll-results">${materials.map(id=>`<li>${paintFor(id).name}</li>`).join('')}</ul>`:`<p>花费 ${price} 金币</p>`}
+ dialog.setAttribute('aria-label',draw?'确认抽取涂装':'确认购买');
+ dialog.innerHTML=`<form method="dialog"><h3>${label}</h3><p>花费 ${price} 金币</p>
  <div class="shop-modal-actions"><button value="cancel" class="notice-close" autofocus>取消</button>
- <button value="confirm" class="notice-close shop-modal-primary">${fusion?'确认合成':draw?'确认抽取':'确认购买'}</button></div></form>`;
- dialog.addEventListener('close',()=>{dialog.remove();if(dialog.returnValue==='confirm')void runShopAction(item,materials)},{once:true});
+ <button value="confirm" class="notice-close shop-modal-primary">${draw?'确认抽取':'确认购买'}</button></div></form>`;
+ dialog.addEventListener('close',()=>{dialog.remove();if(dialog.returnValue==='confirm')void runShopAction(item)},{once:true});
+ screen.append(dialog);dialog.showModal();
+}
+function chooseFusion(rank:number){
+ const options=fusionMaterials(save,rank);
+ if(options.length<FUSION_COUNT)return;
+ const selected=new Set<BoardPaintId>(),dialog=document.createElement('dialog');
+ dialog.className='shop-modal fusion-picker';
+ dialog.setAttribute('aria-label','选择合成材料');
+ dialog.innerHTML=`<form method="dialog"><h3>${RARITIES[rank]} → ${RARITIES[rank+1]}</h3>
+ <p>选择要消耗的 ${FUSION_COUNT} 款涂装</p><p class="fusion-count" role="status"></p>
+ <div class="fusion-options">${options.map(id=>{
+  const paint=paintFor(id);
+  return `<button type="button" data-material="${id}" aria-pressed="false"><i style="background:#${paint.deck.toString(16).padStart(6,'0')}"></i>${paint.name}</button>`;
+ }).join('')}</div>
+ <div class="shop-modal-actions"><button value="cancel" class="notice-close" autofocus>取消</button>
+ <button value="confirm" class="notice-close shop-modal-primary" disabled>确认合成</button></div></form>`;
+ const choices=[...dialog.querySelectorAll<HTMLButtonElement>('[data-material]')];
+ const submit=dialog.querySelector<HTMLButtonElement>('[value=confirm]')!,count=dialog.querySelector('.fusion-count')!;
+ function update(){
+  count.textContent=`已选 ${selected.size} / ${FUSION_COUNT}`;
+  submit.disabled=selected.size!==FUSION_COUNT;
+  for(const button of choices){
+   const chosen=selected.has(button.dataset.material as BoardPaintId);
+   button.setAttribute('aria-pressed',String(chosen));
+   button.disabled=!chosen&&selected.size===FUSION_COUNT;
+  }
+ }
+ for(const button of choices)button.onclick=()=>{
+  const id=button.dataset.material as BoardPaintId;
+  if(!selected.delete(id)&&selected.size<FUSION_COUNT)selected.add(id);
+  update();
+ };
+ dialog.addEventListener('close',()=>{
+  dialog.remove();
+  if(dialog.returnValue==='confirm'&&selected.size===FUSION_COUNT)void runShopAction(`fuse-${rank}` as ShopItem,[...selected]);
+ },{once:true});
+ update();screen.append(dialog);dialog.showModal();
+}
+function openExchange(){
+ const dialog=document.createElement('dialog'),signedIn=!!cloudSaves?.signedIn();
+ dialog.className='shop-modal shop-exchange';
+ dialog.setAttribute('aria-label','兑换滑板');
+ dialog.innerHTML=`<form><h3>兑换滑板</h3><div class="exchange-preview">${paintPreview(paintFor('hellfire'))}<b>地狱火 · 传说</b></div>
+ ${signedIn?'<label>兑换码<input type="text" name="code" maxlength="24" required autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></label>':'<p>登录邮箱账号后兑换，收藏会同步到同账号的设备。</p>'}
+ <p role="status"></p><div class="shop-modal-actions"><button type="button" class="notice-close" data-close>取消</button>
+ ${signedIn?'<button class="notice-close shop-modal-primary">确认兑换</button>':accountEnabled?'<button class="notice-close shop-modal-primary">登录</button>':''}</div></form>`;
+ const form=dialog.querySelector('form')!,status=dialog.querySelector('[role=status]')!;
+ const close=dialog.querySelector<HTMLButtonElement>('[data-close]')!;
+ const submit=dialog.querySelector<HTMLButtonElement>('button:not([type])');
+ close.onclick=()=>dialog.close();
+ dialog.addEventListener('cancel',e=>{if(shopBusy)e.preventDefault()});
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(shopBusy)return;
+  if(!signedIn){dialog.close();splash();by<HTMLButtonElement>('account-entry')?.click();return}
+  if(!cloudSaves?.signedIn()){status.textContent='登录已失效，请重新登录。';return}
+  const code=String(new FormData(form).get('code')??'').trim();
+  shopBusy=true;close.disabled=true;if(submit)submit.disabled=true;status.textContent='正在兑换…';
+  try{
+   const result=await cloudSaves.shop('redeem-hellfire',undefined,code);
+   if(result==='draw:hellfire'||result==='collected'){
+    dialog.close();openRanks.add(3);openShop(result==='collected'?'你已拥有「地狱火」。':'已兑换「地狱火」。');
+    if(result==='draw:hellfire')revealPaint(['hellfire']);
+   }else status.textContent='暂时无法兑换，请重试。';
+  }catch(error){
+   status.textContent=error instanceof SyncError&&[400,422].includes(error.status)?'兑换码不正确。':
+    error instanceof SyncError&&error.status===429?'尝试过于频繁，请稍后再试。':'暂时无法兑换，请检查网络后重试。';
+  }finally{shopBusy=false;close.disabled=false;if(submit)submit.disabled=false}
+ };
  screen.append(dialog);dialog.showModal();
 }
 function revealPaint(ids:BoardPaintId[]){
@@ -396,7 +483,7 @@ let settingsBack:(()=>void)|undefined;
 // ---------------------------------------------------------------- run
 function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,beginner=false,fromCards=false){
  if(!world){set('help');screen.innerHTML='<div class="panel"><h2>这个浏览器未能启用 3D</h2><p>请用支持 WebGL 2 的新版浏览器打开，或在浏览器设置中启用硬件加速。</p><button class="primary" id="back">返回</button></div>';by<HTMLButtonElement>('back').onclick=splash;return}
- savedExit=undefined;getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;runFromCards=fromCards;
+ savedExit=undefined;nextItemPreparation=0;getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;runFromCards=fromCards;
  seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined,beginner);app.dataset.beginner=r.beginner?'true':'false';lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w),fromCards,save.prodigy===true&&!training&&!beginner);
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
  shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;surfContact=-100;surfJoint=0;
@@ -476,7 +563,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
   const spell=idx<0?html(target):html(target.slice(0,idx))+'<em>'+html(target.slice(idx,idx+e.w.word.length))+'</em>'+html(target.slice(idx+e.w.word.length));
   const heading=r.beginner&&e.zone.id===0?'跑进答案那条轨':m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
   const context=m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
-  card.innerHTML=`<small>${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
+  card.innerHTML=`<small>${r.rocketing?'空中 · ':''}${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
   lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag" data-lane="${i}"><small>${["左轨","中轨","右轨"][i]}</small><span>${html(option)}</span></div>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
@@ -642,6 +729,7 @@ function settle(){
  const score=runScore(r.z,r.coins,lesson.correct,lesson.answered);
  if(!banked){
   banked=true;
+  cloudSaves?.releasePreparedItems();
   save.best=Math.max(save.best,Math.floor(r.z));
   save.bestScore=Math.max(save.bestScore??0,Math.min(2147483647,score));
   if(r.coins>0&&!cloudSaves?.earn(r.coins))save.bank=boardBalance(save)+r.coins;
@@ -1052,6 +1140,10 @@ window.addEventListener('wordrail-foreground',()=>{
 let visualPhase:Phase|undefined;
 function tick(now:number){
  const frameMs=now-last,dt=document.hidden?0:Math.min(.05,frameMs/1e3);last=now;
+ if((phase==='count'||phase==='run')&&!document.hidden&&cloudSaves?.signedIn()&&now>=nextItemPreparation){
+  nextItemPreparation=now+12_000;
+  for(const kind of RUN_ITEMS)if(!itemActive(kind)&&!pendingRunItems.has(kind))void cloudSaves.prepareRunItem(kind);
+ }
  updateRunInventory();
  if(phase==='run'&&!document.hidden&&learning.hidden)world?.observeFrame(frameMs);
  if(phase==='impact'){
@@ -1209,6 +1301,9 @@ if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(locat
  },__qaSpringRun:()=>{
   start([],true,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
   r.entities.push({id:-554,kind:'power',variant:4,x:0,y:.95,z:8,length:0});
+ },__qaRocketRun:()=>{
+  start([],true,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
+  r.entities.splice(0,r.entities.length,{id:-556,kind:'power',variant:3,x:0,y:.95,z:3,length:0});
  },__qaTrafficRun:()=>{
   start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();
  },__qaLetterRun:(long=false)=>{

@@ -4,7 +4,7 @@
 import * as T from 'three';
 import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
-import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
+import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,rocketPack,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
 import {Courier} from './world-assets/courier';
 import {FeatherWings} from './world-assets/feather-wings';
@@ -25,6 +25,8 @@ import {boardPoint,boardView,skatePose,SKATE} from './world-assets/skate-board';
 import {paintFor,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 import {paintProtectionBurst} from './world-assets/protection-burst';
+import {emberTrail,magmaLines} from './world-assets/hellfire-board';
+import {HellfireWings} from './world-assets/hellfire-wings-3d';
 
 export class World {
  readonly canvas:HTMLCanvasElement;
@@ -32,6 +34,8 @@ export class World {
  private wings?:FeatherWings;private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
  private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
+ private boardGlow?:DynamicBatch;
+ private hellfireWings?:HellfireWings;
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
  private first=true;private tPrev=-1;private payout?:Payout;private rewardEffect?:Payout3D;
@@ -72,6 +76,8 @@ export class World {
   for(const cell of this.env.groups)lightTree(cell);
   lightTree(this.scene);
   const moving=new T.Group();this.scene.add(moving);this.objs=new DynamicBatch(moving,foreground);
+  this.boardGlow=new DynamicBatch(moving,new T.MeshBasicMaterial({transparent:true,opacity:.68,blending:T.AdditiveBlending,depthWrite:false}),64);
+  this.hellfireWings=new HellfireWings(this.scene);
   this.surfInk=new SurfInk(this.scene,this.objs);this.surfTerrain=new SurfTerrain();this.resize();
  }
  /** Rendering is only a view: swap backends without rebuilding Runner. */
@@ -85,7 +91,7 @@ export class World {
   this.ctx=fallback;
   try{this.gl?.dispose()}catch{/* Context already gone. */}
   this.gl=undefined;this.gpu=undefined;this.scene=undefined;this.cam=undefined;this.env=undefined;
-  this.objs=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
+  this.objs=undefined;this.boardGlow=undefined;this.hellfireWings=undefined;this.hero=undefined;this.wings=undefined;this.teacher=undefined;
   this.trackReel=undefined;this.gateInk=undefined;this.rewardEffect=undefined;this.surfInk=undefined;this.surfTerrain=undefined;
   this.ratio=0;this.refresh();
   return true;
@@ -134,7 +140,8 @@ export class World {
   this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
   this.camX=T.MathUtils.damp(this.camX,r.x*.22,5.8,step);
   const shift=Math.max(this.spurPan,surf.minimum),cameraX=this.camX+shift;
-  this.level=T.MathUtils.damp(this.level,g*.66,g>this.level?3.8:3.2,step);
+  const cameraHeight=Math.max(g*.66,r.rocketCamera?r.y*.82:0);
+  this.level=T.MathUtils.damp(this.level,cameraHeight,r.rocketCamera?7:cameraHeight>this.level?3.8:3.2,step);
   const spring=this.payout?payoutSpring(r.elapsed-this.payout.at,reduced):0;
   c.position.set(cameraX,this.y0+this.level+.035*spring+this.spurPull*SURF_LENS.lift,this.cameraDistance-.14*spring+this.spurPull*SURF_LENS.back);
   this.cameraLook.set(this.camX*.46+shift*(.46+surf.aim*SURF_LENS.look),c.position.y-20*Math.tan(this.pitch),c.position.z-20);
@@ -191,7 +198,20 @@ export class World {
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
-  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch,paintFor(this.boardPaint));
+  const glow=this.boardGlow!;glow.begin();
+  this.hellfireWings!.pose(this.boardPaint==='hellfire'?board:null,r.elapsed,!reduced&&this.budget.particleQuality>0);
+  if(r.rocketing&&reel.crash===null&&reel.party===null)rocketPack(draw,r.x,r.y,r.elapsed,reduced);
+  if(board){
+   const paint=paintFor(this.boardPaint);
+   skateboard(draw,board.x,board.z,board.y,board.pitch,paint);
+   if(paint.effect==='hellfire'){
+    const quality=reduced?0:this.budget.particleQuality;
+    magmaLines(board,r.elapsed,quality>0,(ink,x,y,z,bx,by,bz,w)=>draw.beam(ink,x,y,z,bx,by,bz,w,w*.4));
+    emberTrail(board,r.elapsed,quality,(ink,x,y,z,bx,by,bz,w)=>glow.beam(ink,x,y,z,bx,by,bz,w),
+     (ink,x,y,z,w,h)=>glow.add('gem',ink,x,y,z,w,h,w));
+   }
+  }
+  glow.end();
   if(wings&&!locked)wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>draw.beam(ink,ax,ay,az,bx,by,bz,width));
   surfSidings(spurs,r);for(const e of r.entities){
    if(!entityVisible(e,r.z))continue;
@@ -230,9 +250,9 @@ export class World {
   }
   const zz=this.learningZ-r.z,open=this.learningMarker==='gate'&&zz>=-3&&zz<136;
   const cue=open?trackCue(zz):null;
-  if(cue)trackMarkings(draw,cue);
+  if(cue)trackMarkings(draw,cue,r.rocketGateHeight);
   else if(this.learningMarker==='sign'&&zz>-3&&zz<136)stationSign(draw,zz);
-  this.gateInk!.render(cue,this.gateOptions,this.gateVerdict);
+  this.gateInk!.render(cue,this.gateOptions,this.gateVerdict,r.rocketGateHeight);
   if(!reduced&&reel.crash===null&&reel.party===null)springSparks(draw,r.x,r.y,r.elapsed-r.springBoostAt);
   paintProtectionBurst(r,reduced,(ink,a,b,c,d,e,f,width)=>draw.beam(ink,a,b,c,d,e,f,width));
   draw.end();spurs.end();fx.finish(reel,r,reduced);this.rewardEffect?.render(this.payout,r,reduced);this.gl!.render(sc,c);
@@ -243,10 +263,11 @@ export class World {
   const physical=this.learningZ-r.z;if(physical< -3||physical>136)return null;
   const rect=this.canvas.getBoundingClientRect();
   const cue=trackCue(physical);
+  const altitude=r.rocketGateHeight;
   const project=(x:number,y:number,z:number)=>{
-   if(this.ctx)return this.ctx.p(x,y,z);
-   this.v.set(x,y,-z).project(this.cam!);return {x:(1+this.v.x)*rect.width*.5,y:(1-this.v.y)*rect.height*.5};
+   if(this.ctx)return this.ctx.p(x,y+altitude,z);
+   this.v.set(x,y+altitude,-z).project(this.cam!);return {x:(1+this.v.x)*rect.width*.5,y:(1-this.v.y)*rect.height*.5};
   };
-  return {depth:cue.depth,physical,span:cue.span,mode:'rails' as const,options:[...this.gateOptions],...paintBoxes(project,cue)};
+  return {depth:cue.depth,physical,altitude,span:cue.span,mode:'rails' as const,options:[...this.gateOptions],...paintBoxes(project,cue)};
  }
 }

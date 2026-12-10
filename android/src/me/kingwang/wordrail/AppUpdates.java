@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 
 final class AppUpdates {
     static final int INSTALL_PERMISSION = 41;
-    static final String APK_NAME = "wordrail-update.apk";
+    static final Pattern UPDATE_APK = Pattern.compile("wordrail-update-v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]{1,9}\\.apk");
     private static final String APP_ID = "me.kingwang.wordrail";
     private static final String RELEASES = "https://github.com/q7833883-create/wordrail-express/releases/";
     private static final String TAG_PAGE = RELEASES + "tag/";
@@ -212,7 +212,7 @@ final class AppUpdates {
         content.addView(label);
         AlertDialog progress = new AlertDialog.Builder(activity).setTitle("正在下载 v" + release.version)
             .setView(content).setCancelable(false).show();
-        if (downloadedRelease != null && downloadedRelease.code == release.code
+        if (downloadedRelease != null && downloadedRelease.tag.equals(release.tag)
             && downloadedApk != null && downloadedApk.isFile()) {
             finishDownload(progress, bar, label, downloadedApk);
             return;
@@ -299,7 +299,7 @@ final class AppUpdates {
             checksum.disconnect();
         }
 
-        File apk = new File(activity.getCacheDir(), APK_NAME);
+        File apk = new File(activity.getCacheDir(), apkName(release.version, release.code));
         File temp = new File(activity.getCacheDir(), "wordrail-update.partial.apk");
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         try {
@@ -331,6 +331,9 @@ final class AppUpdates {
                 || info.versionCode <= installedCode()) throw new IOException("APK version mismatch");
             if (apk.exists() && !apk.delete()) throw new IOException("Could not replace prior download");
             if (!temp.renameTo(apk)) throw new IOException("Could not save APK");
+            File[] oldUpdates = activity.getCacheDir().listFiles((dir, name) ->
+                UPDATE_APK.matcher(name).matches() && !name.equals(apk.getName()));
+            if (oldUpdates != null) for (File old : oldUpdates) old.delete();
             return apk;
         } finally {
             if (temp.exists()) temp.delete();
@@ -384,7 +387,23 @@ final class AppUpdates {
         if (total == 0) throw new IOException("Empty file");
     }
 
+    private static String apkName(String version, int code) {
+        return "wordrail-update-v" + version + "-" + code + ".apk";
+    }
+
     private void install(File apk) {
+        try {
+            PackageInfo info = activity.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (info == null || !APP_ID.equals(info.packageName) || info.versionCode <= installedCode()
+                || !apkName(info.versionName, info.versionCode).equals(apk.getName())) {
+                throw new IOException("APK version mismatch");
+            }
+        } catch (IOException | PackageManager.NameNotFoundException error) {
+            downloadedApk = null;
+            downloadedRelease = null;
+            notifyUser("安装包版本校验失败，请重新检查更新");
+            return;
+        }
         Uri uri = Uri.parse("content://" + APP_ID + ".updates/" + apk.getName());
         Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, UpdateApkProvider.APK_TYPE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

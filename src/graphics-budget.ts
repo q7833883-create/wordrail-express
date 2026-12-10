@@ -18,6 +18,7 @@ export class GraphicsBudget{
  readonly mobile:boolean;
  constructor(mobile:boolean,mode:GraphicsMode='auto'){this.mobile=mobile;this.mode=mode}
  setMode(mode:GraphicsMode){if(this.mode!==mode){this.mode=mode;this.tier=0;this.span=this.slow=this.locked=0;}}
+ get particleQuality(){return this.mode==='smooth'||this.tier>=2?0:this.mode==='cinema'&&this.tier===0?1:.5}
  sample(ms:number):boolean{
   if(this.mode==='smooth'||this.mode==='auto'&&!this.mobile||!Number.isFinite(ms)||ms<3)return false;
   // A tab switch or suspended OS frame is not persistent rendering pressure.

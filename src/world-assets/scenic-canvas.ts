@@ -11,6 +11,7 @@ import {boardPoint,boardView,skatePose,SKATE} from './skate-board';
 import {paintFor,type BoardPaintId} from '../board-shop';
 import {paintSpringPad} from './spring-pad';
 import {paintProtectionBurst} from './protection-burst';
+import {FLAME_WING_EDGE,FLAME_WING_ROOT,magmaLines} from './hellfire-board';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
@@ -81,14 +82,14 @@ export class ScenicCanvas{
  this.poly(roof,d,c,ff,ee);this.poly(front,a,b,c,d)
  }
  trackCue(physical:number){return trackCue(physical)}
- private trackWords(physical:number,options:readonly string[]|null,v:GateVerdict){
+ private trackWords(physical:number,options:readonly string[]|null,v:GateVerdict,altitude=0){
   const {g}=this,q=this.trackCue(physical),hex=(n:number)=>'#'+n.toString(16).padStart(6,'0');
-  const w=TRACK_PAINT.stopWidth*.5,H=stopDepth(physical)*.5,z=physical,y=STOP_PAINT.y;
+  const w=TRACK_PAINT.stopWidth*.5,H=stopDepth(physical)*.5,z=physical,y=altitude+STOP_PAINT.y;
   const stripe=(c:number,x:number,u:number,n:number)=>this.poly(hex(c),this.p(x-u,y,z-n),this.p(x+u,y,z-n),this.p(x+u,y,z+n),this.p(x-u,y,z+n));
   this.signs.sync(options,v);
   GATE_LANES.forEach((x,i)=>{
    if(!this.signs.visible[i])return;
-   const tex=this.signs.canvases[i],W=TRACK_WORD.width*.5,z=q.depth,a=TRACK_WORD.base+q.span,b=TRACK_WORD.base;
+   const tex=this.signs.canvases[i],W=TRACK_WORD.width*.5,z=q.depth,a=altitude+TRACK_WORD.base+q.span,b=altitude+TRACK_WORD.base;
    const top=this.p(x,a,z),bottom=this.p(x,b,z);
    const width=Math.min(this.p(x+W,a,z).x-this.p(x-W,a,z).x,this.p(x+W,b,z).x-this.p(x-W,b,z).x);
    if(bottom.y<=top.y||bottom.y<0||top.y>this.h||Math.max(bottom.x,top.x)+width*.5<0||Math.min(bottom.x,top.x)-width*.5>this.w)return;
@@ -97,7 +98,7 @@ export class ScenicCanvas{
    g.transform(width/tex.width,0,(bottom.x-top.x)/tex.height,(bottom.y-top.y)/tex.height,top.x-width*.5,top.y);
    g.drawImage(tex,0,0);g.restore();
   });
-  stripe(STOP_PAINT.shade,0,w+.032,H+.055);stripe(STOP_PAINT.fill,0,w,H);
+  stripe(STOP_PAINT.shade,0,w+.032,H+.055);stripe(altitude>0?0x79d7ff:STOP_PAINT.fill,0,w,H);
   for(let j=-6;j<=6;j++)stripe(STOP_PAINT.dashes,j*.556,.028,H*.86);
  }
  power(x:number,y:number,z:number,n:number,time:number){
@@ -179,7 +180,20 @@ export class ScenicCanvas{
   this.line(cssHex(paint.accent),1.25,project(.063,d.top,.031),project(.187,d.top,-.024));
   if(paint.tier===1)for(const side of [-1,1])this.line(cssHex(paint.accent),1.8,project(side*.1,d.top,-.31),project(side*.1,d.top,.31));
   if(paint.tier===2)for(let i=-2;i<=2;i++)this.line(i%2?'#7eeaff':'#c09aff',1.45,project(-.16,d.top,i*.115-.06),project(.16,d.top,i*.115+.06));
-  if(paint.tier===3){
+  if(paint.effect==='hellfire'){
+   magmaLines(board,0,false,(ink,x,y,z,bx,by,bz,w)=>
+    this.line(cssHex(ink),w*56,this.p(x,y,z),this.p(bx,by,bz)));
+   g.save();
+   for(const side of [-1,1]){
+    const [x,y,z]=FLAME_WING_ROOT,root=project(x*side,y,z);
+    const tip=project(side*.79,.41,-.91);
+    const flame=g.createLinearGradient(root.x,root.y,tip.x,tip.y);
+    flame.addColorStop(0,'#ffe19ad9');flame.addColorStop(1,'#fd542c65');
+    this.poly(flame,root,...FLAME_WING_EDGE.map(([u,h,v])=>project(u*side,h,v)));
+   }
+   g.restore();
+  }
+  else if(paint.tier===3){
    this.line('#ffe6a1',2,project(-.16,d.top,0),project(.16,d.top,0));
    this.line('#ffe6a1',2,project(0,d.top,-.15),project(0,d.top,.15));
   }
@@ -233,7 +247,7 @@ export class ScenicCanvas{
  const {g}=this,t=r.elapsed,surf=surfView(r,reduced),step=Math.max(0,Math.min(.075,t-this.last));this.spring=payout?payoutSpring(t-payout.at,reduced):0;
  if(t<this.last||this.last<0){this.level=0;this.spurPan=surf.pan;this.spurPull=surf.extra}
  else{
-  this.level=surfDamp(this.level,r.surfaceY*.65,3.8,step);
+  this.level=surfDamp(this.level,Math.max(r.surfaceY*.65,r.rocketCamera?r.y*.82:0),r.rocketCamera?7:3.8,step);
   this.spurPan=surfDamp(this.spurPan,surf.pan,9.8,step);
   this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
  }
@@ -258,7 +272,7 @@ export class ScenicCanvas{
  for(const e of r.entities){const z=e.z-r.z,half=(e.length??0)*.5;if(entityVisible(e,r.z)&&z+half>(e.surf?-9:-2)&&z-half<125)es.push(e)}
  es.sort(fartherFirst);
  const physicalGate=at-r.z;
- if(m==='gate'&&physicalGate>=-3&&physicalGate<136)this.trackWords(physicalGate,gateOptions,verdict);
+ if(m==='gate'&&physicalGate>=-3&&physicalGate<136)this.trackWords(physicalGate,gateOptions,verdict,r.rocketGateHeight);
  let stationed=m!=='sign'||physicalGate< -3||physicalGate>136;
  const drawStation=()=>{for(const sg of [-1,1])this.box(sg*4,0,physicalGate,.28,3.72,.28,'#426e61','#d9c66d','#3d6c61')};
  for(const e of es){if(!stationed&&e.z-r.z<physicalGate){drawStation();stationed=true}const x=e.x,z=e.z-r.z,L=e.length??1;
@@ -419,7 +433,17 @@ export class ScenicCanvas{
  this.poly('#9b523b',{x:.19,y:-1.36},{x:.32,y:-1.5},{x:.28,y:-.88},{x:.13,y:-.88});
  this.line('#ffdea3',.027,{x:-.30,y:-1.43},{x:-.27,y:-1.13});
  if(front){this.line('#dc683c',.046,{x:.01,y:-1.47},{x:.01,y:-.98});this.line('#fff0ab',.044,{x:.10,y:-1.36},{x:.18,y:-1.36})}
- else {
+ else if(!stage&&r.rocketing){
+  this.line('#33445e',.34,{x:0,y:-1.38},{x:0,y:-1.07});
+  this.line('#81dce9',.038,{x:-.11,y:-1.32},{x:.11,y:-1.32});
+  for(const side of [-1,1]){
+   const x=side*.225,flame=reduced?.42:.61+.1*Math.sin(t*28+side);
+   this.line('#a2d6e0',.145,{x,y:-1.46},{x,y:-1.04});
+   this.line('#574a67',.15,{x,y:-1.045},{x,y:-.974});
+   this.line('#ff8747',.082,{x,y:-.96},{x:x+side*.058,y:-.96+flame});
+   this.line('#ffe7aa',.045,{x,y:-.96},{x:x+side*.025,y:-.96+flame*.6});
+  }
+ } else {
   this.line('#274b5f',.041,{x:-.207,y:-1.47},{x:-.19,y:-.94});this.line('#234053',.041,{x:.214,y:-1.45},{x:.18,y:-.93});
   this.poly('#24465a',{x:-.193,y:-1.384},{x:.159,y:-1.387},{x:.212,y:-1.324},{x:.207,y:-1.016},{x:.136,y:-.953},{x:-.21,y:-.983});
   this.poly('#407f88',{x:-.18,y:-1.361},{x:.126,y:-1.363},{x:.174,y:-1.3},{x:.169,y:-1.035},{x:-.186,y:-1.035});

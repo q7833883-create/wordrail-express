@@ -11,13 +11,13 @@ export class GateInk{
    // No opaque backing: only the cream strokes exist in the world.
    mesh.visible=false;scene.add(mesh);return mesh});
  }
- render(q:TrackCue|null,choices:readonly string[]|null,v:GateVerdict){
+ render(q:TrackCue|null,choices:readonly string[]|null,v:GateVerdict,altitude=0){
   if(!q||!choices||q.physical< -3||!Number.isFinite(q.depth)){for(const m of this.letters)m.visible=false;return}
   this.cards.sync(choices,v);
   for(let i=0;i<3;i++){
    const mesh=this.letters[i];mesh.visible=this.cards.visible[i];
    if(mesh.visible){if(this.cards.updated[i])this.maps[i].needsUpdate=true;
-    mesh.position.set(GATE_LANES[i],TRACK_WORD.base+q.span*.5,-q.depth);mesh.scale.y=q.span}
+    mesh.position.set(GATE_LANES[i],altitude+TRACK_WORD.base+q.span*.5,-q.depth);mesh.scale.y=q.span}
   }
  }
 }

@@ -16,8 +16,10 @@ public final class UpdateApkProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
 
     private File apk(Uri uri) {
-        if (getContext() == null || !("/" + AppUpdates.APK_NAME).equals(uri.getPath())) return null;
-        File file = new File(getContext().getCacheDir(), AppUpdates.APK_NAME);
+        String name = uri.getLastPathSegment();
+        if (getContext() == null || name == null || uri.getPathSegments().size() != 1
+            || !AppUpdates.UPDATE_APK.matcher(name).matches()) return null;
+        File file = new File(getContext().getCacheDir(), name);
         return file.isFile() ? file : null;
     }
 
