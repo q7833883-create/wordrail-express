@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.16.2",
+  "version": "1.16.3",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -37,6 +37,7 @@
     "vite": "8.4.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "fflate": "0.8.4",
     "playwright-core": "1.65.2"
   }

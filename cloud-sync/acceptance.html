@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单词快跑 · 云存档验收</title>
+<style>
+  body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.6 system-ui; color: #142c29; background: #f3faf7; }
+  fieldset { margin: 1rem 0; border: 1px solid #86aaa1; border-radius: .5rem; }
+  label { display: block; margin: .5rem 0; }
+  input, button { font: inherit; padding: .3rem .6rem; }
+  input { max-width: 95%; }
+  button { margin: .25rem; }
+  #status { white-space: pre-wrap; }
+</style>
+<h1>邮箱登录与云存档验收</h1>
+<p>仅连接体验环境。请在这里输入邮箱收到的验证码。页面刷新会清除本次验收的登录状态。</p>
+<div id="accounts"></div>
+<template id="account">
+  <fieldset>
+    <legend></legend>
+    <label>邮箱 <input type="email" required autocomplete="off"></label>
+    <button type="button" data-send>发送验证码</button>
+    <label>六位验证码 <input type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <button type="button" data-verify>验证并登录</button>
+  </fieldset>
+</template>
+<button id="check-cors">检查官网跨域预检</button>
+<button id="check-save" disabled>验证读写、隔离并清理测试记录</button>
+<button id="logout" disabled>退出并检查会话撤销</button>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module">
+  const status = document.querySelector('#status');
+  const save = document.querySelector('#check-save');
+  const logout = document.querySelector('#logout');
+  const accounts = [];
+  async function request(path, body, token) {
+    const headers = {'X-Wordrail-Test': '1'};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST', headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      const known = ['invalid_input', 'rate_limited', 'code_invalid', 'not_configured',
+        'provider_rejected', 'provider_unavailable', 'save_unavailable', 'sign_in_required',
+        'test_gateway_unreachable'];
+      throw new Error(known.includes(data.error) ? data.error : 'HTTP ' + response.status);
+    }
+    return data;
+  }
+  function assert(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  function updateButtons() {
+    save.disabled = !accounts.every(a => a.session);
+    logout.disabled = !accounts.some(a => a.session);
+    for (const account of accounts) {
+      account.send.disabled = !!account.session;
+      account.verify.disabled = !account.challenge || !!account.session;
+      account.email.readOnly = !!account.challenge || !!account.session;
+    }
+  }
+  function run(button, action) {
+    button.addEventListener('click', async () => {
+      const buttons = document.querySelectorAll('button');
+      for (const b of buttons) b.disabled = true;
+      status.textContent = '请求进行中…';
+      try { status.textContent = await action(); }
+      catch (error) { status.textContent = '失败 · ' + error.message; }
+      finally {
+        document.querySelector('#check-cors').disabled = false;
+        updateButtons();
+      }
+    });
+  }
+  for (const name of ['账号 A', '账号 B']) {
+    const fragment = document.querySelector('#account').content.cloneNode(true);
+    fragment.querySelector('legend').textContent = name;
+    const [email, code] = fragment.querySelectorAll('input');
+    const [send, verify] = fragment.querySelectorAll('button');
+    const account = {name, email, send, verify, challenge: null, session: null};
+    accounts.push(account);
+    document.querySelector('#accounts').append(fragment);
+    run(send, async () => {
+      assert(email.reportValidity(), '请输入有效邮箱');
+      const result = await request('/v1/auth/email/send', {email: email.value});
+      account.challenge = result.id;
+      return name + ' 已请求发送验证码，有效期 ' + result.expiresIn + ' 秒。';
+    });
+    run(verify, async () => {
+      const value = code.value;
+      code.value = '';
+      assert(/^\d{6}$/.test(value), '请输入六位数字');
+      account.session = await request('/v1/auth/email/verify', {id: account.challenge, code: value});
+      account.challenge = null;
+      return name + ' 已登录。';
+    });
+  }
+  run(document.querySelector('#check-cors'), async () => {
+    const result = await request('/preflight');
+    return '官网 POST + JSON + Bearer 预检 · ' + (result.official ? '通过' : '失败') +
+      '\n非官网来源 · ' + (result.foreign ? '已拒绝' : '未按预期拒绝');
+  });
+  async function readMarker(session, key) {
+    let cursor = '0';
+    while (true) {
+      const page = await request('/v1/save?cursor=' + encodeURIComponent(cursor), undefined, session.accessToken);
+      const marker = page.changes.find(change => change.key === key);
+      if (marker || !page.more) return marker;
+      assert(page.cursor !== cursor, '分页游标未推进');
+      cursor = page.cursor;
+    }
+  }
+  run(save, async () => {
+    const [a, b] = accounts.map(account => account.session);
+    assert(a.account.id !== b.account.id, '请使用两个不同邮箱账号');
+    const marker = {kind: 'mark', key: '4:normal:wordrail-acceptance-' + crypto.randomUUID(),
+      value: true, updatedAt: Date.now(), mutation: crypto.randomUUID()};
+    const push = async (session, change) => {
+      const result = await request('/v1/save', {changes: [change]}, session.accessToken);
+      assert(result.results[0]?.status === 'saved', '测试记录未写入');
+    };
+    const touched = [];
+    try {
+      for (const [owner, other] of [[a, b], [b, a]]) {
+        assert(!await readMarker(owner, marker.key), '发现同名记录，已停止');
+        const ownMarker = {...marker, mutation: crypto.randomUUID()};
+        touched.push([owner, ownMarker]);
+        await push(owner, ownMarker);
+        assert((await readMarker(owner, marker.key))?.mutation === ownMarker.mutation, '未读回本账号的测试记录');
+        const otherMarker = await readMarker(other, marker.key);
+        const previous = touched.find(([session]) => session === other)?.[1];
+        assert(otherMarker?.mutation === previous?.mutation, '另一个账号读到了不属于自己的记录');
+      }
+    } finally {
+      const cleanup = await Promise.allSettled(touched.map(([owner, change]) => push(owner,
+        {...change, value: null, updatedAt: Math.max(Date.now(), change.updatedAt + 1), mutation: crypto.randomUUID()})));
+      assert(cleanup.every(result => result.status === 'fulfilled'), '测试记录清理失败');
+    }
+    return '双账号各自写入并读回同名测试记录，双方隔离通过。测试记录已标记删除。';
+  });
+  run(logout, async () => {
+    const results = await Promise.allSettled(accounts.filter(a => a.session).map(async account => {
+      const token = account.session.accessToken;
+      await request('/v1/auth/logout', {}, token);
+      account.session = null;
+      try { await request('/v1/save', undefined, token); }
+      catch (error) { if (error.message === 'sign_in_required') return; throw error; }
+      throw new Error('旧会话仍可读取');
+    }));
+    assert(results.every(result => result.status === 'fulfilled'), '退出或旧会话校验失败');
+    return '已退出，旧会话读档返回 sign_in_required。';
+  });
+  updateButtons();
+</script>
+</html>
