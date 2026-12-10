@@ -57,12 +57,14 @@ export function validateChanges(body,now) {
   });
 }
 const paintIds = new Set(['sea','pine','ice']);
+const validPaint = p => paintIds.has(p)||(typeof p==='string'&&/^color-[0-9a-f]{6}$/.test(p));
 const shopIds = new Set(['draw','feather','use-feather']);
 const coins = n => Number.isSafeInteger(n) && n>=0;
 const mutationId = id => typeof id==='string' && uuid.test(id);
 function validateWallet(w) {
   if (!obj(w) ||
-      Object.keys(w).some(k=>!['credits','legacy','purchase'].includes(k)) ||
+      Object.keys(w).some(k=>!['catalog','credits','legacy','purchase'].includes(k)) ||
+      (w.catalog!==undefined&&w.catalog!==2) ||
       !Array.isArray(w.credits) || w.credits.length>60) bad();
   const credits=w.credits.map(c=>{
     if(!obj(c)||Object.keys(c).length!==2||typeof c.id!=='string'||!uuid.test(c.id)||!coins(c.amount)||c.amount===0) bad();
@@ -71,11 +73,11 @@ function validateWallet(w) {
   const {legacy,purchase}=w;
   if(legacy!==undefined&&(!obj(legacy)||Object.keys(legacy).length!==3||!coins(legacy.balance)||
     !coins(legacy.tickets)||legacy.tickets>999||
-    !Array.isArray(legacy.paints)||legacy.paints.length>paintIds.size||
-    !legacy.paints.every(p=>paintIds.has(p))||(!legacy.balance&&!legacy.paints.length&&!legacy.tickets))) bad();
+    !Array.isArray(legacy.paints)||!legacy.paints.every(validPaint)||
+    (!legacy.balance&&!legacy.paints.length&&!legacy.tickets))) bad();
   if(purchase!==undefined&&(!obj(purchase)||Object.keys(purchase).length!==2||
     !shopIds.has(purchase.sku)||!mutationId(purchase.id))) bad();
-  return {credits,legacy,purchase};
+  return {catalog:w.catalog,credits,legacy,purchase};
 }
 function validDay(s) {
   if(typeof s!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(s))return false;

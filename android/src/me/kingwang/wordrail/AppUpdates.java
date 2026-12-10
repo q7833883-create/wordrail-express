@@ -8,8 +8,12 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.webkit.WebView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
@@ -40,6 +44,11 @@ final class AppUpdates {
     private Release awaitingPermission;
     private boolean foreground;
     private File readyToInstall;
+    private boolean checking;
+    private boolean manualCheck;
+    private AlertDialog checkingDialog;
+    private AlertDialog offerDialog;
+    private boolean downloading;
 
     AppUpdates(Activity activity, WebView web) {
         this.activity = activity;
@@ -47,17 +56,55 @@ final class AppUpdates {
     }
 
     void check() {
+        check(false);
+    }
+
+    void checkManually() {
+        if (!available()) return;
+        if (!APP_ID.equals(activity.getPackageName())) {
+            notifyUser("测试版请从正式发布页获取更新");
+            return;
+        }
+        if (downloading || awaitingPermission != null || (offerDialog != null && offerDialog.isShowing())) return;
+        check(true);
+    }
+
+    private void check(boolean manual) {
         if (!APP_ID.equals(activity.getPackageName())) return;
+        if (manual && !manualCheck) {
+            manualCheck = true;
+            checkingDialog = new AlertDialog.Builder(activity).setTitle("检查更新")
+                .setMessage("正在查找最新版本…").setCancelable(false).show();
+        }
+        if (checking) return;
+        checking = true;
         new Thread(() -> {
             try {
                 Release release = latest();
-                if (release.code > installedCode()) {
-                    activity.runOnUiThread(() -> offerOnTitle(release, 12));
-                }
-            } catch (Exception ignored) {
-                // Checking for updates is optional. Offline launches still play normally.
+                boolean newer = release.code > installedCode();
+                activity.runOnUiThread(() -> finishCheck(newer ? release : null, false));
+            } catch (Exception error) {
+                activity.runOnUiThread(() -> finishCheck(null, true));
             }
         }, "wordrail-update-check").start();
+    }
+
+    private void finishCheck(Release release, boolean failed) {
+        checking = false;
+        boolean manual = manualCheck;
+        manualCheck = false;
+        if (activity.isDestroyed() || activity.isFinishing()) return;
+        if (checkingDialog != null) {
+            checkingDialog.dismiss();
+            checkingDialog = null;
+        }
+        if (!available()) return;
+        if (manual) {
+            if (release != null) offer(release);
+            else new AlertDialog.Builder(activity).setTitle("检查更新")
+                .setMessage(failed ? "暂时无法连接更新服务，请联网后重试。" : "当前已是最新版本。")
+                .setPositiveButton("确定", null).show();
+        } else if (release != null) offerOnTitle(release, 12);
     }
 
     void setForeground(boolean visible) {
@@ -72,18 +119,23 @@ final class AppUpdates {
     private void offerOnTitle(Release release, int retries) {
         if (!available()) return;
         web.evaluateJavascript("document.getElementById('app')?.dataset.phase ?? null", phase -> {
-            if (!available()) return;
+            if (!available() || checking || downloading) return;
             if ("\"title\"".equals(phase)) {
-                new AlertDialog.Builder(activity)
-                    .setTitle("发现新版本 v" + release.version)
-                    .setMessage("下载安装后，词本和成绩会保留。")
-                    .setNegativeButton("稍后", null)
-                    .setPositiveButton("下载更新", (dialog, which) -> requestInstall(release))
-                    .show();
+                offer(release);
             } else if ("null".equals(phase) && retries > 0) {
                 web.postDelayed(() -> offerOnTitle(release, retries - 1), 500);
             }
         });
+    }
+
+    private void offer(Release release) {
+        if (offerDialog != null && offerDialog.isShowing()) return;
+        offerDialog = new AlertDialog.Builder(activity)
+            .setTitle("发现新版本 v" + release.version)
+            .setMessage("下载安装后，词本和成绩会保留。")
+            .setNegativeButton("稍后", null)
+            .setPositiveButton("下载更新", (dialog, which) -> requestInstall(release))
+            .show();
     }
 
     private boolean available() {
@@ -137,12 +189,53 @@ final class AppUpdates {
     }
 
     private void download(Release release) {
-        AlertDialog progress = new AlertDialog.Builder(activity).setTitle("正在下载更新")
-            .setMessage("下载完成后，安卓会提示你确认安装。").setCancelable(false).show();
+        if (downloading || activity.isDestroyed() || activity.isFinishing()) return;
+        downloading = true;
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int inset = Math.round(24 * activity.getResources().getDisplayMetrics().density);
+        content.setPadding(inset, inset / 2, inset, inset);
+        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setIndeterminate(true);
+        TextView label = new TextView(activity);
+        label.setText("正在连接下载服务…");
+        content.addView(bar);
+        content.addView(label);
+        AlertDialog progress = new AlertDialog.Builder(activity).setTitle("正在下载 v" + release.version)
+            .setView(content).setCancelable(false).show();
+        DownloadProgress reporter = new DownloadProgress() {
+            private long last;
+            @Override public void update(long bytes, long size) {
+                long now = SystemClock.elapsedRealtime();
+                if (bytes > 0 && bytes != size && now - last < 180) return;
+                last = now;
+                activity.runOnUiThread(() -> {
+                    if (!progress.isShowing() || activity.isDestroyed()) return;
+                    if (size > 0) {
+                        int percent = (int) Math.min(100, bytes * 100 / size);
+                        bar.setIndeterminate(false);
+                        bar.setProgress(percent);
+                        label.setText(String.format(Locale.ROOT, "%d%% · %.1f / %.1f MB", percent,
+                            megabytes(bytes), megabytes(size)));
+                    } else {
+                        label.setText(String.format(Locale.ROOT, "已下载 %.1f MB", megabytes(bytes)));
+                    }
+                });
+            }
+            @Override public void verifying() {
+                activity.runOnUiThread(() -> {
+                    if (!progress.isShowing() || activity.isDestroyed()) return;
+                    bar.setIndeterminate(true);
+                    label.setText("下载完成，正在校验安装包…");
+                });
+            }
+        };
         new Thread(() -> {
             try {
-                File apk = fetchApk(release);
+                File apk = fetchApk(release, reporter);
                 activity.runOnUiThread(() -> {
+                    downloading = false;
                     if (activity.isDestroyed() || activity.isFinishing()) return;
                     progress.dismiss();
                     if (foreground) install(apk);
@@ -150,6 +243,7 @@ final class AppUpdates {
                 });
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
+                    downloading = false;
                     if (activity.isDestroyed() || activity.isFinishing()) return;
                     progress.dismiss();
                     notifyUser("下载或校验失败，请稍后重试");
@@ -158,7 +252,14 @@ final class AppUpdates {
         }, "wordrail-update-download").start();
     }
 
-    private File fetchApk(Release release) throws Exception {
+    private interface DownloadProgress {
+        void update(long bytes, long size);
+        void verifying();
+    }
+
+    private static double megabytes(long bytes) { return bytes / (1024.0 * 1024.0); }
+
+    private File fetchApk(Release release, DownloadProgress progress) throws Exception {
         String url = RELEASES + "download/" + release.tag + "/wordrail.apk";
         HttpURLConnection checksum = assetConnection(url + ".sha256");
         String expected;
@@ -177,11 +278,24 @@ final class AppUpdates {
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         try {
             HttpURLConnection source = assetConnection(url);
-            try (InputStream in = source.getInputStream(); FileOutputStream out = new FileOutputStream(temp)) {
-                transfer(in, (buffer, count) -> { sha.update(buffer, 0, count); out.write(buffer, 0, count); }, MAX_APK);
+            try {
+                long size = source.getContentLength();
+                if (size > MAX_APK) throw new IOException("File too large");
+                long[] bytes = {0};
+                progress.update(0, size);
+                try (InputStream in = source.getInputStream(); FileOutputStream out = new FileOutputStream(temp)) {
+                    transfer(in, (buffer, count) -> {
+                        sha.update(buffer, 0, count);
+                        out.write(buffer, 0, count);
+                        bytes[0] += count;
+                        progress.update(bytes[0], size);
+                    }, MAX_APK);
+                }
+                if (size > 0 && bytes[0] != size) throw new IOException("APK length mismatch");
             } finally {
                 source.disconnect();
             }
+            progress.verifying();
             StringBuilder actual = new StringBuilder();
             for (byte value : sha.digest()) actual.append(String.format(Locale.ROOT, "%02x", value & 255));
             if (!expected.contentEquals(actual)) throw new IOException("APK checksum mismatch");

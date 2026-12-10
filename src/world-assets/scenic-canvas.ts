@@ -8,7 +8,7 @@ import {GateCards,GATE_LANES,STOP_PAINT,TRACK_PAINT,TRACK_WORD,stopDepth,trackCu
 import {TeacherTrack,eachMissionGlyph,eachSceneStar,letterGlyph,letterHeight,letterSize,poseReel,quietReel,type Reel} from './cinematics';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type SurfPoint} from './surf-track';
 import {boardPoint,boardView,skatePose,SKATE} from './skate-board';
-import {BOARD_PAINTS,type BoardPaintId} from '../board-shop';
+import {paintFor,type BoardPaintId} from '../board-shop';
 import {paintSpringPad} from './spring-pad';
 import {paintProtectionBurst} from './protection-burst';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
@@ -156,7 +156,7 @@ export class ScenicCanvas{
   g.restore();
  }
  private skateboard(board:NonNullable<ReturnType<typeof boardView>>){
-  const paint=BOARD_PAINTS[this.boardPaint],d=SKATE,{g}=this;
+  const paint=paintFor(this.boardPaint),d=SKATE,{g}=this;
   const project=(u:number,h:number,v:number)=>{const p=boardPoint(board,u,h,v);return this.p(p.x,p.y,p.z)};
   for(const end of [1,-1]){
    const a=end*d.axle,f=this.f/Math.max(1,this.d+board.z+a);

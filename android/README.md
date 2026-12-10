@@ -34,6 +34,8 @@ gh secret set WORDRAIL_KEYSTORE_PASSWORD --repo q7833883-create/wordrail-express
 
 ## 本机打包测试版
 
+正式版可以在游戏内的「设置」手动检查更新。下载有百分比与大小进度，校验通过后由安卓系统提示安装。
+
 Linux、JDK 17+、Node 24、Android SDK Platform 35 及 Build Tools 35.0.0：
 
 ```sh

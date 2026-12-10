@@ -413,6 +413,13 @@
 .shop-draw-button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 13px;border:1px solid #f9db8d;border-radius:8px;background:#efca76;color:#263c33;font-size:15px;font-weight:800}
 .shop-draw-button span{font-size:13px;font-variant-numeric:tabular-nums}
 .shop-draw-button:disabled{background:#42605a;border-color:#77928a;color:#e0e8d6;opacity:1}
+.shop-spectrum{display:block;width:62%;height:4px;margin:0 auto 10px;border-radius:5px;background:linear-gradient(90deg,#ff9286,#ffc466,#c4e58a,#77e2ce,#80b3fc,#db9cf2)}
+.shop-collection-title small{font-size:12px;color:#49655c;font-weight:600}
+.shop-pages{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.update-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.update-row small{color:#c4ddce;font-variant-numeric:tabular-nums}
+.update-row a{min-height:44px;display:grid;place-items:center;border:1px solid #9bd4ba88;border-radius:8px;padding:0 12px;color:#d3f3dd;text-decoration:none;touch-action:manipulation}
+.update-row a:focus-visible{outline:2px solid #ffbf63;outline-offset:2px}
 .shop-ticket{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:8px;padding:10px;border:1px solid #c9dbcf;border-radius:10px;background:#f3f5e8;text-align:left}
 .shop-ticket-icon{display:grid;place-items:center;min-height:38px;border:1px dashed #3c7970;border-radius:7px;background:#d9eadd;color:#255c52;font-weight:800}
 .shop-ticket p{margin:2px 0;color:#405f58}

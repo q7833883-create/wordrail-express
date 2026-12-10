@@ -72,6 +72,12 @@ public final class MainActivity extends Activity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
+                if (local(url) && "/settings/check-update".equals(url.getEncodedPath())) {
+                    if (view == web && request.isForMainFrame() && request.hasGesture()
+                        && "GET".equals(request.getMethod()) && url.getEncodedQuery() == null
+                        && url.getEncodedFragment() == null && updates != null) updates.checkManually();
+                    return true;
+                }
                 if (local(url)) return false;
                 if (request.isForMainFrame() && request.hasGesture() && "https".equals(url.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, url)); }

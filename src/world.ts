@@ -22,7 +22,7 @@ import {SurfInk} from './world-assets/surf-3d';
 import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView} from './world-assets/surf-track';
 import {SurfTerrain} from './world-assets/surf-terrain';
 import {boardPoint,boardView,skatePose,SKATE} from './world-assets/skate-board';
-import {BOARD_PAINTS,type BoardPaintId} from './board-shop';
+import {paintFor,type BoardPaintId} from './board-shop';
 import {PAD_ARROW,paintSpringPad} from './world-assets/spring-pad';
 import {paintProtectionBurst} from './world-assets/protection-burst';
 
@@ -191,7 +191,7 @@ export class World {
   this.teacher?.tick(r,(reel.crash!==null&&!reel.caught)||reel.party!==null,reel.chase,reduced);
   const spurs=this.surfInk!;
   draw.begin();fx.begin();spurs.begin();
-  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch,BOARD_PAINTS[this.boardPaint]);
+  if(board)skateboard(draw,board.x,board.z,board.y,board.pitch,paintFor(this.boardPaint));
   if(wings&&!locked)wakePoints(wings,r.x,r.y,r.speed,(ax,ay,az,bx,by,bz,width,ink)=>draw.beam(ink,ax,ay,az,bx,by,bz,width));
   surfSidings(spurs,r);for(const e of r.entities){
    if(!entityVisible(e,r.z))continue;
