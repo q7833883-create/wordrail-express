@@ -3,21 +3,21 @@ import {ApiError,createCore,cors,ORIGIN} from './api.mjs';
 import {rpcStore} from './rpc-store.mjs';
 
 const env=process.env;
-const ready=env.CLOUDBASE_SERVICE_API_KEY && env.WORDRAIL_JWT_SECRET && env.CLOUDBASE_ENV_ID && env.CLOUDBASE_PUBLISHABLE_KEY;
-if(ready && !/^[a-z0-9-]+$/.test(env.CLOUDBASE_ENV_ID)) throw new Error('Invalid CloudBase environment');
+const ready=env.WR_CB_SERVICE_API_KEY && env.WORDRAIL_JWT_SECRET && env.WR_CB_ENV_ID && env.WR_CB_PUBLISHABLE_KEY;
+if(ready && !/^[a-z0-9-]+$/.test(env.WR_CB_ENV_ID)) throw new Error('Invalid CloudBase environment');
 if(ready){
   function role(key) {
     try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role;}catch{return null;}
   }
-  if(role(env.CLOUDBASE_SERVICE_API_KEY)!=='service_role' || role(env.CLOUDBASE_PUBLISHABLE_KEY)!=='anon')
+  if(role(env.WR_CB_SERVICE_API_KEY)!=='service_role' || role(env.WR_CB_PUBLISHABLE_KEY)!=='anon')
     throw new Error('CloudBase credentials have the wrong roles');
 }
 const store=rpcStore(async (op,args)=>{
   let res;
   try{
-    res=await fetch(`https://${env.CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/wordrail_store`,{
+    res=await fetch(`https://${env.WR_CB_ENV_ID}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/wordrail_store`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
-        'Content-Type':'application/json',Authorization:'Bearer '+env.CLOUDBASE_SERVICE_API_KEY},
+        'Content-Type':'application/json',Authorization:'Bearer '+env.WR_CB_SERVICE_API_KEY},
       body:JSON.stringify({op,args})});
     if(res.ok)return await res.json();
   }catch{}
@@ -26,9 +26,9 @@ const store=rpcStore(async (op,args)=>{
 async function providerCall(path,payload,device) {
   let response, data;
   try {
-    response=await fetch(`https://${env.CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com/auth/v1/${path}`,{
+    response=await fetch(`https://${env.WR_CB_ENV_ID}.api.tcloudbasegateway.com/auth/v1/${path}`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
-        'Content-Type':'application/json',apikey:env.CLOUDBASE_PUBLISHABLE_KEY,...(device?{'x-device-id':device}:{})},
+        'Content-Type':'application/json',apikey:env.WR_CB_PUBLISHABLE_KEY,...(device?{'x-device-id':device}:{})},
       body:JSON.stringify(payload)});
     data=await response.json();
   }catch{throw new ApiError(503,'provider_unavailable');}
