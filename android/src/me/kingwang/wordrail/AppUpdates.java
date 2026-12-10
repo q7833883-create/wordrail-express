@@ -178,7 +178,9 @@ final class AppUpdates {
     }
 
     private static Release latest() throws IOException {
-        HttpURLConnection connection = connect(new URL(RELEASES + "latest"));
+        // The fixed latest URL can still redirect to the previous release soon after publishing.
+        HttpURLConnection connection = connect(new URL(RELEASES + "latest?wordrail_check=" + System.currentTimeMillis()));
+        connection.setRequestProperty("Cache-Control", "no-cache");
         try {
             int status = connection.getResponseCode();
             String location = connection.getHeaderField("Location");
@@ -324,7 +326,8 @@ final class AppUpdates {
             for (byte value : sha.digest()) actual.append(String.format(Locale.ROOT, "%02x", value & 255));
             if (!expected.contentEquals(actual)) throw new IOException("APK checksum mismatch");
             PackageInfo info = activity.getPackageManager().getPackageArchiveInfo(temp.getPath(), 0);
-            if (info == null || !APP_ID.equals(info.packageName) || info.versionCode != release.code
+            if (info == null || !APP_ID.equals(info.packageName) || !release.version.equals(info.versionName)
+                || info.versionCode != release.code
                 || info.versionCode <= installedCode()) throw new IOException("APK version mismatch");
             if (apk.exists() && !apk.delete()) throw new IOException("Could not replace prior download");
             if (!temp.renameTo(apk)) throw new IOException("Could not save APK");

@@ -161,12 +161,12 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>神童模式</span></h3>
-  <ul><li>在设置中开启后，跑酷题门直接出题，减少自动复习。</li><li>安卓版自动弹出的更新也先显示下载进度，校验通过后再进入系统安装。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>安卓更新检查</span></h3>
+  <ul><li>检查更新时重新查询最新安装包，并校验包内版本与发布版本一致。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
-  <h3 id="notice-previous">v1.16.11 <span>快速滑动换道</span></h3>
-  <ul><li>左右快划时立即换一条道，抬手后可以马上再划。</li></ul>
+  <h3 id="notice-previous">v1.16.12 <span>神童模式</span></h3>
+  <ul><li>在设置开启神童模式后，跑酷题门直接出题，减少自动复习。</li><li>安卓版自动提示和手动更新都先显示下载进度，再进入系统安装。</li></ul>
  </section>`;
  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  screen.append(dialog);dialog.showModal();
