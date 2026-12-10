@@ -21,3 +21,8 @@ android-out/
 # Optional public client config; never add CloudBase management credentials.
 .env.local
 .env.*.local
+
+# Cloud function runtime configuration holds database and signing credentials.
+cloud-sync/.env
+cloud-sync/.env.*
+cloud-sync/*.zip

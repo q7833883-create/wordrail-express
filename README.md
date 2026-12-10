@@ -18,6 +18,10 @@
 
 正式包及签名配置见 [Android 构建与发布](android/README.md)。APK 和网站使用同一份游戏源码，安装后可离线玩。
 
+## 可选邮箱登录（开发预览）
+
+未配置时，官网和 APK 继续使用本地存档。云函数部署、权限和验证步骤见 [cloud-sync/README.md](cloud-sync/README.md)。
+
 ## 启动
 
 需要 Node.js 22.12+（建议 24）。

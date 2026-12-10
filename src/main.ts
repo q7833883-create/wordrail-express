@@ -1,8 +1,8 @@
 import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,redeemBoardPaint,equipBoardPaint,type BoardPaint,type BoardPaintId} from './board-shop';
 import './style.css';
-import {accountClient,accountEnabled,githubEnabled,resumeAccountCallback} from './cloud-account';
+import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
 import {openAccount} from './account-view';
-resumeAccountCallback();
+import {startCloudSaves} from './cloud-save';
 import { Runner,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
 import { SURF } from './surf';
@@ -966,7 +966,9 @@ function tick(now:number){
 }
 try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
-r=new Runner(721041,true);splash();requestAnimationFrame(tick);
+r=new Runner(721041,true);splash();
+if(accountEnabled)startCloudSaves(save,()=>phase==='title'||phase==='settings',()=>{if(phase==='title')splash()});
+requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){
  Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaBoardRun:(bar=false)=>{
   start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();

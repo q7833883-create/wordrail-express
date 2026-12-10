@@ -1,19 +1,15 @@
-import { defineConfig, loadEnv } from 'vite';
+import {defineConfig,loadEnv} from 'vite';
 
-export default defineConfig(({mode}) => {
- const settings = loadEnv(mode, process.cwd(), 'VITE_CLOUDBASE_');
- const key = settings.VITE_CLOUDBASE_PUBLISHABLE_KEY?.trim();
- const env = settings.VITE_CLOUDBASE_ENV_ID?.trim();
- if (key || env) {
-  let claims: {role?: string; meta?: {platform?: string}} | undefined;
-  try {
-   const parts = key?.split('.');
-   if (parts?.length === 3 && parts.every(p=>/^[\w-]+$/.test(p))) {
-    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-   }
-  } catch { /* report without echoing key material */ }
-  if (!env || claims?.role !== 'anon' || claims?.meta?.platform !== 'PublishableKey')
-   throw new Error('CloudBase login needs an environment ID and an anon Publishable Key; never embed a server key.');
+export default defineConfig(({mode})=>{
+ const config=loadEnv(mode,process.cwd(),'VITE_');
+ if(config.VITE_CLOUDBASE_PUBLISHABLE_KEY||config.VITE_CLOUDBASE_ENV_ID||config.VITE_CLOUDBASE_GITHUB)
+  throw new Error('Use the Wordrail HTTP gateway URL, not CloudBase client credentials.');
+ const api=config.VITE_WORDRAIL_SYNC_API?.trim();
+ if(api){
+  const url=new URL(api);
+  if(url.protocol!=='https:'||!/^[a-z0-9-]+\.ap-shanghai\.app\.tcloudbase\.com$/.test(url.hostname)||
+     url.username||url.password||url.port||url.search||url.hash||!/^\/[a-z0-9-]+\/?$/.test(url.pathname))
+   throw new Error('Wordrail sync expects one HTTPS CloudBase gateway route without credentials.');
  }
  return {base:'./',server:{host:'0.0.0.0'},build:{chunkSizeWarningLimit:850}};
 });

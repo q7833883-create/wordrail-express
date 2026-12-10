@@ -42,7 +42,9 @@ export function tally(s:Save,correct:boolean,fresh=false,t=Date.now()){
  if(reached){const k=dayKey(t);s.streakDays=s.lastGoalDay===dayKey(t-day)?(s.streakDays??0)+1:s.lastGoalDay===k?(s.streakDays??1):1;s.lastGoalDay=k}
  persist(s);return reached;
 }
-export function persist(s:Save){try{localStorage.setItem(KEY,JSON.stringify(s))}catch{/* muted private storage */}}
+let projectSave:((s:Save)=>Save)|undefined;
+export function setSaveProjection(project:(s:Save)=>Save){projectSave=project}
+export function persist(s:Save){try{localStorage.setItem(KEY,JSON.stringify(projectSave?.(s)??s))}catch{/* muted private storage */}}
 const generalRank=(w:Word)=>typeof w.rank==='number'&&w.rank>0&&w.rank<1_000_000_000?w.rank:Infinity;
 const freq=(w:Word)=>{
  const corpus=(w as Word&{examRank?:number}).examRank;

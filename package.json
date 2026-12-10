@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.16.0",
+  "version": "1.16.1",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -23,14 +23,14 @@
     "test:newcomer": "node tests/newcomer-browser.mjs",
     "prebuild": "npm run prepare:cet-audio",
     "predev": "npm run prepare:cet-audio",
-    "prepare:cet-audio": "node --experimental-strip-types tools/cet-audio-assets.mjs"
+    "prepare:cet-audio": "node --experimental-strip-types tools/cet-audio-assets.mjs",
+    "test:cloud-sync": "node cloud-sync/test.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@cloudbase/js-sdk": "3.11.3",
     "@types/three": "0.187.0",
     "three": "0.187.0",
     "typescript": "5.9.3",
