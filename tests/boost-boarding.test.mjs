@@ -72,6 +72,29 @@ for(const pace of ['ordinary','top'])for(const kind of ['normal','spring','feath
   assert(r.dead&&r.lastHit==='train'&&r.roofs===0&&!r.featherGliding,JSON.stringify({pace,kind,mode,y:r.y}));
  }
 }
+// An oncoming car still collides at its front below roof height. Once the
+// player clears the front, its moving deck is a real landing surface.
+for(const [pace,gap] of [['ordinary',18],['top',24]]){
+ const r=fresh(pace);equip(r,'spring');
+ const car=train(r,gap,16,true);
+ launch(r,'spring');
+ let clearedFront=false,landed=false;
+ for(let i=0;i<180&&!r.dead;i++){
+  r.step(dt);
+  if(!clearedFront&&r.z>=car.z-8){
+   assert(r.y>=RAIL.roof,'feet cleared the moving front');
+   clearedFront=true;
+  }
+  if(r.onRoof){
+   assert(clearedFront&&r.y===RAIL.roof&&r.vy===0);
+   assert(r.z>=car.z-8&&r.z<=car.z+8);
+   landed=true;
+  }
+  if(r.z>car.z+9)break;
+ }
+ assert(clearedFront&&landed&&r.roofs===1&&!r.dead);
+ assert(!r.onRoof&&r.lastHit===''&&!r.teacherChasing);
+}
 function airborne(r,n=180){
  let peak=r.y;
  for(let i=0;i<n&&!r.dead&&!r.grounded;i++){r.step(dt);peak=Math.max(peak,r.y);}

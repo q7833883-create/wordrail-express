@@ -66,9 +66,9 @@ try{
   assert(near.gateLayout.lanes.every(({plate:a})=>a.right-a.left>=38),'words naturally grow near the line');
   assert.match(await p.locator('#wordcard').innerText(),/federal/i);
   await p.waitForFunction(()=>globalThis.__qa?.seen===1,null,{timeout:11000});
+  await p.getByRole('button',{name:'暂停',exact:true}).click();
   const finished=await p.evaluate(()=>({correct:globalThis.__qa.correct,coins:globalThis.__qa.coins}));
   assert.equal(finished.correct,1);
-  await p.getByRole('button',{name:'暂停',exact:true}).click();
   await p.getByRole('button',{name:'保存并返回站台',exact:true}).click();
   assert.match(await p.locator('.run-saved').textContent(),/本局已保存/);
   const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('wordrail.learning.v1')));

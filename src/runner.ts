@@ -717,7 +717,7 @@ export class Runner {
       if(e.cleared||e.surf||(e.kind!=='train'&&e.kind!=='bar'&&e.kind!=='hurdle'))continue;
       const half=(e.length??0)*.5,near=e.z-half;
       if(near>this.z+ahead||e.z+half<this.z-.8)continue;
-      if(e.kind==='train'&&!e.incoming&&this.onRoof&&Math.abs(e.x-this.x)<=RAIL.roofHalfWidth&&near<this.z)continue;
+      if(e.kind==='train'&&this.onRoof&&e.id===this.lastRoofId)continue;
       e.cleared=true;
       if(obstacles.length<8)obstacles.push({x:e.x,y:e.y+(e.kind==='hurdle'?.55:1.1),z:Math.max(this.z+.65,near)});
     }
@@ -922,7 +922,7 @@ export class Runner {
     let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,rampCrossed=false,physicalRoofUnder=false,support:Entity|undefined,ringPad:Entity|undefined;
     for(const e of this.entities){
       if((stomp||sail)&&this.onRingPad(e,impactX,impactZ))ringPad=e;
-      if((e.kind!=='train'&&e.kind!=='ramp')||e.incoming)continue;
+      if(e.kind!=='train'&&e.kind!=='ramp')continue;
       if(e.cleared||e.surf&&(!q?.active||!e.surfRail||!(e.surf.endsWith('deck')||e.surf==='exit'&&e.surfRail===q.route)))continue;
       const len=e.length??1,near=e.z-len*.5;
       const train=e.kind==='train';
