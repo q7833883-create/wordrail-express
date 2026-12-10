@@ -115,6 +115,7 @@ let startSeason:0|1|2|3=0, currentSeason=-1, powerAt=-1, powerCue=0;
 try{const n=Number(localStorage.getItem(seasonKey));if(n>=0&&n<=3&&Number.isInteger(n))startSeason=n as typeof startSeason}catch{}
 let processedZone=-1,wasRolling=false,wasGrounded=true,airSince=0;
 // Per-run bookkeeping for the result screen, revive and the coin bank.
+let savedExit:{score:number;coins:number;answered:number}|undefined;
 let maxStreak=0, reviveUsed=false, banked=false, bestBefore=0, goalHit=false;
 const correctThisRun=new Map<string,Word>();
 let feedback:{until:number}|undefined;
@@ -151,8 +152,9 @@ function splash(){
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.boardPaint=selectedBoardPaint(save);world.chaseEnabled=false;world.reset?.()}
  const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
+ const runSaved=savedExit?`<p class="run-saved" role="status">本局已保存 · ${savedExit.score.toLocaleString('zh-CN')} 分 · ${savedExit.coins} 金币 · 作答 ${savedExit.answered} 题</p>`:'';
  const accountEntry=accountEnabled?'<button class="notice-entry" id="account-entry" aria-label="账号登录" aria-haspopup="dialog">登录</button>':'';
- screen.innerHTML=`<div class="terminal"><header class="brand${accountEnabled?' brand-with-account':''}">${mark}<div class="brand-copy"><strong>WORD RUN</strong><small>四季铁路</small></div><span class="brand-actions"><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button>${accountEntry}</span><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><div class="station-links"><button class="shop-entry" id="station-shop"><span>商店</span><small>金库 ${boardBalance(save)} 金币</small></button><button class="shop-entry" id="leaderboard-entry">排行榜</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand${accountEnabled?' brand-with-account':''}">${mark}<div class="brand-copy"><strong>WORD RUN</strong><small>四季铁路</small></div><span class="brand-actions"><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button>${accountEntry}</span><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${runSaved}${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><div class="station-links"><button class="shop-entry" id="station-shop"><span>商店</span><small>金库 ${boardBalance(save)} 金币</small></button><button class="shop-entry" id="leaderboard-entry">排行榜</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
   const difficulty=b.dataset.vocabMode as VocabularyMode;
@@ -169,6 +171,7 @@ function splash(){
  if(accountEnabled){
   const account=by<HTMLButtonElement>('account-entry');
   account.onclick=()=>openAccount(account,accountClient,githubEnabled,()=>{
+   savedExit=undefined;
    if(phase!=='title')return;
    splash();by<HTMLButtonElement>('account-entry').focus({preventScroll:true});
   });
@@ -375,7 +378,7 @@ let settingsBack:(()=>void)|undefined;
 // ---------------------------------------------------------------- run
 function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,beginner=false,fromCards=false){
  if(!world){set('help');screen.innerHTML='<div class="panel"><h2>这个浏览器未能启用 3D</h2><p>请用支持 WebGL 2 的新版浏览器打开，或在浏览器设置中启用硬件加速。</p><button class="primary" id="back">返回</button></div>';by<HTMLButtonElement>('back').onclick=splash;return}
- getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;runFromCards=fromCards;
+ savedExit=undefined;getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;runFromCards=fromCards;
  seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined,beginner);app.dataset.beginner=r.beginner?'true':'false';lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w),fromCards,save.prodigy===true&&!training&&!beginner);
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
  shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;surfContact=-100;surfJoint=0;
@@ -456,7 +459,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
   const heading=r.beginner&&e.zone.id===0?'跑进答案那条轨':m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
   const context=m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
   card.innerHTML=`<small>${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
-  lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag${reversed?' en':''}" data-lane="${i}">${html(option)}</div>`).join('');
+  lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag" data-lane="${i}"><small>${["左轨","中轨","右轨"][i]}</small><span>${html(option)}</span></div>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
   lanes.innerHTML='';if(announce&&autoSpeak)deck.speak(e.w);
@@ -486,8 +489,6 @@ function events(before:number){
    if(r.beginner&&zone.id===0&&!save.intro){save.intro=true;persist(save)}
    e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!(quiz.fresh||quiz.guided));
    if(runFromCards&&!quiz.guided&&forced.some(v=>v.id===w.id))finishCardRunWord(save,w.id,correct);
-   // Hold the labels in place briefly: green for the right meaning, red for a wrong pick.
-   [...lanes.children].forEach((tag,i)=>tag.classList.add(i===quiz.correct?'ok':i===actual?'bad':'dim'));
    card.hidden=true;feedback={until:r.elapsed+.95};if(world)world.gateVerdict={correct:quiz.correct,chosen:actual};
    if(correct){celebrate(actual,quiz.mode==='en2zh'?undefined:w,activateWordEgg(w,true,eggsUsed,r))}
    else{
@@ -524,6 +525,8 @@ function events(before:number){
   }
   if(display.quiz&&!preview){const t=Math.min(1,Math.max(0,(display.zone.line-r.z)/Math.max(1,display.zone.line-showAt)));card.style.setProperty('--remaining',String(t));card.classList.toggle('hurry',t<.3);
    const label=card.querySelector<HTMLElement>('.initial');if(label)label.hidden=(display.zone.line-r.z)/Math.max(1,r.speed)>.9;
+   const selected=String(r.targetLane);
+   if(lanes.dataset.selected!==selected)lanes.dataset.selected=selected;
    display.opened??=r.elapsed;display.target??=r.targetLane;
    if(display.target!==r.targetLane){display.target=r.targetLane;display.commit=r.targetLane===display.quiz.correct?{remaining:t,seconds:r.elapsed-display.opened}:undefined;}
   }
@@ -604,25 +607,29 @@ function freeze(){if(usingRunItem||phase!=='run'&&phase!=='count')return;deck.hu
 function pauseScreen(){
  set('pause');
  const d=today(save);
- screen.innerHTML=`<div class="panel"><div class="eyebrow">SIGNAL HOLD</div><h2>临时停车</h2><p>跑酷和学习进度已暂停。本局答对 ${lesson.correct} / ${lesson.answered}，今日 ${d.answered}/${goalOf(save)}。</p><p class="route-challenge">${challengeProgress()}</p><button class="primary" id="resume">继续跑</button><button class="secondary" id="sound">发音与音效 · ${save.sound?'开启':'关闭'}</button><div class="mini"><button id="restart">重新开始</button><button id="opensettings">设置</button><button id="exit">返回站台</button></div></div>`;
+ screen.innerHTML=`<div class="panel"><div class="eyebrow">SIGNAL HOLD</div><h2>临时停车</h2><p>跑酷和学习进度已暂停。本局答对 ${lesson.correct} / ${lesson.answered}，今日 ${d.answered}/${goalOf(save)}。</p><p class="route-challenge">${challengeProgress()}</p><button class="primary" id="resume">继续跑</button><button class="secondary" id="sound">发音与音效 · ${save.sound?'开启':'关闭'}</button><div class="mini"><button id="restart">重新开始</button><button id="opensettings">设置</button></div><button class="secondary" id="exit">保存并返回站台</button></div>`;
  by<HTMLButtonElement>('resume').onclick=resume;
  by<HTMLButtonElement>('sound').onclick=()=>{save.sound=!save.sound;persist(save);if(save.sound)getAudio();else{deck.setMix(mix(save),false)}pauseScreen()};
  by<HTMLButtonElement>('opensettings').onclick=()=>settings(pauseScreen);
- by<HTMLButtonElement>('restart').onclick=()=>{settle();start(forced,mode,undefined,undefined,r.beginner&&r.z<firstGateEnd,runFromCards)};by<HTMLButtonElement>('exit').onclick=()=>{settle();splash()};
+ by<HTMLButtonElement>('restart').onclick=()=>{settle();start(forced,mode,undefined,undefined,r.beginner&&r.z<firstGateEnd,runFromCards)};
+ by<HTMLButtonElement>('exit').onclick=()=>{
+  savedExit={score:settle(),coins:r.coins,answered:lesson.answered};
+  splash();
+  void cloudSaves?.refresh();
+ };
 }
 function resume(){if(phase!=='pause')return;getAudio();began=performance.now();lastCount=-1;set('count');countdown.textContent='3'}
-function saveBest(){if(r){save.best=Math.max(save.best,Math.floor(r.z));persist(save)}}
-/** Bank the run's coins exactly once, whichever way the run ends. */
+/** Save the run's results and bank its coins once. */
 function settle(){
- saveBest();
- if(!banked&&r){
+ const score=runScore(r.z,r.coins,lesson.correct,lesson.answered);
+ if(!banked){
   banked=true;
-  save.bestScore=Math.max(save.bestScore??0,Math.min(2147483647,runScore(r.z,r.coins,lesson.correct,lesson.answered)));
-  if(r.coins>0){
-   if(!cloudSaves?.earn(r.coins))save.bank=boardBalance(save)+r.coins;
-  }
+  save.best=Math.max(save.best,Math.floor(r.z));
+  save.bestScore=Math.max(save.bestScore??0,Math.min(2147483647,score));
+  if(r.coins>0&&!cloudSaves?.earn(r.coins))save.bank=boardBalance(save)+r.coins;
   persist(save);
  }
+ return score;
 }
 // ---------------------------------------------------------------- revive
 type ReviveQ={w:Word;options:string[];correct:number};
@@ -728,7 +735,7 @@ function revived(){
 }
 // ---------------------------------------------------------------- results
 function end(){
- deck.finishFeedback();settle();set('over');toast.hidden=true;
+ deck.finishFeedback();const score=settle();set('over');toast.hidden=true;
  const missed=[...lesson.misses.values()], fresh=[...lesson.learned.values()].filter(w=>!lesson.misses.has(w.id));
  const words=lesson.recap(), unfinished=runFromCards?forced.filter(w=>!lesson.wasTested(w)):[],
   retryCards=[...new Map([...missed.filter(w=>forced.some(v=>v.id===w.id)),...unfinished].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP),
@@ -737,7 +744,7 @@ function end(){
  const record=Math.floor(r.z)>bestBefore&&bestBefore>0;
  const row=(w:Word,cls='')=>`<p class="${cls}"><button class="hear" aria-label="朗读 ${html(w.word)}" data-hear="${html(w.id)}">${speaker}</button><b>${html(w.word)}</b><span>${html(w.meaning)}</span>${cls?compare(w):''}</p>`;
  const list=[...missed.slice(0,6).map(w=>row(w,'miss')),...fresh.slice(0,Math.max(0,6-Math.min(6,missed.length))).map(w=>row(w))].join('');
- screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${runScore(r.z,r.coins,lesson.correct,lesson.answered)} <small>（距离 + 金币 × 5）× ${lesson.correct}/${lesson.answered||1}${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':nextCards.length?'带下一组词开跑':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
+ screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${score} <small>（距离 + 金币 × 5）× ${lesson.correct}/${lesson.answered||1}${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':nextCards.length?'带下一组词开跑':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
  const pool=[...missed,...fresh];
  const guessed:Word[]=[];
  if(correctThisRun.size){

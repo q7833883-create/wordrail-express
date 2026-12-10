@@ -67,7 +67,7 @@ try{
  assert.match(await c.p.locator('#wordcard').textContent(),/the ____ reason/);
  assert.equal(await c.p.getByText('principal',{exact:true}).count(),1);
  assert.deepEqual(await c.p.evaluate(()=>globalThis.__qa.gateOptions),cloze.options);
- assert.equal(await c.p.locator('#lanes').evaluate(e=>getComputedStyle(e).clip),'rect(0px, 0px, 0px, 0px)');
+ assert(await c.p.locator('#lanes').isVisible());
  await close(c);console.log('PASS: reviewed cloze fits at 320px');
  const d=await setup({id:'principal.main',stageNum:1,sound:false});
  const r=await accessQuiz(d,'principal.main',audioSeed);

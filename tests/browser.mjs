@@ -78,7 +78,7 @@ try {
  assert.equal(beforeCommit.attempts,0);
  assert(!q1.entities.some(e=>e.kind==='coin'&&e.z>=q1.zone.start&&e.z<q1.zone.line));
  assert.deepEqual(q1.gateOptions,q1.answer.options,'the world receives all three answers in physical lane order');
- assert.equal(await p.locator('#lanes').evaluate(e=>getComputedStyle(e).clip),'rect(0px, 0px, 0px, 0px)','no floating visible menu');
+ assert(await p.locator('#lanes').isVisible(),'readable lane answers are visible with the quiz');
  const wrong=q1.answer.correct===2?0:2;
  await lane(wrong===2?0:2);await lane(wrong);
  await p.waitForFunction(()=>globalThis.__qa?.seen===1,null,{timeout:9000});
@@ -86,7 +86,7 @@ try {
  const firstAfter=await state();assert(firstAfter.elapsed-q1.elapsed>=2.5&&firstAfter.elapsed-q1.elapsed<2.86);
  assert.equal(firstAfter.coins,q1.coins,'no ordinary pickups or bonuses during an incorrect answer');
  assert.equal(await p.locator('#toast').textContent(),q1.answer.w.word+' ＝ '+q1.answer.w.meaning);
- report.push('First guided preview in under 8.4 s; three scene-bound gate options (no HUD menu); two-lane wrong answer and correction');
+ report.push('First guided preview in under 8.4 s; readable HUD answers match three scene-bound gate options; two-lane wrong answer and correction');
  await lane(1);await range(166.9);
  assert((await state()).magnetUntil>(await state()).elapsed);
  assert.match(await p.locator('[data-perk=magnet]').getAttribute('aria-label'),/磁铁/);
