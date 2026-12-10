@@ -23,7 +23,7 @@ export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
 export const WIND_COIN_VARIANT=3;
 export const ROCKET_COIN_VARIANT=4;
-export const ROCKET=Object.freeze({seconds:4.8,height:8.4,speed:32,firstCoin:15,spacing:3.9});
+export const ROCKET=Object.freeze({seconds:4.8,height:8.4,speed:32,firstCoin:8.5,spacing:3.9});
 export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.39;
 export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
@@ -325,6 +325,7 @@ export class Runner {
   }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
   rocketUntil=0;
+  rocketQuiz?:Zone;
   get rocketing(){return !this.dead&&this.rocketUntil>this.elapsed}
   get rocketCamera(){return this.rocketUntil>0&&this.elapsed<this.rocketUntil+1.1}
   get rocketGateHeight(){return this.rocketing||this.rocketCamera&&this.y>1.6?ROCKET.height:0}
@@ -654,18 +655,30 @@ export class Runner {
     else if(kind==='shield')this.shield=true;
     else if(kind==='rocket'){
       this.rocketUntil=this.elapsed+ROCKET.seconds;
+      this.rocketQuiz=this.zones.find(zone=>zone.kind==='quiz'&&zone.start>this.z);
       this.clearFeatherGlide();
       this.grounded=false;this.slideTime=0;this.landRoll=false;this.vy=0;
-      const end=this.z+ROCKET.speed*ROCKET.seconds-3;
-      for(let z=this.z+ROCKET.firstCoin;z<=end;z+=ROCKET.spacing){
-        if(this.zones.some(q=>q.kind==='quiz'&&z>=q.start-1.5&&z<q.end))continue;
+      const end=this.rocketQuiz?this.rocketQuiz.line-.4:this.z+ROCKET.speed*ROCKET.seconds-3;
+      for(let z=this.z+ROCKET.firstCoin;z<end-1;z+=ROCKET.spacing){
         this.add('coin',LX[this.targetLane],z,ROCKET.height+.9,0,ROCKET_COIN_VARIANT);
       }
+      this.add('coin',LX[this.targetLane],end,ROCKET.height+.9,0,ROCKET_COIN_VARIANT);
     }
     else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
     else if(kind==='board')this.mountBoard();
     else this.doubleUntil=this.elapsed+POWER.doubleSeconds;
     this.powerEvent(kind,'pickup');
+  }
+  guideRocketCoins(correct:number){
+    const gate=this.rocketQuiz;
+    if(!gate)return;
+    const turnEnd=gate.reveal??gate.start;
+    const turnStart=Math.max(this.z+ROCKET.firstCoin,turnEnd-16);
+    for(const e of this.entities){
+      if(e.kind!=='coin'||e.variant!==ROCKET_COIN_VARIANT||e.z<this.z)continue;
+      const part=bound((e.z-turnStart)/Math.max(1,turnEnd-turnStart),0,1);
+      e.x+=(LX[correct]-e.x)*part;
+    }
   }
   mountBoard(){
     if(!this.boardRiding){this.skateJumpAt=this.skateLandAt=-Infinity;this.skateLandForce=0;}
@@ -865,8 +878,12 @@ export class Runner {
     this.stumble=Math.max(0,this.stumble-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
     const slow=this.slowUntil>this.elapsed?POWER.slowFactor:1;
     const q=this.surf;
-    const airQuiz=wasRocketing&&this.zones.some(zone=>zone.kind==='quiz'&&zone.start<=this.z&&this.z<zone.line+1.5);
-    if(airQuiz)this.rocketUntil=Math.max(this.rocketUntil,this.elapsed+.15);
+    const rocketQuiz=wasRocketing?this.rocketQuiz:undefined;
+    const airQuiz=rocketQuiz&&rocketQuiz.start<=this.z&&this.z<rocketQuiz.line+1.5;
+    if(rocketQuiz){
+      if(this.z<rocketQuiz.line+1.5)this.rocketUntil=Math.max(this.rocketUntil,this.elapsed+.15);
+      else {this.rocketQuiz=undefined;this.rocketUntil=this.elapsed;}
+    }
     const flying=this.rocketing;
     const mounted=q?.active&&q.route;
     const trainV=mounted?(mounted==='red'?q!.redSpeed:SURF.slowV):0;
@@ -1056,9 +1073,9 @@ export class Runner {
       if(e.kind==='hurdle'&&e.variant===9&&!inQuiz)this.awardWindRing(e,oldX,oldY,oldZ);
       if(e.kind==='coin'){
         if(e.variant===ROCKET_COIN_VARIANT&&!flying){this.removeAt(i);continue;}
-        if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2))continue;
+        if((e.appearsAt!==undefined&&this.z<e.appearsAt)||(inQuiz&&e.variant!==2&&e.variant!==ROCKET_COIN_VARIANT))continue;
         const dz=e.z-this.z;
-        if(magnet && e.variant!==WIND_COIN_VARIANT && dz>-.58 && dz<=attraction &&
+        if(magnet && e.variant!==WIND_COIN_VARIANT && e.variant!==ROCKET_COIN_VARIANT && dz>-.58 && dz<=attraction &&
           Math.abs(e.x-x1)<6.2 && Math.abs(e.y-y1-.93)<3.65){
           const pull=1-Math.exp(-(wordMagnet?22:13)*dt);
           e.x+=(x1-e.x)*pull;e.y+=(y1+.73-e.y)*pull;

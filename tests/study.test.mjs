@@ -399,7 +399,28 @@ for(const w of pack1.words)markCard(stream,w.id,'again');
 const pack2=newCardPack(stream,undefined,pack1.words);
 assert.deepEqual(cardRunWords(load()).map(w=>w.id),pack1.words.map(w=>w.id),'queue survives a new browse batch');
 assert(markCard(stream,pack2.words[0].id,'again'));
-assert.equal(cardRunWords(stream).length,CARD_GROUP);assert.equal(pendingCards(stream).length,CARD_GROUP+1);
+assert.equal(cardRunWords(stream).length,CARD_GROUP+1);assert.equal(pendingCards(stream).length,CARD_GROUP+1);
+{
+ const carried=cardRunWords(stream), run=new Lesson(stream,'4',1259,carried,false,()=>false,true);
+ const unseen=new Set(carried.map(w=>w.id)), ordered=[];
+ const start=Date.now();
+ for(let gate=1;unseen.size&&gate<=carried.length*2;gate++){
+  const question=run.quiz(gate,gate*4);
+  assert(question);
+  if(unseen.delete(question.w.id))ordered.push(question.w.id);
+  if(gate===4)assert.equal(question.w.id,carried[0].id,'the first miss comes back after two other questions');
+  run.finish(question.w,gate!==1,gate);
+  if(gate===1)assert(stream.records[question.w.id].due<=start+11*60_000);
+  if(gate===2)assert(stream.records[question.w.id].due<=start+121*60_000);
+ }
+ assert.deepEqual(ordered,carried.map(w=>w.id));
+ const sky=run.airQuiz(30,120);
+ assert.equal(sky.airborne,true);
+ assert.equal(sky.guided,true);
+ assert.equal(sky.mode,'en2zh');
+ assert.equal(sky.options[sky.correct],sky.w.meaning);
+ assert.equal(stream.records[sky.w.id].attempts,0);
+}
 finishCardRunWord(stream,pack1.words[0].id,false);
 assert.equal(pendingCards(stream).at(-1).id,pack1.words[0].id,'a miss stays queued without occupying the first slot every run');
 newCardPack(stream,[pack1.words[0]]);
@@ -417,7 +438,7 @@ assert.deepEqual(pendingCards(load()).map(w=>w.id),beforeEdit,'undo restores the
 console.log('PASS: pending run words can be removed and restored without touching the card deck or learning records');
 const legacy={...blank(),cardUnknown:undefined,cardPacks:{'4:normal':{ids:[pack1.words[0].id],marks:{[pack1.words[0].id]:'again'},queue:[{id:pack1.words[0].id,mark:'again'}]}}};
 assert.deepEqual(cardRunWords(legacy),[],'old dwell-based queue is not treated as an explicit mark');
-console.log('PASS: cards restore, only explicit unfamiliar words enter the bounded run batch, and marks do not alter reviews');
+console.log('PASS: all carried words are prioritized, misses return promptly, and air gates teach a new word.');
 
 const exampleModule=await import(url(compile('card-examples').replaceAll('import.meta.env.BASE_URL',JSON.stringify('./'))));
 const {exampleShard,loadCardExample,examplePieces}=exampleModule;

@@ -16,7 +16,7 @@ import {SEASONS,seasonFor} from './world-assets/seasons';
 import {poseReel,quietReel,spellingText,wordRibbonOpacity} from './world-assets/cinematics';
 import { type Word } from './words';
 import { loadCardExample, examplePieces } from './card-examples';
-import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,CARD_GROUP,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
+import { type Level,type VocabularyMode,vocabularyEligible,load,persist,bank,due,highFrequency,Lesson,mix,today,goalOf,streakOf,tally,pickDistractors,random,confusables,wordDifficulty,currentCardPack,newCardPack,seekCard,markCard,pendingCards,removePendingCard,restorePendingCard,finishCardRunWord,cardRunWords,type CardMark,type RecallEvidence } from './study';
 import { AudioDeck,type PowerSound } from './audio';
 import {cetVoiceWord} from './pronunciation';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
@@ -71,57 +71,38 @@ inventory.className='run-inventory';inventory.hidden=true;inventory.setAttribute
 inventory.innerHTML=RUN_ITEMS.map(kind=>`<button type="button" data-item="${kind}">${powerIcon(kind)}<b aria-hidden="true"></b></button>`).join('');
 app.append(inventory);
 const inventoryButtons=[...inventory.querySelectorAll<HTMLButtonElement>('button')];
-const pendingRunItems=new Set<RunItem>();
 let inventorySignature='',nextItemPreparation=0;
-const itemActive=(kind:RunItem)=>kind==='feather'?r.featherTicket:r.boardRiding;
+const itemActive=(kind:RunItem)=>kind==='feather'?r.featherTicket||r.featherBoostAt>r.featherFoldAt:r.boardRiding;
 function updateRunInventory(){
  const visible=phase==='run';
  const feather=visible?ticketCount(save,'feather'):0,board=visible?ticketCount(save,'board'):0;
  const featherStatus=visible?cloudSaves?.runItemStatus('feather'):undefined;
  const boardStatus=visible?cloudSaves?.runItemStatus('board'):undefined;
- const featherPending=pendingRunItems.has('feather'),boardPending=pendingRunItems.has('board');
- const signature=[visible,feather,board,featherStatus,boardStatus,featherPending,boardPending,r.featherTicket,r.boardRiding].join('|');
+ const signature=[visible,feather,board,featherStatus,boardStatus,itemActive('feather'),r.boardRiding].join('|');
  if(signature===inventorySignature)return;
  inventorySignature=signature;
- inventory.hidden=!visible||!(feather||board||featherStatus||boardStatus||featherPending||boardPending);
+ inventory.hidden=!visible||!(feather||board||featherStatus||boardStatus);
  for(const b of inventoryButtons){
   const kind=b.dataset.item as RunItem,isFeather=kind==='feather';
-  const status=isFeather?featherStatus:boardStatus,pending=isFeather?featherPending:boardPending;
-  const count=(isFeather?feather:board)+Number(status==='ready');
-  b.hidden=!(count||status||pending);
+  const status=isFeather?featherStatus:boardStatus,pending=status==='pending';
+  const count=Math.max(0,(isFeather?feather:board)+Number(status==='ready')-Number(pending));
+  b.hidden=!(count||status);
   b.disabled=pending||itemActive(kind);
   b.setAttribute('aria-busy',String(pending));
-  b.setAttribute('aria-label',`使用${powerLabel(kind)}，${pending?'确认中':status==='retry'?'点击重试':`剩余 ${count}`}`);
-  b.querySelector('b')!.textContent=pending?'…':status==='retry'?'↻':String(count);
+  b.setAttribute('aria-label',`使用${powerLabel(kind)}，剩余 ${count}${pending?'，扣除同步中':''}`);
+  b.querySelector('b')!.textContent=String(count);
  }
 }
-for(const button of inventoryButtons)button.onclick=async ()=>{
+for(const button of inventoryButtons)button.onclick=()=>{
  const kind=button.dataset.item as RunItem;
- if(phase!=='run'||pendingRunItems.has(kind)||button.disabled||r.dead||itemActive(kind))return;
- const runner=r,cloud=cloudSaves?.signedIn()?cloudSaves:undefined;
- pendingRunItems.add(kind);updateRunInventory();deck.click();
- const activate=()=>{
-  if(kind==='feather')runner.featherTicket=true;else runner.mountBoard();
-  if(phase==='run')note(kind==='feather'?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
- };
- const prepared=cloud?.takePreparedItem(kind)??false;
- if(prepared)activate();
- const boardUntil=runner.boardUntil,featherBoost=runner.featherBoostAt;
- try{
-  const sku=`use-${kind}` as const;
-  const result=!cloud?localShop(save,sku):cloud.runItemStatus(kind)==='ready'?'used':await cloud.shop(sku);
-  if(r!==runner||r.dead)return;
-  if(result==='used'){
-   if(prepared||itemActive(kind)||cloud&&!cloud.claimRunItem(kind))return;
-   activate();
-   if(!cloud)persist(save);
-  }else if(result==='no_ticket'){
-   if(prepared&&kind==='board'&&r.boardUntil===boardUntil)r.boardUntil=0;
-   if(prepared&&kind==='feather'&&r.featherBoostAt===featherBoost)r.featherTicket=false;
-   if(phase==='run')note('道具已用完',1.25,'fix');
-  }
- }catch{if(r===runner&&phase==='run')note(prepared?'道具已使用 · 等待同步':'确认失败 · 点道具重试',1.35,'fix')}
- finally{pendingRunItems.delete(kind);nextItemPreparation=0;updateRunInventory()}
+ if(phase!=='run'||button.disabled||r.dead||itemActive(kind))return;
+ const cloud=cloudSaves?.signedIn()?cloudSaves:undefined;
+ if(cloud?!cloud.useRunItem(kind):localShop(save,`use-${kind}`)!=='used')return;
+ if(kind==='feather')r.featherTicket=true;else r.mountBoard();
+ deck.click();
+ note(kind==='feather'?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
+ if(!cloud)persist(save);
+ nextItemPreparation=0;updateRunInventory();
 };
 const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
 const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
@@ -412,25 +393,41 @@ function openExchange(){
 function revealPaint(ids:BoardPaintId[]){
  const featured=ids.reduce((a,b)=>paintRarity(b)>paintRarity(a)?b:a);
  const p=paintFor(featured),dialog=document.createElement('dialog');
+ const single=ids.length===1;
  dialog.className='shop-modal shop-reveal';
  dialog.dataset.prize=String(paintRarity(featured));
- dialog.setAttribute('aria-label',ids.length===1?`获得${p.name}`:'十连抽结果');
- dialog.innerHTML=`<form method="dialog"><div class="shop-reveal-art" aria-hidden="true"><div class="reveal-beams"></div>
- ${paintPreview(p)}<i class="prismatic-transition"></i><div class="reveal-sparks">${Array.from({length:16},(_,i)=>
+ const showPrize=()=>{
+  if(!dialog.open)return;
+  dialog.setAttribute('aria-label',single?`获得${p.name}`:'十连抽结果');
+  dialog.innerHTML=`<form method="dialog">${single?`<div class="shop-reveal-art" aria-hidden="true"><div class="reveal-beams"></div>
+ ${paintPreview(p)}<div class="reveal-sparks">${Array.from({length:16},(_,i)=>
   `<i style="--spin:${i*22.5}deg;--travel:${64+i%4*16}px;--spark:${[45,174,198,267,318][i%5]};--wait:${i%4*23}ms"></i>`).join('')}</div></div>
- <div class="shop-reveal-copy" data-rarity="${paintRarity(featured)}"><p>${ids.length===1?'获得新涂装':'十连抽 · 最高稀有度'}</p><h3>${p.name}</h3><small>${RARITIES[paintRarity(featured)]}</small></div>
- ${ids.length>1?`<ul class="shop-roll-results">${ids.map((id,i)=>
-  `<li data-rarity="${paintRarity(id)}" style="--prize-delay:${i*45}ms"><b>${paintFor(id).name}</b><span>${RARITIES[paintRarity(id)]}</span></li>`).join('')}</ul>`:''}
+ <div class="shop-reveal-copy" data-rarity="${paintRarity(featured)}"><p>获得新涂装</p><h3>${p.name}</h3><small>${RARITIES[paintRarity(featured)]}</small></div>`
+ :`<div class="shop-reveal-copy"><h3>十连抽结果</h3></div><ul class="shop-roll-results">${ids.map(id=>{
+  const paint=paintFor(id),rarity=paintRarity(id);
+  return `<li data-rarity="${rarity}"><div class="shop-roll-preview">${paintPreview(paint)}</div><b>${paint.name}</b><span>${RARITIES[rarity]}</span></li>`;
+ }).join('')}</ul>`}
  <div class="shop-modal-actions"><button class="notice-close" value="close">收下</button>
- <button class="notice-close shop-modal-primary" value="equip" autofocus>立即装备</button></div></form>`;
+ <button class="notice-close shop-modal-primary" value="equip" autofocus>${single?'立即装备':'装备最高稀有度'}</button></div></form>`;
+  dialog.querySelector<HTMLButtonElement>('[autofocus]')?.focus();
+  deck.goal();
+ };
+ let openingTimer:ReturnType<typeof setTimeout>|undefined;
  dialog.addEventListener('close',()=>{
+  clearTimeout(openingTimer);
   dialog.remove();
   if(dialog.returnValue==='equip'&&equipBoardPaint(save,featured)){
    persist(save);if(world)world.boardPaint=featured;
    openShop(`已装备「${p.name}」`);
   }
  },{once:true});
- screen.append(dialog);dialog.showModal();deck.goal();
+ dialog.setAttribute('aria-label','正在揭晓涂装');
+ screen.append(dialog);dialog.showModal();
+ if(reduced()){showPrize();return;}
+ dialog.innerHTML='<div class="shop-draw-opening"><i aria-hidden="true"></i><span role="status">正在揭晓涂装</span></div>';
+ const finishOpening=()=>{clearTimeout(openingTimer);showPrize();};
+ dialog.querySelector('i')?.addEventListener('animationend',finishOpening,{once:true});
+ openingTimer=setTimeout(finishOpening,1050);
 }
 async function runShopAction(item:ShopItem,materials?:BoardPaintId[]){
  if(shopBusy||phase!=='shop')return;
@@ -571,8 +568,9 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
   const idx=target.toLowerCase().indexOf(e.w.word.toLowerCase());
   const spell=idx<0?html(target):html(target.slice(0,idx))+'<em>'+html(target.slice(idx,idx+e.w.word.length))+'</em>'+html(target.slice(idx+e.w.word.length));
   const heading=r.beginner&&e.zone.id===0?'跑进答案那条轨':m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
-  const context=m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
-  card.innerHTML=`<small>${r.rocketing?'空中 · ':''}${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
+  const context=quiz.airborne||m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
+  card.innerHTML=`<small>${quiz.airborne?'空中新词 · 跟着金币选释义':r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${quiz.airborne?html(e.w.word):audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
+  if(quiz.airborne&&announce&&autoSpeak)deck.speak(e.w);
   lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag" data-lane="${i}"><small>${["左轨","中轨","右轨"][i]}</small><span>${html(option)}</span></div>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
@@ -580,6 +578,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
  }
 }
 let displayId=-1,displayPreview=false,listenScope:number|undefined;
+let rocketLesson:{zone:NonNullable<Runner['rocketQuiz']>;quiz:ReturnType<Lesson['airQuiz']>}|undefined;
 function listeningScope(next?:number){
  if(listenScope===next)return;
  if(listenScope!==undefined)deck.clearListening(listenScope);
@@ -587,10 +586,16 @@ function listeningScope(next?:number){
 }
 function events(before:number){
  const segment=r.segmentIndex;
+ const airGate=r.rocketQuiz;
+ if(airGate&&airGate!==rocketLesson?.zone){
+  const quiz=lesson.airQuiz(segment,r.elapsed);
+  r.guideRocketCoins(quiz.correct);
+  rocketLesson={zone:airGate,quiz};
+ }
  for(const zone of r.zones){
   if(zone.id<=processedZone||r.z<zone.start||r.z>zone.end)continue;
   processedZone=zone.id;
-  const quiz=zone.kind==='quiz'?lesson.quiz(segment,r.elapsed):undefined;
+  const quiz=zone===rocketLesson?.zone?rocketLesson.quiz:zone.kind==='quiz'?lesson.quiz(segment,r.elapsed):undefined;
   const w=zone.kind==='teach'?lesson.teach(r.elapsed,segment):quiz?.w;
   if(w)active.set(zone.id,{zone,w,quiz,done:false});
  }
@@ -616,7 +621,7 @@ function events(before:number){
  listeningScope(display?.quiz?.mode==='audio2zh'?display.zone.id:undefined);
  if(display){
   feedback=undefined;if(world)world.gateVerdict=null;
-  const showAt=display.quiz&&!lesson.prodigy?(display.zone.reveal??display.zone.start):display.zone.start;
+  const showAt=display.quiz&&!display.quiz.airborne&&!lesson.prodigy?(display.zone.reveal??display.zone.start):display.zone.start;
   const preview=!!display.quiz&&r.z<showAt;
   const q=display.quiz;
   if(q?.mode==='audio2zh'){
@@ -852,14 +857,13 @@ function revived(){
 function end(){
  deck.finishFeedback();const score=settle();set('over');toast.hidden=true;
  const missed=[...lesson.misses.values()], fresh=[...lesson.learned.values()].filter(w=>!lesson.misses.has(w.id));
- const words=lesson.recap(), unfinished=runFromCards?forced.filter(w=>!lesson.wasTested(w)):[],
-  retryCards=[...new Map([...missed.filter(w=>forced.some(v=>v.id===w.id)),...unfinished].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP),
-  nextCards=runFromCards&&!retryCards.length?cardRunWords(save):[];
+ const words=lesson.recap(),
+  retryCards=runFromCards?cardRunWords(save):[];
  const d=today(save), goal=goalOf(save), acc=lesson.answered?Math.round(lesson.correct/lesson.answered*100):0;
  const record=Math.floor(r.z)>bestBefore&&bestBefore>0;
  const row=(w:Word,cls='')=>`<p class="${cls}"><button class="hear" aria-label="朗读 ${html(w.word)}" data-hear="${html(w.id)}">${speaker}</button><b>${html(w.word)}</b><span>${html(w.meaning)}</span>${cls?compare(w):''}</p>`;
  const list=[...missed.slice(0,6).map(w=>row(w,'miss')),...fresh.slice(0,Math.max(0,6-Math.min(6,missed.length))).map(w=>row(w))].join('');
- screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${score} <small>（距离 + 金币 × 5）× ${lesson.correct}/${lesson.answered||1}${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':nextCards.length?'带下一组词开跑':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
+ screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${score} <small>（距离 + 金币 × 5）× ${lesson.correct}/${lesson.answered||1}${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
  const pool=[...missed,...fresh];
  const guessed:Word[]=[];
  if(correctThisRun.size){
@@ -881,9 +885,9 @@ function end(){
  by('recap').onclick=e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-hear]'),w=pool.find(x=>x.id===b?.dataset.hear);if(w){getAudio();deck.speak(w,'manual')}};
  by<HTMLButtonElement>('again').onclick=()=>{
   if(guessed.length){
-   const review=[...new Map([...guessed,...missed].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP);
+   const review=[...new Map([...cardRunWords(save),...missed].map(w=>[w.id,w])).values()];
    start(review,false,undefined,undefined,!save.intro&&save.prodigy!==true,true);
-  }else if(runFromCards)start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro&&save.prodigy!==true,!!(retryCards.length||nextCards.length));
+  }else if(runFromCards)start(retryCards,false,undefined,undefined,!save.intro&&save.prodigy!==true,!!retryCards.length);
   else start(missed.length?missed.slice(0,8):words,mode);
  };
  by<HTMLButtonElement>('back').onclick=splash;
@@ -929,7 +933,7 @@ function renderCards(direction=0,autoRead=false){
    <span id="card-queue-status" class="card-queue-status" role="status">${cardFeedback?html(cardFeedback)+' · ':''}${queued.length?`待带跑 ${queued.length} 个词`:'点「不认识」加入跑酷'}</span>
    <button class="card-queue-link" id="card-queue-open" aria-haspopup="dialog">编辑待带跑词</button>
   </div>
-  <button class="primary card-run" id="card-run"${queued.length?'':' disabled'}>${queued.length?`带 ${Math.min(CARD_GROUP,queued.length)} 个词开跑`:'暂无待跑词'}</button>
+  <button class="primary card-run" id="card-run"${queued.length?'':' disabled'}>${queued.length?`带 ${queued.length} 个词开跑`:'暂无待跑词'}</button>
   <dialog class="card-queue-dialog" id="card-queue-dialog" aria-labelledby="queue-title">
    <header><h3 id="queue-title">待带跑词</h3><button id="card-queue-close" autofocus>完成</button></header>
    <p class="card-queue-count" id="card-queue-count"></p>
@@ -1026,9 +1030,9 @@ function mountCardQueue(){
   const words=pendingCards(save),n=words.length;
   list.innerHTML=n?words.map(w=>`<li><div><b lang="en">${html(w.word)}</b><small>${html(w.meaning)}</small></div><button data-remove="${html(w.id)}" aria-label="移除 ${html(w.word)}">移除</button></li>`).join('')
    :'<li class="queue-empty">清单是空的。点「不认识」可加入。</li>';
-  by('card-queue-count').textContent=n?`${n} 个词 · 每局最多带 ${CARD_GROUP} 个`:'0 个词';
+  by('card-queue-count').textContent=n?`${n} 个词 · 全部带入本局`:'0 个词';
   by('card-queue-status').textContent=n?`待带跑 ${n} 个词`:'点「不认识」加入跑酷';
-  run.disabled=!n;run.textContent=n?`带 ${Math.min(CARD_GROUP,n)} 个词开跑`:'暂无待跑词';
+  run.disabled=!n;run.textContent=n?`带 ${n} 个词开跑`:'暂无待跑词';
   undo.hidden=!last;
  };
  trigger.onclick=()=>{last=undefined;by('card-queue-message').textContent='';render();dialog.showModal()};
@@ -1151,7 +1155,7 @@ function tick(now:number){
  const frameMs=now-last,dt=document.hidden?0:Math.min(.05,frameMs/1e3);last=now;
  if((phase==='count'||phase==='run')&&!document.hidden&&cloudSaves?.signedIn()&&now>=nextItemPreparation){
   nextItemPreparation=now+12_000;
-  for(const kind of RUN_ITEMS)if(!itemActive(kind)&&!pendingRunItems.has(kind))void cloudSaves.prepareRunItem(kind);
+  for(const kind of RUN_ITEMS)if(!itemActive(kind))void cloudSaves.prepareRunItem(kind);
  }
  updateRunInventory();
  if(phase==='run'&&!document.hidden&&learning.hidden)world?.observeFrame(frameMs);
