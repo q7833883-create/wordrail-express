@@ -115,7 +115,8 @@ function splash(){
  r=new Runner(721041,true);mission=undefined;
  if(world){world.startSeason=startSeason;world.boardPaint=selectedBoardPaint(save);world.chaseEnabled=false;world.reset?.()}
  const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
- screen.innerHTML=`<div class="terminal"><header class="brand">${mark}<div><strong>WORD RUN</strong><small>四季铁路</small></div><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><button class="shop-entry" id="station-shop"><span>涂装商店</span><small>金库 ${boardBalance(save)} 金币</small></button></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ const accountEntry=accountEnabled?'<button class="notice-entry" id="account-entry" aria-label="账号登录" aria-haspopup="dialog">登录</button>':'';
+ screen.innerHTML=`<div class="terminal"><header class="brand${accountEnabled?' brand-with-account':''}">${mark}<div class="brand-copy"><strong>WORD RUN</strong><small>四季铁路</small></div><span class="brand-actions"><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button>${accountEntry}</span><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><button class="shop-entry" id="station-shop"><span>涂装商店</span><small>金库 ${boardBalance(save)} 金币</small></button></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
   const difficulty=b.dataset.vocabMode as VocabularyMode;
@@ -129,6 +130,10 @@ function splash(){
   splash();screen.querySelector<HTMLButtonElement>(`[data-depart="${startSeason}"]`)?.focus({preventScroll:true});
  });
  by<HTMLButtonElement>('notice-entry').onclick=openNotice;
+ if(accountEnabled){
+  const account=by<HTMLButtonElement>('account-entry');
+  account.onclick=()=>openAccount(account,accountClient,githubEnabled);
+ }
  by<HTMLButtonElement>('station-shop').onclick=()=>openShop();
  by<HTMLButtonElement>('study-cards').onclick=()=>openCards();
  by<HTMLButtonElement>('start').onclick=()=>start([],false,undefined,undefined,!save.intro);
@@ -224,13 +229,7 @@ function settings(back:()=>void){
   save.graphics=graphicsMode(b.dataset.graphics);persist(save);world?.setGraphicsMode(save.graphics);deck.click();
   screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
  });
- const done=by<HTMLButtonElement>('done');
- if(accountEnabled&&back===splash){
-  const account=document.createElement('button');account.className='secondary';account.textContent='账号登录';
-  account.setAttribute('aria-haspopup','dialog');account.onclick=()=>openAccount(account,accountClient,githubEnabled);
-  done.before(account);
- }
- done.onclick=()=>{deck.click();back()};
+ by<HTMLButtonElement>('done').onclick=()=>{deck.click();back()};
  settingsBack=back;
 }
 let settingsBack:(()=>void)|undefined;
