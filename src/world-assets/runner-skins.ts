@@ -2,11 +2,11 @@ export const RUNNER_CLIPS=['idle','run','jump','land','slide','hit'] as const;
 export type RunnerClip=typeof RUNNER_CLIPS[number];
 
 export const RUNNER_SKINS={
- courier:{id:'courier',name:'晨线信使',mesh:'Outfit_Courier',textures:'Courier',rarity:'普通',effects:null},
- aurora:{id:'aurora',name:'极光巡线员',mesh:'Outfit_Aurora',textures:'Aurora',rarity:'稀有',
-  effects:{rim:0x50d6ee,flowSpeed:1.9,intensity:.48,particles:0,bloom:false}},
- nova:{id:'nova',name:'星火列车长',mesh:'Outfit_Nova',textures:'Nova',rarity:'传说',
-  effects:{rim:0xff8c5a,flowSpeed:2.6,intensity:.76,particles:28,bloom:true}},
+ courier:{id:'courier',name:'小美 · CUSP 原版',mesh:'Outfit_Courier',textures:'Xiaomei-Original',rarity:'普通',effects:null},
+ aurora:{id:'aurora',name:'小美 · 极光',mesh:'Outfit_Aurora',textures:'Xiaomei-Aurora',rarity:'稀有',
+  effects:{rim:0x50d6ee,flowSpeed:1.9,intensity:.48,spectrum:0,particles:0,bloom:false}},
+ nova:{id:'nova',name:'小美 · 虹焰',mesh:'Outfit_Nova',textures:'Xiaomei-Nova',rarity:'传说',
+  effects:{rim:0xff8c5a,flowSpeed:2.6,intensity:.76,spectrum:.78,particles:28,bloom:true}},
 } as const;
 export type RunnerSkin=keyof typeof RUNNER_SKINS;
 export function runnerSkin(value:unknown):RunnerSkin{

@@ -5,7 +5,8 @@ import {RUNNER_EMISSION_LAYER} from './runner-bloom';
 const packageUrl=import.meta.glob<string>('../assets/character/runner.glb',{eager:true,query:'?url',import:'default'})['../assets/character/runner.glb'];
 export const runnerAvatarAvailable=Boolean(packageUrl);
 type Effect=NonNullable<(typeof RUNNER_SKINS)[RunnerSkin]['effects']>;
-type AvatarFrame=Parameters<typeof runnerClip>[0]&{speed:number;detail:number};
+type AvatarFrame=Parameters<typeof runnerClip>[0]&{speed:number;detail:number;laneVelocity?:number};
+type TailJoint={bone:T.Bone;rest:T.Quaternion;side:number;depth:number};
 
 function lightCloth(material:T.MeshStandardMaterial,effect:Effect,clock:{value:number},detail:{value:number}){
  const ink=new T.Color(effect.rim);
@@ -15,17 +16,26 @@ function lightCloth(material:T.MeshStandardMaterial,effect:Effect,clock:{value:n
   shader.uniforms.runnerRim={value:ink};
   shader.uniforms.runnerSpeed={value:effect.flowSpeed};
   shader.uniforms.runnerIntensity={value:effect.intensity};
+  shader.uniforms.runnerSpectrum={value:effect.spectrum};
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`
    #include <common>
-   uniform float runnerClock, runnerDetail, runnerSpeed, runnerIntensity;
+   uniform float runnerClock, runnerDetail, runnerSpeed, runnerIntensity, runnerSpectrum;
    uniform vec3 runnerRim;`).replace('#include <emissivemap_fragment>',`
    #include <emissivemap_fragment>
+   float spectralAmount = runnerDetail * runnerSpectrum;
+   vec3 spectralInk = runnerRim;
+   if (spectralAmount > 0.) {
+    float spectralPhase = runnerClock * runnerSpeed + vViewPosition.y * 2.5;
+    spectralInk = .58 + .42 * cos(spectralPhase + vec3(0., 2.094, 4.189));
+   }
    #ifdef USE_EMISSIVEMAP
     float weave = .68 + .32 * sin((vEmissiveMapUv.y - runnerClock * runnerSpeed * .14) * 16.);
     totalEmissiveRadiance *= mix(.64, weave, runnerDetail);
+    float ray = max(max(totalEmissiveRadiance.r,totalEmissiveRadiance.g),totalEmissiveRadiance.b);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance,ray * spectralInk,spectralAmount);
    #endif
    float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-   totalEmissiveRadiance += runnerRim * rim * runnerDetail * runnerIntensity;`);
+   totalEmissiveRadiance += mix(runnerRim,spectralInk,spectralAmount) * rim * runnerDetail * runnerIntensity;`);
  };
  material.customProgramCacheKey=()=> 'wordrail-runner-fresnel';
 }
@@ -34,11 +44,18 @@ export class RunnerAvatar{
  readonly anchor=new T.Group();
  readonly featherMount=new T.Group();
  private readonly mixer:T.AnimationMixer;
+ private readonly tails:TailJoint[]=[];
+ private readonly tailOffset=new T.Quaternion();
+ private readonly tailAngles=new T.Euler();
+ private tailSwing=0;
+ private tailVelocity=0;
  private readonly actions=new Map<RunnerClip,T.AnimationAction>();
  private readonly clothes=new Map<RunnerSkin,T.Object3D>();
  private readonly emission:{mesh:T.Mesh;regular:T.Material|T.Material[];mask:T.Material|T.Material[]}[]=[];
  private readonly clock={value:0};
  private readonly detail={value:1};
+ private hips?:T.Object3D;
+ private readonly particleOrigin=new T.Vector3();
  private readonly particles=new Float32Array(84);
  private readonly dustGeometry=new T.BufferGeometry();
  private readonly dustMaterial=new T.ShaderMaterial({
@@ -60,12 +77,19 @@ export class RunnerAvatar{
  }
  constructor(private readonly model:T.Group,clips:T.AnimationClip[]){
   model.rotation.y=Math.PI;
-  model.scale.setScalar(1.12);
-  this.featherMount.position.y=1.11;
+  model.scale.setScalar(1.20);
+  this.featherMount.position.y=1.19;
   this.dustGeometry.setAttribute('position',new T.BufferAttribute(this.particles,3).setUsage(T.DynamicDrawUsage));
   this.dust.frustumCulled=false;
   this.anchor.add(model,this.featherMount,this.dust);
   this.mixer=new T.AnimationMixer(model);
+  model.traverse(obj=>{
+   if((obj as T.Bone).isBone&&/(?:^|mixamorig:?)Hips$/.test(obj.name))this.hips=obj;
+   const joint=/^HairTail_([LR])_([0-2])$/.exec(obj.name);
+   if(joint&&(obj as T.Bone).isBone)this.tails.push({
+    bone:obj as T.Bone,rest:obj.quaternion.clone(),side:joint[1]==='L'?-1:1,depth:Number(joint[2]),
+   });
+  });
   for(const name of RUNNER_CLIPS){
    const clip=T.AnimationClip.findByName(clips,name);
    if(!clip)throw new Error(`Runner GLB 缺少 ${name} 动画`);
@@ -96,7 +120,7 @@ export class RunnerAvatar{
    this.clothes.set(skin.id,outfit);
    const effect=skin.effects;
    if(effect)outfit.traverse(obj=>{
-    if(!(obj instanceof T.Mesh)||obj.name==='Body_Skin_Trim')return;
+    if(!(obj instanceof T.Mesh)||obj.name.startsWith('Body_Skin_Trim'))return;
     const decorate=(source:T.Material)=>{
      if(!(source instanceof T.MeshStandardMaterial))return source;
      const material=source.clone();lightCloth(material,effect,this.clock,this.detail);return material;
@@ -133,18 +157,38 @@ export class RunnerAvatar{
   this.detail.value=frame.detail;
   this.clock.value+=dt;
   this.mixer.update(dt);
+  this.swingHair(dt,frame);
   const count=Math.round((this.effect?.particles??0)*frame.detail);
   this.dust.visible=count>0;
   if(!count)return;
   const time=this.clock.value;
+  const origin=this.particleOrigin.set(0,1,0);
+  if(this.hips)this.anchor.worldToLocal(this.hips.getWorldPosition(origin));
   for(let i=0;i<count;i++){
    const a=i*2.39996+time*2.1,t=(i*.618+time*.83)%1,slot=i%3,p=i*3;
-   this.particles[p]=Math.cos(a)*(slot===0?.52:.26+t*.26);
-   this.particles[p+1]=slot===0?.08:slot===1?.3+t*1.42:.21+t*.42;
-   this.particles[p+2]=slot===2?.34+t*1.2:Math.sin(a)*.51;
+   this.particles[p]=Math.cos(a)*(slot===0?.52:.26+t*.26)+(slot===0?0:origin.x);
+   this.particles[p+1]=slot===0?.08:origin.y+(slot===1?-.7+t*1.42:-.79+t*.42);
+   this.particles[p+2]=slot===2?origin.z+.34+t*1.2:Math.sin(a)*.51;
   }
   this.dustGeometry.setDrawRange(0,count);
   this.dustGeometry.attributes.position.needsUpdate=true;
+ }
+ private swingHair(dt:number,frame:AvatarFrame){
+  if(!this.tails.length||dt<=0)return;
+  const turn=T.MathUtils.clamp((frame.laneVelocity??0)*.032,-.18,.18);
+  const pace=frame.idle?0:T.MathUtils.clamp(frame.speed/24,0,1);
+  const step=Math.min(dt,.035);
+  this.tailVelocity+=(turn-this.tailSwing)*75*step;
+  this.tailVelocity*=Math.exp(-10*step);
+  this.tailSwing=T.MathUtils.clamp(this.tailSwing+this.tailVelocity*step,-.19,.19);
+  for(const joint of this.tails){
+   const {depth,side}=joint;
+   const wave=Math.sin(this.clock.value*(4+pace*5)-depth*.8+side*.65);
+   const lift=(frame.sliding?.17:.07)+wave*.08*pace;
+   // Small envelopes keep the weighted tails behind the shoulders during lean.
+   this.tailAngles.set(lift*(1-depth*.17),0,side*.038+this.tailSwing*(1-depth*.22));
+   joint.bone.quaternion.copy(joint.rest).multiply(this.tailOffset.setFromEuler(this.tailAngles));
+  }
  }
  get landedLastFrame(){return this.grounded}
  get bloomEnabled(){return this.effect?.bloom===true&&this.detail.value===1&&this.emission.length>0}

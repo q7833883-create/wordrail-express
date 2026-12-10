@@ -2,7 +2,7 @@
  * Simulation +z points into the screen. Rendering relative to the runner keeps precision forever.
  */
 import * as T from 'three';
-import {entityVisible,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
+import {entityVisible,RAIL,WIND_COIN_VARIANT,WIND_PAD_HALF,WIND_PAD_HALF_WIDTH,WIND_PAD_OFFSET,WIND_PAD_TOP,WIND_RING_HEIGHT,type Runner} from './runner';
 import {GraphicsBudget,graphicsMode,type GraphicsMode} from './graphics-budget';
 import {DynamicBatch,MAT,train,ramp,hurdle,bar,coin,power,rocketPack,skateboard,trackMarkings,stationSign,springSparks,windStrokes} from './world-assets/models';
 import {Harbor} from './world-assets/harbor';
@@ -35,7 +35,7 @@ export class World {
  readonly canvas:HTMLCanvasElement;
  private gl?:T.WebGLRenderer;private gpu?:WebGL2RenderingContext;private ctx?:ScenicCanvas; private scene?:T.Scene; private cam?:T.PerspectiveCamera; private env?:Harbor;
  private wings?:FeatherWings;private hero?:Courier; private teacher?:Teacher; private trackReel?:TrackReel; private gateInk?:GateInk; private objs?:DynamicBatch; private aspect=1;private width=1;private height=1;private camX=0;private level=0;
- private pitch=.16;private cameraDistance=7.35;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
+ private pitch=.16;private cameraDistance=7.35;private lateralFollow=.22;private y0=4.2;private v=new T.Vector3();private cameraLook=new T.Vector3();
  private surfInk?:SurfInk;private surfTerrain?:SurfTerrain;private spurPan=0;private spurPull=0;
  private boardGlow?:DynamicBatch;
  private hellfireWings?:HellfireWings;
@@ -142,7 +142,8 @@ export class World {
   const portrait=T.MathUtils.clamp((.77-this.aspect)/.286,0,1);
   const tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,this.aspect)));
   c.fov=T.MathUtils.radToDeg(2*Math.atan(tv));c.aspect=this.aspect;c.updateProjectionMatrix();
-  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-2.04*portrait+Math.max(0,.42-this.aspect)*3.3;
+  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-2.48*portrait+Math.max(0,.42-this.aspect)*3.3;
+  this.lateralFollow=.22+.13*portrait;
   this.y0=this.cameraDistance*Math.tan(this.pitch+Math.atan(tv*.56));
  }
  render(r:Runner,dt:number){
@@ -153,10 +154,10 @@ export class World {
   // all entities or independently rounding the supported roof width.
   const sc=this.scene!,c=this.cam!,draw=this.objs!,g=r.surfaceY;const step=this.tPrev===r.elapsed?0:Math.max(0,Math.min(.07,dt));this.tPrev=r.elapsed;
   const surf=surfView(r,reduced);
-  if(this.first){this.camX=r.x*.21+surf.pan;this.level=g*.67;this.spurPan=surf.pan;this.spurPull=surf.extra;this.first=false}
+  if(this.first){this.camX=r.x*this.lateralFollow+surf.pan;this.level=g*.67;this.spurPan=surf.pan;this.spurPull=surf.extra;this.first=false}
   this.spurPan=surfDamp(this.spurPan,surf.pan,9.8,step);
   this.spurPull=surfDamp(this.spurPull,surf.extra,reduced?22:6.7,step);
-  this.camX=T.MathUtils.damp(this.camX,r.x*.22,5.8,step);
+  this.camX=T.MathUtils.damp(this.camX,r.x*this.lateralFollow,5.8,step);
   const shift=Math.max(this.spurPan,surf.minimum),cameraX=this.camX+shift;
   const cameraHeight=Math.max(g*.66,r.rocketCamera?r.y*.82:0);
   this.level=T.MathUtils.damp(this.level,cameraHeight,r.rocketCamera?7:cameraHeight>this.level?3.8:3.2,step);
@@ -220,6 +221,7 @@ export class World {
    anchor.rotation.copy(hero.root.rotation);
    avatar.tick(step,{idle:!reel.chase||reel.party!==null,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
     grounded:r.grounded||!!r.surf?.route,landing:r.grounded&&!avatar.landedLastFrame,speed:r.speed,
+    laneVelocity:((r.targetLane-1)*RAIL.lane-r.x)*7,
     detail:reduced?0:this.budget.particleQuality});
    this.avatarWings?.pose(wings,hero.bank);
   }

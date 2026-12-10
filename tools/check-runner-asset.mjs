@@ -70,7 +70,7 @@ const outfits=Object.values(RUNNER_SKINS).map(s=>{
   const count=gltf.accessors[p.indices??p.attributes.POSITION].count;
   assert(count%3===0,'Unaligned triangle count');
   triangles+=count/3;
-  if(!own.includes(id)||nodes[id].name==='Body_Skin_Trim')continue;
+  if(!own.includes(id)||nodes[id].name?.startsWith('Body_Skin_Trim'))continue;
   const material=gltf.materials?.[p.material];
   const maps=[material?.pbrMetallicRoughness?.baseColorTexture,material?.normalTexture,material?.pbrMetallicRoughness?.metallicRoughnessTexture];
   if(s.effects)maps.push(material?.emissiveTexture);
