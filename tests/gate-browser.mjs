@@ -56,7 +56,7 @@ try{
    assert(a.left>=0&&a.right<=width&&a.top>40&&a.bottom<750);
    assert(a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=b.left-3&&a.right<=b.right+3,'word ink stays inside its own track');
    if(i){const prev=s.gateLayout.lanes[i-1].plate;
-    assert((a.left+a.right)*.5-(prev.left+prev.right)*.5>24,'text is separated into the physical lanes');
+    assert(a.left>=prev.right-1,'projected plates stay visually separate across the physical lanes');
    }
   }
   await p.waitForFunction(()=>globalThis.__qa?.revealed&&globalThis.__qa?.gateLayout?.physical<12,null,{timeout:8000});
