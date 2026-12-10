@@ -1,6 +1,10 @@
 // Run with Node 24+ (native type stripping); no DOM or downloaded dependencies.
 import assert from 'node:assert/strict';
-import { Runner, RAIL, POWER, CHASE, safeExitMask } from '../src/runner.ts';
+import { Runner, RAIL, POWER, CHASE, safeExitMask,runScore } from '../src/runner.ts';
+assert.equal(runScore(250.9,30,0,0),0);
+assert.equal(runScore(250.9,30,2,4),200);
+assert.equal(runScore(250.9,30,2,3),266);
+assert.equal(runScore(250.9,30,4,4),400);
 let count=0;
 const check=(desc,fn)=>{fn();console.log('✓ '+desc);count++};
 const t=1/120;
@@ -468,12 +472,11 @@ check('Fixed practice encounters magnet, shield and double in order on compact n
  assert(!r.dead&&r.powerPickups===3&&r.shield&&r.doubleUntil>r.elapsed);
  assert.deepEqual(feed,['magnet','shield','double']);
 });
-check('Hourglass slow-mo reduces cruise speed and expires cleanly; revive clears hazards ahead and grants grace',()=>{
- const r=fixture([{kind:'power',z:2,variant:3}]);
- stepTo(r,4);assert(r.slowUntil>r.elapsed);assert.equal(r.lastPower.kind,'slow');
- advance(r,2.2);assert(r.speed<RAIL.startSpeed*.82,'slow-mo reduces running speed');
- advance(r,POWER.slowSeconds);assert(r.elapsed>r.slowUntil);
- advance(r,2.2);assert(r.speed>RAIL.startSpeed*.96,'normal speed recovers after hourglass ends');
+check('Rocket takes the runner over obstacles and expires cleanly; revive clears hazards ahead and grants grace',()=>{
+ const r=fixture([{kind:'power',z:2,variant:3},{kind:'train',z:15,length:8,y:0}]);
+ stepTo(r,8);assert(r.rocketing);assert.equal(r.lastPower.kind,'rocket');
+ advance(r,.3);assert(r.speed>RAIL.maxSpeed&&r.y>RAIL.roof);
+ advance(r,2.2);assert(!r.dead&&!r.rocketing&&r.speed<=RAIL.maxSpeed);
  const crash=fixture([{kind:'train',z:9,length:10,y:0},{kind:'train',z:22,length:8,y:0}]);
  stepTo(crash,20);assert(crash.dead);
  assert.equal(crash.revive(),true);assert(!crash.dead&&crash.revives===1&&crash.grounded&&crash.y===0);

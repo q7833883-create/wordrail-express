@@ -10,10 +10,13 @@ export type IncomingTrain = {speed:number;start:number;initialZ:number};
 export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute;cleared?:boolean};
 export type LetterEvent = {index:number;serial:number;at:number};
 export type Zone = {id:number;kind:'teach'|'quiz';start:number;end:number;line:number;reveal?:number};
-const POWER_KIND=['magnet','shield','double','slow','spring','board'] as const;
+const POWER_KIND=['magnet','shield','double','rocket','spring','board'] as const;
 export const BOARD_SECONDS=10;
 export type PowerKind = typeof POWER_KIND[number];
 export type PowerEvent = {kind:PowerKind;event:'pickup'|'used';at:number;serial:number};
+export function runScore(distance:number,coins:number,correct:number,answered:number){
+  return answered>0?Math.floor((Math.floor(distance)+5*coins)*correct/answered):0;
+}
 type ImpactPoint={x:number;y:number;z:number};
 export type ProtectionBurst=ImpactPoint&{at:number;kind:'shield'|'board';obstacles:ImpactPoint[]};
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
@@ -319,6 +322,8 @@ export class Runner {
     else this.mintStamp=true;
   }
   magnetUntil=0;wordMagnetUntil=0;doubleUntil=0;slowUntil=0;springUntil=0;springBoostAt=-100;boardUntil=0;shield=false;
+  rocketUntil=0;
+  get rocketing(){return !this.dead&&this.rocketUntil>this.elapsed}
   protectionBurst?:ProtectionBurst;
   // Animation telemetry only; these are never inputs to jump or collision.
   skateJumpAt=-Infinity;skateLandAt=-Infinity;skateLandForce=0;
@@ -642,15 +647,20 @@ export class Runner {
     this.powerPickups++;
     if(kind==='magnet')this.magnetUntil=this.elapsed+POWER.magnetSeconds;
     else if(kind==='shield')this.shield=true;
-    else if(kind==='slow')this.slowUntil=this.elapsed+POWER.slowSeconds;
-    else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
-    else if(kind==='board'){
-      if(!this.boardRiding){this.skateJumpAt=this.skateLandAt=-Infinity;this.skateLandForce=0;}
-      this.boardUntil=this.elapsed+BOARD_SECONDS;
-      if(this.sliding){this.duckSlide=true;this.rollProgress=null;}
+    else if(kind==='rocket'){
+      this.rocketUntil=this.elapsed+1.8;
+      this.clearFeatherGlide();
+      this.grounded=false;this.slideTime=0;this.landRoll=false;this.vy=0;
     }
+    else if(kind==='spring')this.springUntil=this.elapsed+POWER.springSeconds;
+    else if(kind==='board')this.mountBoard();
     else this.doubleUntil=this.elapsed+POWER.doubleSeconds;
     this.powerEvent(kind,'pickup');
+  }
+  mountBoard(){
+    if(!this.boardRiding){this.skateJumpAt=this.skateLandAt=-Infinity;this.skateLandForce=0;}
+    this.boardUntil=this.elapsed+BOARD_SECONDS;
+    if(this.sliding){this.duckSlide=true;this.rollProgress=null;}
   }
   private escapeLane(e:Entity){
     let best=-1,bestCost=Infinity;
@@ -837,20 +847,27 @@ export class Runner {
   }
   private tick(dt:number){
     const oldX=this.x,oldY=this.y,oldZ=this.z,wasGrounded=this.grounded,wasRoof=this.onRoof;
+    const wasRocketing=this.rocketing;
     // Roofs still suspend the chase. Word corridors are on the ground and
     // do not hide the teacher or interrupt the same five-second clock.
-    if(this.teacherChasing&&this.pursuitSheltered())this.teacherUntil+=dt;
+    if(this.teacherChasing&&(this.rocketing||this.pursuitSheltered()))this.teacherUntil+=dt;
     this.elapsed+=dt;
     this.stumble=Math.max(0,this.stumble-dt);this.invulnerable=Math.max(0,this.invulnerable-dt);
     const slow=this.slowUntil>this.elapsed?POWER.slowFactor:1;
     const q=this.surf;
+    if(this.rocketing&&this.zones.some(zone=>zone.kind==='quiz'&&zone.start<=this.z+12&&zone.end>this.z))this.rocketUntil=this.elapsed;
+    const flying=this.rocketing;
     const mounted=q?.active&&q.route;
     const trainV=mounted?(mounted==='red'?q!.redSpeed:SURF.slowV):0;
     const normalPace=targetSpeed(this.z);
     const pace=this.beginner?firstDrivePace(this.z,normalPace):normalPace;
     const target=mounted?trainV+7.4:pace*(this.stumble>0?.85:1)*slow;
-    if(mounted)this.speed=target; // Platform motion + the player's running pace.
-    else this.speed+=bound(target-this.speed,-dt*10,dt*(this.stumble>0?4.4:2.7));
+    if(flying)this.speed=Math.max(31,target);
+    else if(mounted)this.speed=target; // Platform motion + the player's running pace.
+    else {
+      if(wasRocketing)this.speed=Math.min(this.speed,RAIL.maxSpeed);
+      this.speed+=bound(target-this.speed,-dt*10,dt*(this.stumble>0?4.4:2.7));
+    }
     this.z+=this.speed*dt;
     this.moveSurf(dt);
     for(const entity of this.entities){
@@ -876,7 +893,9 @@ export class Runner {
     this.slideTime=Math.max(0,this.slideTime-dt);this.jumpBuffer=Math.max(0,this.jumpBuffer-dt);
     this.rollBuffer=Math.max(0,this.rollBuffer-dt);
     this.coyote=Math.max(0,this.coyote-dt);
-    if(!this.grounded){
+    if(flying){
+      this.grounded=false;this.vy=0;this.y+=Math.max(0,4.8-this.y)*Math.min(1,dt*12);
+    }else if(!this.grounded){
       const ballistic=Math.max(-29,this.vy-this.jumpGravity*dt);
       // Second-tap flight retains its rising arc. Give a short, capped
       // float only after the first descending tick. Horizontal pace and
@@ -1062,7 +1081,7 @@ export class Runner {
         }
         continue;
       }
-      if(e.hit||e.kind==='gate'||e.kind==='sign'||e.kind==='ramp')continue;
+      if(flying||e.hit||e.kind==='gate'||e.kind==='sign'||e.kind==='ramp')continue;
       const prevCenter=e.oldZ??e.z,prevNear=prevCenter-len*.5,prevFar=prevCenter+len*.5;
       if(this.z+.22<near||oldZ-.20>Math.max(far,prevFar)){e.contacting=false;continue;}
       const ax=Math.abs(this.x-e.x);

@@ -292,6 +292,13 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:Bo
  // Twin bolts printed on the grip; the dash shape reads even at chase scale.
  add('box',paint.accent,-.069,.237,0,.243,.006,.065,0,.32);
  add('box',paint.accent,.116,.237,0,.133,.006,.060,0,-.43);
+ if(paint.tier===1)for(const side of SIDES)add('box',paint.accent,side*.1,.238,0,.032,.007,.63);
+ if(paint.tier===2)for(let i=-2;i<=2;i++)add('box',i%2?0x7eeaff:0xc09aff,0,.239,i*.115,.32,.008,.036,0,.37);
+ if(paint.tier===3){
+  add('box',paint.cream,0,.241,0,.33,.009,.034);
+  add('box',paint.cream,0,.241,0,.032,.009,.31);
+  add('gem',0xffebb2,0,.245,0,.12,.027,.12);
+ }
 }
 
 // Enamel pickups exposed as actual objects rather than glyphs inside the
@@ -351,18 +358,15 @@ export function power(b:Builder,x:number,z:number,y:number,variant:number,t:numb
    for(const side of SIDES)plate(trim,u+side*.046,v,f+.147,.036,.232,.014,-.31);
   }
  }else if(kind===3){
-  // Protective plum casing; cut-glass bulbs and a small amber sand stream.
-  for(const side of SIDES){
-   plate(shade,0,side*.310,0,.729,.151,.412);
-   plate(trim,0,side*.364,.006,.639,.066,.351);
-   plate(light,0,side*.353,.188,.414,.021,.024);
-   gem(body,0,side*.141,0,.596,.419,.335);
-   gem(light,0,side*.143,.093,.434,.318,.184);
-  }
-  for(const side of SIDES)line(shade,.079,[[side*.299,.254],[side*.155,0],[side*.299,-.254]],.10,.10);
-  gem(trim,0,-.169,.195,.256,.156,.112);
-  const p=(t*.91+z*.008)%1;
-  gem(trim,0,-.011-Math.abs(p)*.117,.212,.049,.065,.054);
+  gem(light,0,.27,0,.34,.47,.32);
+  plate(body,0,-.04,0,.36,.47,.36);
+  plate(shade,0,-.22,0,.39,.11,.40);
+  plate(trim,0,-.12,.013,.37,.05,.38);
+  plate(light,-.095,.045,.196,.041,.23,.022);
+  disk(0x54bed5,0,.07,.20,.14,.02);
+  for(const side of SIDES)gem(body,side*.245,-.16,0,.28,.31,.30,side*.35);
+  gem(0xffb84a,0,-.34,0,.19,.27+.04*Math.sin(t*20),.20);
+  gem(light,0,-.45,0,.12,.12,.14);
  }else if(kind===4){
   // Laced spring boot, exposed sole and coil. Keep the two levels separate.
   plate(shade,-.023,-.050,0,.755,.116,.442);

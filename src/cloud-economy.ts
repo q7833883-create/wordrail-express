@@ -1,4 +1,4 @@
-import {isBoardPaint,type ShopItem,type ShopResult} from './board-shop';
+import {isBoardPaint,selectedBoardPaint,ticketCount,type BoardPaintId,type ShopItem,type ShopResult} from './board-shop';
 import {saveRequest} from './cloud-account';
 import {dayKey,type Daily,type Save} from './study';
 
@@ -7,11 +7,12 @@ type Answer={id:string;day:string;correct:boolean;fresh:boolean};
 type Goal={id:string;at:number;value:number};
 type Event={credit:Credit}|{answer:Answer}|{goal:Goal};
 type Economy={
- wallet:{balance:number;paints:NonNullable<Save['boardPaints']>;tickets:number;imported:boolean;purchase:ShopResult|null};
+ wallet:{balance:number;paints:NonNullable<Save['boardPaints']>;tickets:number;boardPasses?:number;epicMisses?:number;legendMisses?:number;imported:boolean;purchase:ShopResult|null};
  daily:{daily:Daily;goal:number;streak:number;lastDay:string|null;imported:boolean};
 };
-type Guest=Pick<Save,'bank'|'boardPaints'|'featherTickets'|'daily'|'goal'|'lastGoalDay'|'streakDays'>;
+type Guest=Pick<Save,'bank'|'boardPaints'|'featherTickets'|'boardPasses'|'epicMisses'|'legendMisses'|'daily'|'goal'|'lastGoalDay'|'streakDays'>;
 const snapshot=(s:Save):Guest=>({bank:s.bank,boardPaints:s.boardPaints,featherTickets:s.featherTickets,
+ boardPasses:s.boardPasses,epicMisses:s.epicMisses,legendMisses:s.legendMisses,
  daily:s.daily&&{...s.daily},goal:s.goal,lastGoalDay:s.lastGoalDay,streakDays:s.streakDays});
 const validCount=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const validDay=(s:unknown):s is string=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&
@@ -50,12 +51,19 @@ export function createCloudEconomy(save:Save,wake:()=>void){
   wake();
   return true;
  }
- function view(){
+ function viewWallet(){
   if(!owner)return;
-  const today=dayKey(), daily=state?.daily.daily;
   save.bank=state?.wallet.balance??0;
   save.boardPaints=state?.wallet.paints??[];
   save.featherTickets=state?.wallet.tickets??0;
+  save.boardPasses=state?.wallet.boardPasses??0;
+  save.epicMisses=state?.wallet.epicMisses??0;
+  save.legendMisses=state?.wallet.legendMisses??0;
+ }
+ function view(){
+  if(!owner)return;
+  const today=dayKey(), daily=state?.daily.daily;
+  viewWallet();
   save.daily=daily?.day===today?{...daily}:{day:today,answered:0,correct:0,fresh:0};
   save.goal=state?.daily.goal??30;
   save.lastGoalDay=state?.daily.lastDay??undefined;
@@ -88,7 +96,8 @@ export function createCloudEconomy(save:Save,wake:()=>void){
   const balance=validCount(guest.bank)?guest.bank:0;
   const paints=Array.isArray(guest.boardPaints)?[...new Set(guest.boardPaints.filter(p=>isBoardPaint(p)&&p!=='classic'))]:[];
   const tickets=validCount(guest.featherTickets)?Math.min(guest.featherTickets,999):0;
-  const wallet=balance||paints.length||tickets?{balance,paints,tickets}:undefined;
+  const boardPasses=ticketCount(guest,'board');
+  const wallet=balance||paints.length||tickets||boardPasses?{balance,paints,tickets,boardPasses}:undefined;
   const g=guest.daily;
   const daily=g&&validDay(g.day)&&validCount(g.answered)&&g.answered>0&&g.answered<=1_000_000&&
     validCount(g.correct)&&g.correct<=g.answered&&validCount(g.fresh)&&g.fresh<=g.answered?g:undefined;
@@ -106,7 +115,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
    return {id,complete:()=>{try{sessionStorage.removeItem(k)}catch{}}};
   }catch{return {id:crypto.randomUUID(),complete:()=>{}}}
  }
- function sync<T=never>(item?:ShopItem,cursor?:string){
+ function sync<T=never>(item?:ShopItem,cursor?:string,materials?:BoardPaintId[]){
   const active=owner;
   if(!active)return Promise.resolve({result:null,more:false,learning:undefined as T|undefined});
   const job=requests.catch(()=>{}).then(async ()=>{
@@ -126,8 +135,8 @@ export function createCloudEconomy(save:Save,wake:()=>void){
     const legacy=legacyFor(active);
     const next=await saveRequest<{accountState:Economy&{learning?:T}}>(active,'/v1/save',{accountState:{
      cursor,
-     wallet:{catalog:2,credits:credits.map(([,e])=>e.credit),legacy:legacy.wallet,
-      purchase:item&&transaction&&final?{sku:item,id:transaction.id}:undefined},
+     wallet:{catalog:3,credits:credits.map(([,e])=>e.credit),legacy:legacy.wallet,
+      purchase:item&&transaction&&final?{sku:item,id:transaction.id,equipped:selectedBoardPaint(save),materials}:undefined},
      daily:{day:dayKey(),answers:answers.map(([,e])=>e.answer),goal,legacy:legacy.progress},
     }});
     if(!next.accountState?.wallet||!next.accountState?.daily)throw new Error('account_state_unavailable');
@@ -145,7 +154,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
   requests=job;
   return job;
  }
- return {switchAccount,project,view,sync,
+ return {switchAccount,project,view,viewWallet,sync,
   signedIn:()=>!!owner,
   earn(amount:number){const id=crypto.randomUUID();return record(id,{credit:{id,amount}})},
   answer(day:string,correct:boolean,fresh:boolean){const id=crypto.randomUUID();record(id,{answer:{id,day,correct,fresh}})},

@@ -4,7 +4,7 @@
 import type {Word} from './words';
 import type {Mix} from './study';
 import {Pronouncer,pronunciationIPA,type VoicePurpose} from './pronunciation';
-export type PowerSound='magnet'|'shield'|'double'|'slow'|'spring';
+export type PowerSound='magnet'|'shield'|'double'|'rocket'|'spring';
 const base=import.meta.env.BASE_URL+'audio/';
 // These are original, procedural cues. The short stereo PCM is generated
 // locally the first time a cue is needed. No streamed SFX or score fragments.
@@ -424,9 +424,9 @@ export class AudioDeck{
  no(){if(this.live()&&this.throttle('no',.11))this.cue('no',0,.91)}
  power(kind:PowerSound){
   if(!this.live())return;
-  const notes={magnet:[440,554,659,880],shield:[330,494,659,988],double:[523,659,784,1047],slow:[880,659,523,392],spring:[349,523,698,1047]}[kind];
+  const notes={magnet:[440,554,659,880],shield:[330,494,659,988],double:[523,659,784,1047],rocket:[220,440,659,1320],spring:[349,523,698,1047]}[kind];
   notes.forEach((f,i)=>this.osc(f,i*.05,.2,.06,kind==='shield'?'triangle':'sine'));
-  this.hiss(0,.32,.04,kind==='slow'?4000:800,kind==='slow'?500:5000,.8);
+  this.hiss(0,kind==='rocket'?.63:.32,.04,800,5000,.8);
  }
  shieldBreak(){if(!this.live())return;this.hiss(0,.4,.14,5200,900,3);[1568,1175,880].forEach((f,i)=>this.osc(f,i*.03,.25,.05,'triangle'))}
  tick(n:number){if(!this.live())return;this.osc(n>0?660:990,0,n>0?.12:.3,.08,'square');}

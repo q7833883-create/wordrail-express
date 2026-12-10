@@ -57,26 +57,31 @@ export function validateChanges(body,now) {
   });
 }
 const paintIds = new Set(['sea','pine','ice']);
-const validPaint = p => paintIds.has(p)||(typeof p==='string'&&/^color-[0-9a-f]{6}$/.test(p));
+const validPaint = p => paintIds.has(p)||(typeof p==='string'&&/^color-[0-9a-f]{6}(?:-[123])?$/.test(p));
 const shopIds = new Set(['draw','feather','use-feather']);
+const rankedShopIds = new Set([...shopIds,'draw10','board','use-board','fuse-0','fuse-1','fuse-2']);
 const coins = n => Number.isSafeInteger(n) && n>=0;
 const mutationId = id => typeof id==='string' && uuid.test(id);
 function validateWallet(w) {
   if (!obj(w) ||
       Object.keys(w).some(k=>!['catalog','credits','legacy','purchase'].includes(k)) ||
-      (w.catalog!==undefined&&w.catalog!==2) ||
+      (w.catalog!==undefined&&w.catalog!==2&&w.catalog!==3) ||
       !Array.isArray(w.credits) || w.credits.length>60) bad();
   const credits=w.credits.map(c=>{
     if(!obj(c)||Object.keys(c).length!==2||typeof c.id!=='string'||!uuid.test(c.id)||!coins(c.amount)||c.amount===0) bad();
     return {id:c.id,amount:c.amount};
   });
   const {legacy,purchase}=w;
-  if(legacy!==undefined&&(!obj(legacy)||Object.keys(legacy).length!==3||!coins(legacy.balance)||
+  if(legacy!==undefined&&(!obj(legacy)||Object.keys(legacy).some(k=>!['balance','paints','tickets','boardPasses'].includes(k))||!coins(legacy.balance)||
     !coins(legacy.tickets)||legacy.tickets>999||
+    (legacy.boardPasses!==undefined&&(!coins(legacy.boardPasses)||legacy.boardPasses>999))||
     !Array.isArray(legacy.paints)||!legacy.paints.every(validPaint)||
-    (!legacy.balance&&!legacy.paints.length&&!legacy.tickets))) bad();
-  if(purchase!==undefined&&(!obj(purchase)||Object.keys(purchase).length!==2||
-    !shopIds.has(purchase.sku)||!mutationId(purchase.id))) bad();
+    (!legacy.balance&&!legacy.paints.length&&!legacy.tickets&&!legacy.boardPasses))) bad();
+  if(purchase!==undefined&&(!obj(purchase)||Object.keys(purchase).some(k=>!['sku','id','equipped','materials'].includes(k))||
+    !(w.catalog===3?rankedShopIds:shopIds).has(purchase.sku)||!mutationId(purchase.id)||
+    (purchase.equipped!==undefined&&purchase.equipped!=='classic'&&!validPaint(purchase.equipped))||
+    (purchase.sku.startsWith('fuse-')?(!Array.isArray(purchase.materials)||purchase.materials.length!==10||
+      new Set(purchase.materials).size!==10||!purchase.materials.every(validPaint)):purchase.materials!==undefined))) bad();
   return {catalog:w.catalog,credits,legacy,purchase};
 }
 function validDay(s) {

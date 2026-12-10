@@ -8,7 +8,7 @@ const art={
  magnet:{label:'吸币磁铁',help:'吸币磁铁：自动吸附近金币',path:'M5 5v8a7 7 0 0 0 14 0V5h-4v8a3 3 0 0 1-6 0V5H5Zm0 4h4m6 0h4'},
  shield:{label:'护盾',help:'护盾：挡住一次碰撞',path:'M12 3 4 6v5c0 4 3 7 8 10 5-3 8-6 8-10V6l-8-3Zm-3 9 2 2 4-4'},
  double:{label:'双倍金币',help:'双倍金币：每枚金币算两枚',path:'M14 9a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm1-1a5 5 0 1 1-6 8m0-15v5'},
- slow:{label:'时停沙漏',help:'时停沙漏：短暂减速',path:'M7 3h10M7 21h10M8 3v3c0 3 2 4 4 6-2 2-4 3-4 6v3m8-18v3c0 3-2 4-4 6 2 2 4 3 4 6v3m-5-3h2'},
+ rocket:{label:'推进火箭',help:'推进火箭：飞越障碍，冲向前方',path:'M12 3c4 3 5 7 4 12H8C7 10 8 6 12 3Zm-4 9-4 5h5m7-5 4 5h-5m-5 2-1 3m5-3 1 3m-3-4v4'},
  board:{label:'轨道滑板',help:'轨道滑板：下滑蹲身，可挡一撞',path:'M6 16h12c2 0 4-2 4-4m-16 4c-2 0-4-2-4-4m5 8h1m8 0h1M6 12l3 1 3-1 3 1 3-1'},
  spring:{label:'弹簧鞋',help:'弹簧鞋：上滑起跳更高',path:'M2 13h5l2-5 5 3 2 3h5v3H2v-4Zm3 7h13m-10-3-2 3m9-3 2 3'},
 } as const;
@@ -21,20 +21,20 @@ const details:Record<Perk,string>={
  magnet:'自动吸取附近轨道的金币，也能从相邻轨道触发开闸踏板。',
  shield:'挡下一次致命碰撞，并清除前方近距离内的障碍。普通擦碰不会用掉护盾。',
  double:'效果持续时，每枚跑道金币按两枚结算。',
- slow:'效果持续时，跑酷速度暂时降低。',
+ rocket:'短时间加速飞过障碍，遇到题门前停止加速。',
  board:'下滑可以蹲身钻过横栏。滑板能挡一次碰撞，并清除前方近距离内的障碍。',
  spring:'效果持续时，上滑会跳得更高。靠近车头起跳可以登上车顶。',
 };
 export type PowerBadge={key:Perk;until:number|null};
 export const powerHelp=(key:Perk)=>art[key].help;
-export function pickupBadges(r:Pick<Runner,'elapsed'|'windSail'|'featherTicket'|'featherGliding'|'featherGlideUntil'|'mintStamp'|'magnetUntil'|'shield'|'doubleUntil'|'slowUntil'|'springUntil'|'boardUntil'>):PowerBadge[]{
+export function pickupBadges(r:Pick<Runner,'elapsed'|'windSail'|'featherTicket'|'featherGliding'|'featherGlideUntil'|'mintStamp'|'magnetUntil'|'shield'|'doubleUntil'|'rocketUntil'|'springUntil'|'boardUntil'>):PowerBadge[]{
  const badges:PowerBadge[]=[];
  if(r.windSail)badges.push({key:'sail',until:null});
  if(r.featherTicket)badges.push({key:'feather',until:null});
  if(r.featherGliding)badges.push({key:'glide',until:r.featherGlideUntil});
  if(r.mintStamp)badges.push({key:'mint',until:null});
  if(r.shield)badges.push({key:'shield',until:null});
- for(const key of ['magnet','double','slow','spring','board'] as const){
+ for(const key of ['magnet','double','rocket','spring','board'] as const){
   const until=r[`${key}Until`];
   if(until>r.elapsed)badges.push({key,until});
  }

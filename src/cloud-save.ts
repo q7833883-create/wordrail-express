@@ -1,7 +1,7 @@
 import {accountClient,observeAccount,saveRequest,SyncError,type Account} from './cloud-account';
 import {persist,setSaveProjection,type Save,type Study} from './study';
 import {createCloudEconomy} from './cloud-economy';
-import type {ShopItem} from './board-shop';
+import type {BoardPaintId,ShopItem} from './board-shop';
 
 type Kind='best'|'progress'|'mark';
 type Value=number|Study|true|null;
@@ -158,9 +158,9 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)});
  return {signedIn:economy.signedIn,earn:economy.earn,answer:economy.answer,goal:economy.goal,
   refresh:cycle,
-  async shop(item:ShopItem){
-   const {result}=await economy.sync(item);
-   if(safe())economy.view();
+  async shop(item:ShopItem,materials?:BoardPaintId[]){
+   const {result}=await economy.sync(item,undefined,materials);
+   if(safe())economy.view();else economy.viewWallet();
    return result;
   },
  };

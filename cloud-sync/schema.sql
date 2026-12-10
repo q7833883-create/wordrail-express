@@ -45,6 +45,9 @@ create table if not exists wallet_credits (
   result text,
   primary key (owner,id)
 );
+alter table wallets add column if not exists board_passes integer not null default 0 check (board_passes between 0 and 999);
+alter table wallets add column if not exists epic_misses integer not null default 0 check (epic_misses between 0 and 9);
+alter table wallets add column if not exists legend_misses integer not null default 0 check (legend_misses between 0 and 39);
 
 -- The caller has already authenticated the owner. Lock one wallet for the
 -- whole operation so concurrent devices cannot spend the same coins.
@@ -57,10 +60,16 @@ declare
   purchase jsonb := command->'purchase';
   sku text := purchase->>'sku';
   purchase_id uuid := (purchase->>'id')::uuid;
-  random_color boolean := coalesce(command->>'catalog'='2',false);
+  ranked boolean := coalesce(command->>'catalog'='3',false);
+  random_color boolean := coalesce(command->>'catalog' in ('2','3'),false);
   legacy_pool text[] := array['sea','pine','ice'];
   price integer;
   drawn text;
+  prizes text[] := '{}';
+  materials text[];
+  tier integer;
+  rolls integer;
+  chance double precision;
   purchase_result text;
 begin
   insert into wordrail_private.wallets(owner) values(account) on conflict do nothing;
@@ -69,6 +78,7 @@ begin
   if not w.imported and legacy is not null then
     w.balance := least(9007199254740991, w.balance + (legacy->>'balance')::bigint);
     w.tickets := least(999,w.tickets + (legacy->>'tickets')::integer);
+    w.board_passes := least(999,w.board_passes + coalesce((legacy->>'boardPasses')::integer,0));
     select array(select distinct p from unnest(w.paints || array(select jsonb_array_elements_text(legacy->'paints'))) as saved(p))
     into w.paints;
     w.imported := true;
@@ -84,40 +94,76 @@ begin
   if sku is not null then
     select result into purchase_result from wordrail_private.wallet_credits where owner=account and id=purchase_id;
     if not found then
-      price := case sku when 'draw' then 100 when 'feather' then 400 when 'use-feather' then 0 end;
+      price := case sku when 'draw' then 100 when 'draw10' then 1000 when 'feather' then 400 when 'board' then 250
+        when 'use-feather' then 0 when 'use-board' then 0 when 'fuse-0' then 0 when 'fuse-1' then 0 when 'fuse-2' then 0 end;
       if price is null then
         raise invalid_parameter_value using message = 'unknown shop item';
-      elsif sku = 'use-feather' then
+      elsif sku in ('use-feather','use-board') then
         purchase_result := 'no_ticket';
-        if w.tickets > 0 then
+        if sku='use-feather' and w.tickets>0 then
           w.tickets := w.tickets - 1;
           purchase_result := 'used';
+        elsif sku='use-board' and w.board_passes>0 then
+          w.board_passes := w.board_passes - 1;
+          purchase_result := 'used';
         end if;
-      elsif sku = 'draw' and ((not random_color and w.paints @> legacy_pool)
-        or (random_color and cardinality(w.paints)>=16777216+
-          (select count(*) from unnest(legacy_pool) as fixed(id) where id=any(w.paints)))) then
+      elsif sku = 'draw' and not random_color and w.paints @> legacy_pool then
         purchase_result := 'collected';
       elsif w.balance < price then
         purchase_result := 'insufficient';
-      elsif sku = 'feather' and w.tickets = 999 then
+      elsif (sku = 'feather' and w.tickets = 999) or (sku='board' and w.board_passes=999) then
         purchase_result := 'full';
       else
         w.balance := w.balance - price;
         if sku = 'feather' then
           w.tickets := w.tickets + 1;
           purchase_result := 'redeemed';
+        elsif sku='board' then
+          w.board_passes := w.board_passes + 1;
+          purchase_result := 'redeemed';
         else
-          if random_color then
-            loop
-              drawn := 'color-' || lpad(to_hex(floor(random()*16777216)::integer),6,'0');
-              exit when not drawn = any(w.paints);
-            end loop;
-          else
-            select p into strict drawn from unnest(legacy_pool) as pool(p)
-              where not p = any(w.paints) order by random() limit 1;
+          rolls := case when sku='draw10' then 10 else 1 end;
+          if sku like 'fuse-%' then
+            tier := right(sku,1)::integer;
+            select array(select distinct p from jsonb_array_elements_text(purchase->'materials') as pool(p)
+              where p=any(w.paints) and p is distinct from purchase->>'equipped' and
+                (case when p ~ '-[123]$' then right(p,1)::integer else 0 end)=tier)
+            into materials;
+            if cardinality(materials)<>10 then
+              purchase_result := 'no_materials';
+              rolls := 0;
+            end if;
           end if;
-          w.paints := array_append(w.paints,drawn);
-          purchase_result := 'draw:' || drawn;
+          for i in 1..rolls loop
+            tier := 0;
+            if sku like 'fuse-%' then
+              tier := right(sku,1)::integer + 1;
+            elsif ranked then
+              chance := random();
+              tier := case when chance<.02 or w.legend_misses>=39 then 3
+                when chance<.10 or w.epic_misses>=9 then 2 when chance<.35 then 1 else 0 end;
+              w.legend_misses := case when tier=3 then 0 else w.legend_misses+1 end;
+              w.epic_misses := case when tier>=2 then 0 else w.epic_misses+1 end;
+            end if;
+            if random_color then
+              loop
+                drawn := 'color-' || lpad(to_hex(floor(random()*16777216)::integer),6,'0')
+                  || case when tier>0 then '-' || tier else '' end;
+                exit when not drawn = any(w.paints);
+              end loop;
+            else
+              select p into strict drawn from unnest(legacy_pool) as pool(p)
+                where not p = any(w.paints) order by random() limit 1;
+            end if;
+            w.paints := array_append(w.paints,drawn);
+            prizes := array_append(prizes,drawn);
+          end loop;
+          if rolls>0 then
+            if materials is not null then
+              w.paints := array(select p from unnest(w.paints) as owned(p) where not p=any(materials));
+            end if;
+            purchase_result := 'draw:' || array_to_string(prizes,',');
+          end if;
         end if;
       end if;
       if purchase_result in ('redeemed','used') or purchase_result like 'draw:%' then
@@ -126,9 +172,12 @@ begin
     end if;
   end if;
 
-  update wordrail_private.wallets set balance=w.balance,paints=w.paints,tickets=w.tickets,imported=w.imported
-  where owner=account and (balance,paints,tickets,imported) is distinct from (w.balance,w.paints,w.tickets,w.imported);
-  return jsonb_build_object('balance',w.balance,'paints',w.paints,'tickets',w.tickets,'imported',w.imported,'purchase',purchase_result);
+  update wordrail_private.wallets set balance=w.balance,paints=w.paints,tickets=w.tickets,imported=w.imported,
+    board_passes=w.board_passes,epic_misses=w.epic_misses,legend_misses=w.legend_misses
+  where owner=account and (balance,paints,tickets,imported,board_passes,epic_misses,legend_misses)
+    is distinct from (w.balance,w.paints,w.tickets,w.imported,w.board_passes,w.epic_misses,w.legend_misses);
+  return jsonb_build_object('balance',w.balance,'paints',w.paints,'tickets',w.tickets,'boardPasses',w.board_passes,
+    'epicMisses',w.epic_misses,'legendMisses',w.legend_misses,'imported',w.imported,'purchase',purchase_result);
 end;
 $$;
 revoke all on function apply_wallet(text,jsonb) from public, anon, authenticated;
