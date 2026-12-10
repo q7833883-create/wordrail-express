@@ -22,7 +22,7 @@ export type ProtectionBurst=ImpactPoint&{at:number;kind:'shield'|'board';obstacl
 export const QUIZ=Object.freeze({glance:.70,choices:2.65,feedback:1.10});
 export const CHASE=Object.freeze({seconds:5,wallCooldown:.20,wallLean:1.05});
 export const WIND_COIN_VARIANT=3;
-export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.15;
+export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.39;
 export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:13.25,featherJumpSpeed:13.65,featherGlideSeconds:.82,featherGlideFall:2.85});
@@ -717,7 +717,7 @@ export class Runner {
       if(e.cleared||e.surf||(e.kind!=='train'&&e.kind!=='bar'&&e.kind!=='hurdle'))continue;
       const half=(e.length??0)*.5,near=e.z-half;
       if(near>this.z+ahead||e.z+half<this.z-.8)continue;
-      if(e.kind==='train'&&!e.incoming&&this.onRoof&&Math.abs(e.x-this.x)<=RAIL.roofHalfWidth&&near<this.z)continue;
+      if(e.kind==='train'&&this.onRoof&&e.id===this.lastRoofId)continue;
       e.cleared=true;
       if(obstacles.length<8)obstacles.push({x:e.x,y:e.y+(e.kind==='hurdle'?.55:1.1),z:Math.max(this.z+.65,near)});
     }
@@ -922,7 +922,7 @@ export class Runner {
     let floor=0,tag:'ground'|'ramp'|'roof'='ground',floorId=-1,rampCrossed=false,physicalRoofUnder=false,support:Entity|undefined,ringPad:Entity|undefined;
     for(const e of this.entities){
       if((stomp||sail)&&this.onRingPad(e,impactX,impactZ))ringPad=e;
-      if((e.kind!=='train'&&e.kind!=='ramp')||e.incoming)continue;
+      if(e.kind!=='train'&&e.kind!=='ramp')continue;
       if(e.cleared||e.surf&&(!q?.active||!e.surfRail||!(e.surf.endsWith('deck')||e.surf==='exit'&&e.surfRail===q.route)))continue;
       const len=e.length??1,near=e.z-len*.5;
       const train=e.kind==='train';

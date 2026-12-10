@@ -34,6 +34,6 @@ console.log('PASS: long spelling labels retain contrast then fade after play res
 
 // Prompt and answer feedback share a location while maintaining a live HUD gap.
 assert.match(studyCss,/--question-top:calc\(var\(--hud-bottom,[^;]+?\) \+ 12px\)/);
-assert.match(studyCss,/#wordcard\{position:absolute;left:50%;top:var\(--question-top\)/);
+assert.match(studyCss,/#learning\{position:absolute;inset:var\(--question-top\) 0 auto/);
 assert.match(studyCss,/#toast:is\(\[data-theme=good\],\[data-theme=fix\]\)\{top:var\(--question-top\)/);
 console.log('PASS: prompt and answer feedback share a sightline below the live HUD');

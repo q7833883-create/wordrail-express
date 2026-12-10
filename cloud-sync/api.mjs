@@ -47,10 +47,11 @@ function validStudy(x) {
 export function validateChanges(body,now) {
   if (!obj(body) || !Array.isArray(body.changes) || body.changes.length<1 || body.changes.length>100) bad();
   return body.changes.map(r=>{
-    if(!obj(r)||!['best','progress','mark'].includes(r.kind)||typeof r.key!=='string'||!keyPattern.test(r.key)||
+    if(!obj(r)||!['best','progress','mark','score'].includes(r.kind)||typeof r.key!=='string'||!keyPattern.test(r.key)||
        typeof r.mutation!=='string'||!uuid.test(r.mutation)||!Number.isSafeInteger(r.updatedAt)||
        r.updatedAt<0||r.updatedAt>now+120000||('owner' in r)||('userId' in r)) bad();
     if(r.kind==='best' && (r.key!=='best'||!Number.isInteger(r.value)||r.value<0||r.value>2147483647)) bad();
+    if(r.kind==='score' && (r.key!=='score'||!Number.isInteger(r.value)||r.value<1||r.value>2147483647)) bad();
     if(r.kind==='progress' && r.value!==null && !validStudy(r.value)) bad();
     if(r.kind==='mark' && (!/^[46]:(normal|hard):.+$/.test(r.key)||(r.value!==null && r.value!==true))) bad();
     return {kind:r.kind,key:r.key,value:r.value,mutation:r.mutation,updatedAt:r.updatedAt};
@@ -113,10 +114,13 @@ function validateDaily(d,now) {
 function validateLeaderboard(body) {
   const command=body.leaderboard;
   if(Object.keys(body).length!==1||!obj(command))bad();
-  if(['read','hide','profile'].includes(command.action)&&Object.keys(command).length===1)return {action:command.action};
-  if(['publish','nickname'].includes(command.action)&&Object.keys(command).length===2&&typeof command.nickname==='string'){
+  const {action,metric}=command;
+  if(metric!==undefined&&metric!=='score')bad();
+  const keys=Object.keys(command).filter(k=>k!=='metric');
+  if(['read','hide','profile'].includes(action)&&keys.length===1)return {action,metric};
+  if(['publish','nickname'].includes(action)&&keys.length===2&&typeof command.nickname==='string'){
     const nickname=command.nickname.normalize('NFC').trim();
-    if(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{1,15}$/u.test(nickname))return {action:command.action,nickname};
+    if(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{1,15}$/u.test(nickname))return {action,metric,nickname};
   }
   bad();
 }

@@ -1,14 +1,14 @@
 import {accountClient,accountEnabled,saveRequest,SyncError} from './cloud-account';
 
-type Place={nickname:string;distance:number;rank:number;mine:boolean};
-type Ranking={leaders:Place[];nickname:string|null;listed:boolean;distance:number;rank:number|null};
+type Place={nickname:string;score:number;rank:number;mine:boolean};
+type Ranking={leaders:Place[];nickname:string|null;listed:boolean;score:number;rank:number|null};
 type Command={action:'read'|'hide'}|{action:'publish';nickname:string};
 const number=(n:number)=>n.toLocaleString('zh-CN');
 
 export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void,flush:()=>Promise<void>|undefined){
  screen.innerHTML=`<section class="panel leaderboard" aria-labelledby="leaderboard-title">
   <header class="shop-heading"><button class="notice-close" data-back>返回站台</button><h2 id="leaderboard-title">排行榜</h2><button class="notice-close" data-refresh>刷新</button></header>
-  <p class="leaderboard-caption">按个人最远跑酷距离排名</p>
+  <p class="leaderboard-caption">按正确率折算后的单局最高分排名</p>
   <p role="status" data-status></p>
   <section data-profile hidden aria-label="我的排名">
    <p data-place></p>
@@ -39,7 +39,7 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
    const account=await accountClient.current();
    if(!account){guest();return}
    await flush();
-   const {leaderboard}=await saveRequest<{leaderboard:Ranking}>(account.id,'/v1/save',{leaderboard:command});
+   const {leaderboard}=await saveRequest<{leaderboard:Ranking}>(account.id,'/v1/save',{leaderboard:{...command,metric:'score'}});
    if(!panel.isConnected)return;
    profile.hidden=false;
    hide.hidden=!leaderboard.listed;
@@ -47,14 +47,14 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
    edit.hidden=!leaderboard.listed;
    publish.textContent=leaderboard.listed?'保存昵称':'公开上榜';
    input.value=leaderboard.nickname??'';
-   place.textContent=leaderboard.rank===null?`我的最远距离 ${number(leaderboard.distance)} 米`:
-    `我的排名第 ${number(leaderboard.rank)} · ${number(leaderboard.distance)} 米`;
+   place.textContent=leaderboard.rank===null?(leaderboard.score>0?`我的最高分 ${number(leaderboard.score)} 分`:'完成一局答题后记录最高分'):
+    `我的排名第 ${number(leaderboard.rank)} · ${number(leaderboard.score)} 分`;
    ranks.replaceChildren(...leaderboard.leaders.map(entry=>{
     const li=document.createElement('li');
     const rank=document.createElement('span'),label=document.createElement('strong'),score=document.createElement('span');
     rank.textContent=String(entry.rank);
     label.textContent=entry.nickname+(entry.mine?'（我）':'');
-    score.textContent=number(entry.distance)+' 米';
+    score.textContent=number(entry.score)+' 分';
     li.dataset.mine=String(entry.mine);
     li.append(rank,label,score);
     return li;

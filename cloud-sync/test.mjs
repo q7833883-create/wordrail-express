@@ -195,6 +195,22 @@ const page=await pull(a), next=await pull(a,page.cursor);
 assert.equal(page.changes.length,100);assert.equal(page.more,true);
 assert.equal(next.changes.length,3);assert.equal(next.more,false);
 assert.equal(new Set([...page.changes,...next.changes].map(r=>r.key)).size,103);
+const score=(value,stamp=now)=>({kind:'score',key:'score',value,updatedAt:stamp,mutation:randomUUID()});
+const scoreRank=async(s,action,nickname)=>(await api('POST','/v1/save',{leaderboard:{
+ action,metric:'score',...(nickname===undefined?{}:{nickname}),
+}},s.accessToken)).leaderboard;
+await scoreRank(a,'publish','四季旅客');
+assert.deepEqual((await scoreRank(b,'read')).leaders,[],'old distance alone does not create a score entry');
+await push(a,score(500));
+await push(secondDevice,score(950,now-60000));
+assert.equal((await push(a,score(550))).results[0].status,'conflict');
+await push(b,score(700));
+assert.deepEqual((await scoreRank(a,'read')).leaders,[
+ {rank:1,nickname:'四季旅客',score:950,mine:true},
+ {rank:2,nickname:'站台学员',score:700,mine:false},
+]);
+assert.equal((await scoreRank(secondDevice,'read')).score,950);
+assert.equal((await rank(a,'read')).leaders[0].distance,500,'old clients retain their distance ranking');
 now+=16*60*1000;
 await assert.rejects(pull(a),{status:401});
 const refresh=s=>api('POST','/v1/auth/refresh',{refreshToken:s.refreshToken},s.accessToken);

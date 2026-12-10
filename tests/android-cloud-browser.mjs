@@ -99,7 +99,7 @@ async function refresh(page){
 }
 
 try {
-  const web = await device(ORIGIN, webDir, {best: 700,bank:650,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
+  const web = await device(ORIGIN, webDir, {best: 700,bestScore:900,bank:650,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
   await login(web.page);
   await waitForRow(web.page, 'best|best', 700);
   await gold(web.page,650);
@@ -113,6 +113,7 @@ try {
   const android = await device(ANDROID_ORIGIN, androidDir, {best: 99, cardUnknown: {'4:normal': ['ec.test']}}, '192.0.2.5');
   await login(android.page);
   await waitForRow(android.page, 'best|best', 700);
+  await waitForRow(android.page, 'score|score', 900);
   await waitForRow(android.page, 'mark|4:normal:ec.test', true);
   await gold(android.page,650);
   await android.page.waitForFunction(()=>document.querySelector('.daily .ring')?.textContent==='8/60');
@@ -144,6 +145,7 @@ try {
   assert.equal(await web.page.locator('[data-ranks] li').count(),0);
   await web.page.getByRole('button',{name:'公开上榜'}).click();
   await web.page.getByText('四季测试员（我）',{exact:true}).waitFor();
+  await web.page.locator('[data-ranks]').getByText('900 分',{exact:true}).waitFor();
   await profile.waitFor({state:'hidden'});
   assert.equal(await web.page.getByRole('button',{name:'修改昵称'}).isVisible(),true);
   await refresh(android.page);

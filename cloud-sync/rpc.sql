@@ -84,6 +84,7 @@ begin
           select 'progress' as typ,key,value,updated_at,mutation,revision from wordrail_private.progress where owner=account and revision>c
           union all select 'mark',key,value,updated_at,mutation,revision from wordrail_private.vocab_marks where owner=account and revision>c
           union all select 'best','best',to_jsonb(best),updated_at,mutation,best_revision from wordrail_private.profiles where owner=account and best_revision>c
+          union all select 'score','score',to_jsonb(score),score_updated_at,score_mutation,score_revision from wordrail_private.profiles where owner=account and score_revision>c
         ) s order by revision limit 101
       ), page as (select * from ordered order by revision limit 100)
       select jsonb_build_object('changes',coalesce(jsonb_agg(jsonb_build_object(
@@ -104,13 +105,16 @@ begin
           select * into old from wordrail_private.vocab_marks where owner=account and key=k;
         elsif kind='best' and k='best' then
           old.mutation := p.mutation; old.updated_at := p.updated_at; old.value := to_jsonb(p.best);
+        elsif kind='score' and k='score' then
+          old.mutation := p.score_mutation; old.updated_at := p.score_updated_at; old.value := to_jsonb(p.score);
         else
           raise invalid_parameter_value using message = 'invalid save type';
         end if;
         if old.mutation=m then
           row_status := 'duplicate';
-        elsif old.mutation is not null and ((stamp,m)<(old.updated_at,old.mutation)
-          or (kind='best' and (val#>>'{}')::int<(old.value#>>'{}')::int)) then
+        elsif old.mutation is not null and (case when kind='score' then (val#>>'{}')::int<=(old.value#>>'{}')::int
+          else (stamp,m)<(old.updated_at,old.mutation)
+            or (kind='best' and (val#>>'{}')::int<(old.value#>>'{}')::int) end) then
           row_status := 'conflict';
         else
           rev := rev+1;
@@ -122,6 +126,9 @@ begin
             insert into wordrail_private.vocab_marks(owner,key,value,updated_at,mutation,revision)
             values(account,k,val,stamp,m,rev)
             on conflict(owner,key) do update set value=excluded.value,updated_at=excluded.updated_at,mutation=excluded.mutation,revision=excluded.revision;
+          elsif kind='score' then
+            p.score := (val#>>'{}')::int; p.score_updated_at := stamp; p.score_mutation := m;
+            update wordrail_private.profiles set score=p.score,score_updated_at=stamp,score_mutation=m,score_revision=rev where owner=account;
           else
             p.best := (val#>>'{}')::int; p.updated_at := stamp; p.mutation := m;
             update wordrail_private.profiles set best=p.best,updated_at=stamp,mutation=m,best_revision=rev where owner=account;

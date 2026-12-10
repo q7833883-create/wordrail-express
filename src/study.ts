@@ -10,7 +10,7 @@ export type CardPack={ids:string[]; at?:number; fromBook?:boolean};
 export type Study={seen:number;attempts:number;correct:number;stage:number;due:number;missed:boolean;ef?:number;lapse?:number;rt?:number;recheck?:boolean};
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
-export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[]; cardUnknown?:Record<string,string[]>; cardShowChinese?:boolean;
+export type Save={level:Level;sound:boolean;intro:boolean;best:number;bestScore?:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[]; cardUnknown?:Record<string,string[]>; cardShowChinese?:boolean;
  graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;prodigy?:boolean;streakDays?:number;lastGoalDay?:string;bank?:number;boardPaint?:BoardPaintId;boardPaints?:BoardPaintId[];featherTickets?:number;boardPasses?:number;epicMisses?:number;legendMisses?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
