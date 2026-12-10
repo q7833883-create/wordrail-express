@@ -218,9 +218,11 @@ export class World {
    const anchor=avatar.anchor,p=board?boardPoint(board,0,SKATE.top,0):null;
    anchor.position.copy(hero.root.position);
    if(p)anchor.position.set(p.x,p.y,-p.z);
+   else if(reel.crash===null&&reel.party===null)anchor.position.y=r.y;
    anchor.rotation.copy(hero.root.rotation);
+   const supported=r.grounded||!!r.surf?.route;
    avatar.tick(step,{idle:!reel.chase||reel.party!==null,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
-    grounded:r.grounded||!!r.surf?.route,landing:r.grounded&&!avatar.landedLastFrame,speed:r.speed,
+    grounded:supported,landing:supported&&!avatar.landedLastFrame,speed:r.speed,riding:!!board,flying:r.rocketing,
     laneVelocity:((r.targetLane-1)*RAIL.lane-r.x)*7,
     detail:reduced?0:this.budget.particleQuality});
    this.avatarWings?.pose(wings,hero.bank);

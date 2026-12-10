@@ -94,7 +94,7 @@ export class RunnerAvatar{
    const clip=T.AnimationClip.findByName(clips,name);
    if(!clip)throw new Error(`Runner GLB 缺少 ${name} 动画`);
    const action=this.mixer.clipAction(clip);
-   if(name!=='idle'&&name!=='run'){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true}
+   if(name==='jump'||name==='land'||name==='hit'){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true}
    this.actions.set(name,action);
   }
   model.traverse(obj=>{
@@ -149,10 +149,13 @@ export class RunnerAvatar{
    const previous=this.active&&this.actions.get(this.active);
    const action=this.actions.get(next)!;
    action.reset().setEffectiveWeight(1).play();
-   if(previous)action.crossFadeFrom(previous,next==='hit'?.10:next==='land'?.12:.17,false);
+   if(previous){
+    const fade=next==='land'?.065:next==='hit'||next==='jump'||next==='slide'?.09:.14;
+    action.crossFadeFrom(previous,fade,false);
+   }
    this.active=next;
   }
-  if(next==='run')this.actions.get(next)!.setEffectiveTimeScale(T.MathUtils.clamp(frame.speed/17,.82,1.4));
+  if(next==='run')this.actions.get(next)!.setEffectiveTimeScale(T.MathUtils.clamp(frame.speed/18,.82,1.26));
   this.grounded=frame.grounded;
   this.detail.value=frame.detail;
   this.clock.value+=dt;

@@ -40,3 +40,19 @@ node --experimental-strip-types tools/check-runner-asset.mjs
 ```
 
 竖屏镜头进一步拉近，人物显示比例由 1.12 调整到 1.20，镜头稍多跟随换道以保留边轨视野。截图来自桌面 Edge 的移动视口。当前 ADB 未发现安卓真机，真机 60 FPS 和传说特效 55 FPS 待测。
+
+## 1.16.21 人体、蒙皮与动作
+
+保留 Pixal3D 小美的脸和黑色双马尾。躯干、四肢和靴子换用 [HumanForge 的 CC0 成人女性网格](https://github.com/abdulrehman043/humanforge/blob/b629cbc9106f0565c909c4fa15cd91e5c98b38cf/LICENSE.ASSETS.md)，使用同一套 Mixamo 兼容骨架。大臂、前臂、大腿和小腿的中段随对应骨骼刚性转动，在肩、肘、腕、髋、膝和踝周围保留平滑过渡。衣服边沿沿既有拓扑切分，保留 UV 和蒙皮权重。跑步的摆臂和视线独立调整，落地缓冲跟随触地状态，另有滑板和火箭背包姿势。
+
+新版 GLB 共 **2,742,008 字节**，每套 **27,379 个三角面**，8 个动作，贴图 1024×1024。
+
+准备 HumanForge 提交 `b629cbc9106f0565c909c4fa15cd91e5c98b38cf` 的检出和 CC0 [glTF Universal Animation Library](https://github.com/J-Ponzo/gltf-universal-animation-library/tree/e24c23cf2a1323488a3faa226ea7ea21f644b73e) 的 glTF 与同目录 BIN。以下用 1.16.20 的 Blender 文件作为头像来源。
+
+```sh
+node tools/export-xiaomei-donor.mjs /path/to/HumanForge donor.glb
+blender -b --factory-startup --python-exit-code 1 --python tools/rebuild-xiaomei-body.py -- portrait.blend donor.glb reference/views output
+blender -b output/xiaomei.blend --factory-startup --python-exit-code 1 --python tools/export-xiaomei.py -- export base.glb --mesh-only
+node tools/retarget-xiaomei.mjs base.glb /path/to/AnimationLibrary_Godot_Standard.gltf src/assets/character/runner.glb
+node --experimental-strip-types tools/check-runner-asset.mjs
+```

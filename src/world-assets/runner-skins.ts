@@ -1,4 +1,4 @@
-export const RUNNER_CLIPS=['idle','run','jump','land','slide','hit'] as const;
+export const RUNNER_CLIPS=['idle','run','jump','land','slide','hit','ride','fly'] as const;
 export type RunnerClip=typeof RUNNER_CLIPS[number];
 
 export const RUNNER_SKINS={
@@ -13,10 +13,12 @@ export function runnerSkin(value:unknown):RunnerSkin{
  return typeof value==='string'&&Object.hasOwn(RUNNER_SKINS,value)?value as RunnerSkin:'courier';
 }
 
-export function runnerClip(frame:{idle:boolean;hit:boolean;sliding:boolean;grounded:boolean;landing:boolean}):RunnerClip{
+export function runnerClip(frame:{idle:boolean;hit:boolean;sliding:boolean;grounded:boolean;landing:boolean;riding?:boolean;flying?:boolean}):RunnerClip{
  if(frame.hit)return 'hit';
  if(frame.idle)return 'idle';
+ if(frame.flying)return 'fly';
  if(frame.sliding)return 'slide';
+ if(frame.riding)return 'ride';
  if(!frame.grounded)return 'jump';
  return frame.landing?'land':'run';
 }
