@@ -39,4 +39,4 @@ blender --factory-startup -b output/xiaomei.blend --python-exit-code 1 --python 
 node --experimental-strip-types tools/check-runner-asset.mjs
 ```
 
-截图来自桌面 Edge 的移动视口。当前 ADB 未发现安卓真机，真机 60 FPS 和传说特效 55 FPS 待测。
+竖屏镜头进一步拉近，人物显示比例由 1.12 调整到 1.20，镜头稍多跟随换道以保留边轨视野。截图来自桌面 Edge 的移动视口。当前 ADB 未发现安卓真机，真机 60 FPS 和传说特效 55 FPS 待测。
