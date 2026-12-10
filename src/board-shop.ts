@@ -14,7 +14,9 @@ type BoardWallet={bank?:number;boardPaint?:BoardPaintId;boardPaints?:BoardPaintI
 export const DRAW_PRICE=100, FEATHER_PRICE=400, BOARD_PRICE=250, MAX_TICKETS=999, FUSION_COUNT=10;
 export const RARITIES=['普通','勇者','史诗','传说'] as const;
 const rarityInk=[0xc8e9dc,0x77d7f5,0xd6a2ff,0xffd178];
-export type ShopItem='draw'|'draw10'|'feather'|'board'|'use-feather'|'use-board'|'fuse-0'|'fuse-1'|'fuse-2';
+export const RUN_ITEMS=['feather','board'] as const;
+export type RunItem=typeof RUN_ITEMS[number];
+export type ShopItem='draw'|'draw10'|RunItem|`use-${RunItem}`|'fuse-0'|'fuse-1'|'fuse-2';
 export type ShopResult=`draw:${string}`|'redeemed'|'used'|'collected'|'insufficient'|'full'|'no_ticket'|'no_materials';
 const colorId=(value:unknown):value is CustomPaint=>typeof value==='string'&&/^color-[0-9a-f]{6}(?:-[123])?$/.test(value);
 export function isBoardPaint(value:unknown):value is BoardPaintId{
@@ -53,7 +55,7 @@ export function ownedPaints(s:BoardWallet){
  const saved=Array.isArray(s.boardPaints)?s.boardPaints.filter(isBoardPaint):[];
  return [...new Set<BoardPaintId>(['classic',...saved])];
 }
-export function ticketCount(s:BoardWallet,item:'feather'|'board'){
+export function ticketCount(s:BoardWallet,item:RunItem){
  const n=item==='feather'?s.featherTickets:s.boardPasses;
  return typeof n==='number'&&Number.isInteger(n)&&n>0?Math.min(n,MAX_TICKETS):0;
 }

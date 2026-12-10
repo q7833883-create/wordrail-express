@@ -165,6 +165,7 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  window.addEventListener('wordrail-foreground',()=>schedule(0));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)});
  return {signedIn:economy.signedIn,earn:economy.earn,answer:economy.answer,goal:economy.goal,
+  runItemStatus:economy.runItemStatus,claimRunItem:economy.claimRunItem,
   async refresh(){
    await cycle();
    if(ctx?.data.pending['score|score']&&!document.hidden&&navigator.onLine)await cycle();

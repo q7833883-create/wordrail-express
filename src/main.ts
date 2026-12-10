@@ -1,4 +1,4 @@
-import {paintFor,paintRarity,ownedPaints,boardBalance,selectedBoardPaint,equipBoardPaint,ticketCount,fusionMaterials,localShop,DRAW_PRICE,FEATHER_PRICE,BOARD_PRICE,FUSION_COUNT,RARITIES,isBoardPaint,type BoardPaint,type BoardPaintId,type ShopItem} from './board-shop';
+import {paintFor,paintRarity,ownedPaints,boardBalance,selectedBoardPaint,equipBoardPaint,ticketCount,fusionMaterials,localShop,DRAW_PRICE,FEATHER_PRICE,BOARD_PRICE,FUSION_COUNT,RARITIES,RUN_ITEMS,isBoardPaint,type BoardPaint,type BoardPaintId,type RunItem,type ShopItem} from './board-shop';
 import './style.css';
 import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
 import {showLeaderboard} from './leaderboard-view';
@@ -8,7 +8,7 @@ import { Runner,runScore,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONU
 import { World } from './world';
 import { SURF } from './surf';
 import {firstDriveCue,firstGateEnd} from './onboarding';
-import {PowerRail,pickupBadges,powerHelp} from './power-hud';
+import {PowerRail,pickupBadges,powerHelp,powerIcon,powerLabel} from './power-hud';
 import {version as releaseVersion} from '../package.json';
 import {graphicsMode} from './graphics-budget';
 import {SEASONS,seasonFor} from './world-assets/seasons';
@@ -67,36 +67,50 @@ let latestCoins=0, lastMiles=-1, filters='all', bookQuery='', bookPage=0, lastCo
 const powerRail=new PowerRail(powerbox);
 const inventory=document.createElement('aside');
 inventory.className='run-inventory';inventory.hidden=true;inventory.setAttribute('aria-label','可用道具');
-inventory.innerHTML='<button type="button" data-item="feather"><span aria-hidden="true">羽</span><b></b></button><button type="button" data-item="board"><span aria-hidden="true">板</span><b></b></button>';
+inventory.innerHTML=RUN_ITEMS.map(kind=>`<button type="button" data-item="${kind}">${powerIcon(kind)}<b aria-hidden="true"></b></button>`).join('');
 app.append(inventory);
 const inventoryButtons=[...inventory.querySelectorAll<HTMLButtonElement>('button')];
-let usingRunItem=false,inventorySignature='';
+const pendingRunItems=new Set<RunItem>();
+let inventorySignature='';
+const itemActive=(kind:RunItem)=>kind==='feather'?r.featherTicket:r.boardRiding;
 function updateRunInventory(){
- const feather=ticketCount(save,'feather'),board=ticketCount(save,'board'),visible=phase==='run'&&(feather>0||board>0||usingRunItem);
- const signature=[visible,feather,board,!!r?.featherTicket,!!r?.boardRiding,usingRunItem].join('|');
+ const visible=phase==='run';
+ const feather=visible?ticketCount(save,'feather'):0,board=visible?ticketCount(save,'board'):0;
+ const featherStatus=visible?cloudSaves?.runItemStatus('feather'):undefined;
+ const boardStatus=visible?cloudSaves?.runItemStatus('board'):undefined;
+ const featherPending=pendingRunItems.has('feather'),boardPending=pendingRunItems.has('board');
+ const signature=[visible,feather,board,featherStatus,boardStatus,featherPending,boardPending,r.featherTicket,r.boardRiding].join('|');
  if(signature===inventorySignature)return;
- inventorySignature=signature;inventory.hidden=!visible;
+ inventorySignature=signature;
+ inventory.hidden=!visible||!(feather||board||featherStatus||boardStatus||featherPending||boardPending);
  for(const b of inventoryButtons){
-  const isFeather=b.dataset.item==='feather',count=isFeather?feather:board;
-  b.hidden=!count;
-  b.disabled=usingRunItem||(isFeather?!!r?.featherTicket:!!r?.boardRiding);
-  b.setAttribute('aria-label',`使用${isFeather?'风羽票':'轨道滑板'}，剩余 ${count}`);
-  b.querySelector('b')!.textContent=String(count);
+  const kind=b.dataset.item as RunItem,isFeather=kind==='feather';
+  const status=isFeather?featherStatus:boardStatus,pending=isFeather?featherPending:boardPending;
+  const count=(isFeather?feather:board)+Number(status==='ready');
+  b.hidden=!(count||status||pending);
+  b.disabled=pending||itemActive(kind);
+  b.setAttribute('aria-busy',String(pending));
+  b.setAttribute('aria-label',`使用${powerLabel(kind)}，${pending?'确认中':status==='retry'?'点击重试':`剩余 ${count}`}`);
+  b.querySelector('b')!.textContent=pending?'…':status==='retry'?'↻':String(count);
  }
 }
 for(const button of inventoryButtons)button.onclick=async ()=>{
- if(phase!=='run'||usingRunItem||button.disabled||r.dead)return;
- const feather=button.dataset.item==='feather',item=feather?'use-feather':'use-board';
- usingRunItem=true;updateRunInventory();
+ const kind=button.dataset.item as RunItem;
+ if(phase!=='run'||pendingRunItems.has(kind)||button.disabled||r.dead||itemActive(kind))return;
+ const runner=r,cloud=cloudSaves?.signedIn()?cloudSaves:undefined;
+ pendingRunItems.add(kind);updateRunInventory();deck.click();
  try{
-  const result=cloudSaves?.signedIn()?await cloudSaves.shop(item):localShop(save,item);
+  const sku=`use-${kind}` as const;
+  const result=!cloud?localShop(save,sku):cloud.runItemStatus(kind)==='ready'?'used':await cloud.shop(sku);
+  if(r!==runner||r.dead)return;
   if(result==='used'){
-   if(feather)r.featherTicket=true;else r.mountBoard();
-   persist(save);deck.click();
-   note(feather?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
-  }else note('道具已用完',1.25,'fix');
- }catch{note('联网后可使用账号道具',1.35,'fix')}
- finally{usingRunItem=false;updateRunInventory()}
+   if(itemActive(kind)||cloud&&!cloud.claimRunItem(kind))return;
+   if(kind==='feather')r.featherTicket=true;else r.mountBoard();
+   if(!cloud)persist(save);
+   if(phase==='run')note(kind==='feather'?'风羽票就绪 · 空中再跳':'轨道滑板已启用',1.25,'good');
+  }else if(result==='no_ticket'&&phase==='run')note('道具已用完',1.25,'fix');
+ }catch{if(r===runner&&phase==='run')note('确认失败 · 点道具重试',1.35,'fix')}
+ finally{pendingRunItems.delete(kind);updateRunInventory()}
 };
 const seenPowerHelp=new Set(Array.isArray(save.powerHints)?save.powerHints.filter(k=>typeof k==='string').slice(0,12):[]);
 const pendingPowerHelp=new Set<Parameters<typeof powerHelp>[0]>();
@@ -197,7 +211,11 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>成绩结算与跑道体验</span></h3>
+  <h3 id="notice-latest">v${releaseVersion} <span>主动道具</span></h3>
+  <ul><li>风羽票和滑板改用图标。账号库存确认时仍可继续跑酷和滑动。</li></ul>
+ </section>
+ <section class="notice-release" aria-labelledby="notice-run-results">
+  <h3 id="notice-run-results">v1.16.15 <span>成绩结算与跑道体验</span></h3>
   <ul><li>排行榜按正确率折算后的单局最高分排名，主动返回站台也会保存成绩。</li><li>答题时用大字分列显示三个选项，长答案自动换行。</li><li>穿环踏板下方有可见的弹簧，踩下时会压缩回弹。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
@@ -242,9 +260,9 @@ function openShop(message=''){
    <button class="shop-draw-button" id="shop-draw10"${balance<DRAW_PRICE*10?' disabled':''}>十连抽 <span>${DRAW_PRICE*10} 金币</span></button></div>
    <details><summary>查看抽取概率</summary><p>普通 65% · 勇者 25% · 史诗 8% · 传说 2%。达到保底时按对应等级发放。</p></details></div>
   </section>
-  ${(['feather','board'] as const).map(kind=>{
-   const feather=kind==='feather',label=feather?'风羽票':'轨道滑板',price=feather?FEATHER_PRICE:BOARD_PRICE;
-   return `<section class="shop-ticket"><div class="shop-ticket-icon" aria-hidden="true">${feather?'羽':'板'}</div>
+  ${RUN_ITEMS.map(kind=>{
+   const label=powerLabel(kind),price=kind==='feather'?FEATHER_PRICE:BOARD_PRICE;
+   return `<section class="shop-ticket"><div class="shop-ticket-icon" data-item="${kind}" aria-hidden="true">${powerIcon(kind)}</div>
    <div><h3>${label}</h3><p>库存 ${ticketCount(save,kind)} · 跑酷时点右侧道具栏使用</p></div>
    <button class="notice-close" data-purchase="${kind}"${balance<price?' disabled':''}>购买${label} · ${price} 金币</button></section>`;
   }).join('')}
@@ -601,7 +619,7 @@ function openingCue(step:'move'|'jump'){
  if(hint.textContent!==label)hint.textContent=label;
  hint.dataset.step=step;hint.hidden=false;
 }
-function freeze(){if(usingRunItem||phase!=='run'&&phase!=='count')return;deck.hush();
+function freeze(){if(phase!=='run'&&phase!=='count')return;deck.hush();
  for(const e of active.values())if(e.quiz?.mode==='audio2zh'){e.quiz.mode='en2zh';displayId=-1}
  set('pause');toast.hidden=true;pauseScreen()}
 function pauseScreen(){
@@ -967,7 +985,7 @@ function book(){
 // ---------------------------------------------------------------- input
 const keys:Record<string,Action>={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',w:'jump',ArrowDown:'slide',s:'slide',' ':'jump'};
 function action(k:Action){
- if(phase!=='run'||usingRunItem)return;const grounded=r.grounded,lane=r.targetLane;r.action(k);
+ if(phase!=='run')return;const grounded=r.grounded,lane=r.targetLane;r.action(k);
  if(k==='jump'&&grounded&&r.springBoostAt!==r.elapsed)deck.jump();
  else if((k==='left'||k==='right')&&r.targetLane!==lane)deck.swoosh(k==='left'?-1:1);
 }
@@ -1033,7 +1051,7 @@ window.addEventListener('wordrail-foreground',()=>{
 // ---------------------------------------------------------------- loop
 let visualPhase:Phase|undefined;
 function tick(now:number){
- const frameMs=now-last,dt=document.hidden||usingRunItem?0:Math.min(.05,frameMs/1e3);last=now;
+ const frameMs=now-last,dt=document.hidden?0:Math.min(.05,frameMs/1e3);last=now;
  updateRunInventory();
  if(phase==='run'&&!document.hidden&&learning.hidden)world?.observeFrame(frameMs);
  if(phase==='impact'){

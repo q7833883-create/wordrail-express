@@ -1,10 +1,11 @@
-import {isBoardPaint,selectedBoardPaint,ticketCount,type BoardPaintId,type ShopItem,type ShopResult} from './board-shop';
+import {isBoardPaint,RUN_ITEMS,selectedBoardPaint,ticketCount,type BoardPaintId,type RunItem,type ShopItem,type ShopResult} from './board-shop';
 import {saveRequest} from './cloud-account';
 import {dayKey,type Daily,type Save} from './study';
 
 type Credit={id:string;amount:number};
 type Answer={id:string;day:string;correct:boolean;fresh:boolean};
 type Goal={id:string;at:number;value:number};
+type RunReceipt={id:string;ready:boolean};
 type Event={credit:Credit}|{answer:Answer}|{goal:Goal};
 type Economy={
  wallet:{balance:number;paints:NonNullable<Save['boardPaints']>;tickets:number;boardPasses?:number;epicMisses?:number;legendMisses?:number;imported:boolean;purchase:ShopResult|null};
@@ -28,9 +29,23 @@ function forget(key:string){try{localStorage.removeItem(key)}catch{}}
 
 export function createCloudEconomy(save:Save,wake:()=>void){
  let guest=snapshot(save), owner:string|undefined, state:Economy|undefined;
+ const runReceipts:Partial<Record<RunItem,RunReceipt>>={};
  const unstored=new Map<string,Event>();
  let requests=Promise.resolve<unknown>(undefined);
  const key=(owner:string)=>'wordrail.sync.economy.v1.'+encodeURIComponent(owner)+'.';
+ // Account and tab scope match the login session. The Android game has one WebView.
+ const receiptStorage=()=>import.meta.env.MODE==='android'?localStorage:sessionStorage;
+ const receiptKey=(active:string,kind:RunItem)=>key(active)+'run-item.'+kind;
+ function readReceipt(active:string,kind:RunItem):RunReceipt|undefined{
+  try{return JSON.parse(receiptStorage().getItem(receiptKey(active,kind))??'null')??undefined}catch{return undefined}
+ }
+ function writeReceipt(active:string,kind:RunItem,receipt?:RunReceipt){
+  if(active===owner)runReceipts[kind]=receipt;
+  try{
+   const storage=receiptStorage(),k=receiptKey(active,kind);
+   if(receipt)storage.setItem(k,JSON.stringify(receipt));else storage.removeItem(k);
+  }catch{/* session still owns the in-memory receipt */}
+ }
  function events(owner:string){
   const prefix=key(owner)+'pending.';
   const pending=new Map([...unstored].filter(([k])=>k.startsWith(prefix)));
@@ -82,6 +97,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  function switchAccount(next?:string){
   owner=next;
   state=next?load<Economy>(key(next)+'snapshot'):undefined;
+  for(const kind of RUN_ITEMS)runReceipts[kind]=next?readReceipt(next,kind):undefined;
   if(next)view();
   else Object.assign(save,guest);
  }
@@ -115,12 +131,20 @@ export function createCloudEconomy(save:Save,wake:()=>void){
    return {id,complete:()=>{try{sessionStorage.removeItem(k)}catch{}}};
   }catch{return {id:crypto.randomUUID(),complete:()=>{}}}
  }
+ function runItemOperation(active:string,kind:RunItem){
+  // Reuse the operation ID after a lost response so a retry can recover the ticket.
+  const id=runReceipts[kind]?.id??crypto.randomUUID();
+  writeReceipt(active,kind,{id,ready:false});
+  return {id,complete:(result:ShopResult|null)=>writeReceipt(active,kind,result==='used'?{id,ready:true}:undefined)};
+ }
  function sync<T=never>(item?:ShopItem,cursor?:string,materials?:BoardPaintId[]){
   const active=owner;
   if(!active)return Promise.resolve({result:null,more:false,learning:undefined as T|undefined});
   const job=requests.catch(()=>{}).then(async ()=>{
    if(active!==owner)return {result:null,more:false,learning:undefined as T|undefined};
-   const transaction=item?operationId(active,item):undefined;
+   const kind=item==='use-feather'?'feather':item==='use-board'?'board':undefined;
+   if(kind&&runReceipts[kind]?.ready)return {result:'used' as const,more:false,learning:undefined as T|undefined};
+   const transaction=kind?runItemOperation(active,kind):item?operationId(active,item):undefined;
    let more:boolean;
    let result:ShopResult|null=null;
    let learning:T|undefined;
@@ -148,7 +172,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
     learning=next.accountState.learning;
     more=!final;
    }while(item&&more&&active===owner);
-   transaction?.complete();
+   transaction?.complete(result);
    return {result:active===owner?result:null,more,learning};
   });
   requests=job;
@@ -156,6 +180,12 @@ export function createCloudEconomy(save:Save,wake:()=>void){
  }
  return {switchAccount,project,view,viewWallet,sync,
   signedIn:()=>!!owner,
+  runItemStatus(kind:RunItem){const receipt=runReceipts[kind];return receipt?receipt.ready?'ready':'retry':undefined},
+  claimRunItem(kind:RunItem){
+   if(!owner||!runReceipts[kind]?.ready)return false;
+   writeReceipt(owner,kind);
+   return true;
+  },
   earn(amount:number){const id=crypto.randomUUID();return record(id,{credit:{id,amount}})},
   answer(day:string,correct:boolean,fresh:boolean){const id=crypto.randomUUID();record(id,{answer:{id,day,correct,fresh}})},
   goal(value:number){const id=crypto.randomUUID();record(id,{goal:{id,value,at:Date.now()}})},
