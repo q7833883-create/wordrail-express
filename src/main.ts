@@ -194,12 +194,12 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>炫彩涂装与局内道具</span></h3>
-  <ul><li>结算分乘以本局正确率。</li><li>涂装新增四档、十连抽、保底与十合一。</li><li>风羽票和滑板可在跑酷时点按使用，跑道新增推进火箭。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>分数排行榜</span></h3>
+  <ul><li>排行榜按正确率折算后的单局最高分排名。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
-  <h3 id="notice-previous">v1.16.12 <span>神童模式</span></h3>
-  <ul><li>在设置开启神童模式后，跑酷题门直接出题，减少自动复习。</li><li>安卓版自动提示和手动更新都先显示下载进度，再进入系统安装。</li></ul>
+  <h3 id="notice-previous">v1.16.14 <span>炫彩涂装与局内道具</span></h3>
+  <ul><li>结算分乘以本局正确率。涂装支持四档、十连抽、保底与十合一。</li><li>风羽票和滑板可在跑酷时点按使用，跑道新增推进火箭。</li></ul>
  </section>`;
  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  screen.append(dialog);dialog.showModal();
@@ -617,10 +617,11 @@ function settle(){
  saveBest();
  if(!banked&&r){
   banked=true;
+  save.bestScore=Math.max(save.bestScore??0,Math.min(2147483647,runScore(r.z,r.coins,lesson.correct,lesson.answered)));
   if(r.coins>0){
    if(!cloudSaves?.earn(r.coins))save.bank=boardBalance(save)+r.coins;
-   persist(save);
   }
+  persist(save);
  }
 }
 // ---------------------------------------------------------------- revive

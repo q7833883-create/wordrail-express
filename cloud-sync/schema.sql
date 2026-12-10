@@ -18,6 +18,10 @@ create table if not exists progress (
   mutation uuid not null, revision bigint not null,
   primary key (owner,key)
 );
+alter table profiles add column if not exists score integer not null default 0;
+alter table profiles add column if not exists score_revision bigint not null default 0;
+alter table profiles add column if not exists score_updated_at bigint not null default 0;
+alter table profiles add column if not exists score_mutation uuid;
 create table if not exists vocab_marks (like progress including all);
 create index if not exists progress_revision on progress(owner,revision);
 create index if not exists marks_revision on vocab_marks(owner,revision);
@@ -287,6 +291,8 @@ create or replace function leaderboard(account text, command jsonb)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   action text := command->>'action';
+  by_score boolean := coalesce(command->>'metric'='score',false);
+  metric_key text := case when by_score then 'score' else 'distance' end;
   current_name text;
   listed boolean;
   current_best integer;
@@ -308,20 +314,22 @@ begin
   elsif action<>'read' or action is null then
     raise invalid_parameter_value using message = 'invalid leaderboard action';
   end if;
-  select best into strict current_best from wordrail_private.profiles where owner=account;
+  select case when by_score then score else best end into strict current_best
+  from wordrail_private.profiles where owner=account;
   select nickname,visible into current_name,listed from wordrail_private.leaderboard_players where owner=account;
   if listed and current_best>0 then
     select 1+count(*) into position from wordrail_private.leaderboard_players l
-      join wordrail_private.profiles p using(owner) where l.visible and p.best>current_best;
+      join wordrail_private.profiles p using(owner) where l.visible and (case when by_score then p.score else p.best end)>current_best;
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('nickname',nickname,'distance',best,'rank',place,'mine',mine)
-    order by best desc, owner),'[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('nickname',nickname,metric_key,points,'rank',place,'mine',mine)
+    order by points desc, owner),'[]'::jsonb)
   into ranking from (
-    select nickname,best,l.owner,l.owner=account as mine,rank() over(order by best desc) as place
-    from wordrail_private.leaderboard_players l join wordrail_private.profiles p using(owner)
-    where l.visible and p.best>0 order by best desc,l.owner limit 20
+    select nickname,points,owner,owner=account as mine,rank() over(order by points desc) as place
+    from (select l.nickname,l.owner,case when by_score then p.score else p.best end as points
+      from wordrail_private.leaderboard_players l join wordrail_private.profiles p using(owner) where l.visible) public_scores
+    where points>0 order by points desc,owner limit 20
   ) leaders;
-  return jsonb_build_object('leaders',ranking,'nickname',current_name,'listed',coalesce(listed,false),'distance',current_best,'rank',position);
+  return jsonb_build_object('leaders',ranking,'nickname',current_name,'listed',coalesce(listed,false),metric_key,current_best,'rank',position);
 end;
 $$;
 revoke all on function leaderboard(text,jsonb) from public, anon, authenticated;

@@ -18,6 +18,7 @@ export function pgStore(pool) {
       select 'progress' as kind,key,value,updated_at,mutation,revision from wordrail_private.progress where owner=$1 and revision>$2
       union all select 'mark',key,value,updated_at,mutation,revision from wordrail_private.vocab_marks where owner=$1 and revision>$2
       union all select 'best','best',to_jsonb(best),updated_at,mutation,best_revision from wordrail_private.profiles where owner=$1 and best_revision>$2
+      union all select 'score','score',to_jsonb(score),score_updated_at,score_mutation,score_revision from wordrail_private.profiles where owner=$1 and score_revision>$2
     ) ordered order by revision limit 101`,[owner,cursor]);
     const page=rows.slice(0,100);
     return {changes:page.map(wire),cursor:String(page.at(-1)?.revision??cursor),more:rows.length>100};
@@ -62,17 +63,20 @@ export function pgStore(pool) {
     async pull(owner,cursor){return tx(owner,q=>pullRows(q,owner,cursor));},
     async push(owner,changes){
       return tx(owner,async q=>{
-        const {rows:[profile]}=await q('select revision,best,updated_at,mutation from wordrail_private.profiles where owner=$1 for update',[owner]);
+        const {rows:[profile]}=await q('select revision,best,updated_at,mutation,score,score_updated_at,score_mutation from wordrail_private.profiles where owner=$1 for update',[owner]);
         let revision=BigInt(profile.revision);
         const results=[];
         for (const change of changes) {
           const table=tables[change.kind];
-          const old=table?(await q(`select value,updated_at,mutation from wordrail_private.${table} where owner=$1 and key=$2`,[owner,change.key])).rows[0]:
-            profile.mutation?{value:profile.best,updated_at:profile.updated_at,mutation:profile.mutation}:undefined;
+          let old;
+          if(table)old=(await q(`select value,updated_at,mutation from wordrail_private.${table} where owner=$1 and key=$2`,[owner,change.key])).rows[0];
+          else if(change.kind==='score'){
+            if(profile.score_mutation)old={value:profile.score,updated_at:profile.score_updated_at,mutation:profile.score_mutation};
+          }else if(profile.mutation)old={value:profile.best,updated_at:profile.updated_at,mutation:profile.mutation};
           if (old?.mutation===change.mutation) {
             results.push({status:'duplicate',row:wire({...old,kind:change.kind,key:change.key})});continue;
           }
-          if(old&&(change.updatedAt<Number(old.updated_at)||(change.updatedAt===Number(old.updated_at)&&change.mutation<old.mutation)||
+          if(old&&(change.kind==='score'?change.value<=old.value:change.updatedAt<Number(old.updated_at)||(change.updatedAt===Number(old.updated_at)&&change.mutation<old.mutation)||
             (change.kind==='best'&&change.value<old.value))) {
             results.push({status:'conflict',row:wire({...old,kind:change.kind,key:change.key})});continue;
           }
@@ -80,7 +84,11 @@ export function pgStore(pool) {
           if(table) await q(`insert into wordrail_private.${table}(owner,key,value,updated_at,mutation,revision) values ($1,$2,$3,$4,$5,$6)
             on conflict (owner,key) do update set value=excluded.value,updated_at=excluded.updated_at,mutation=excluded.mutation,revision=excluded.revision`,
             [owner,change.key,JSON.stringify(change.value),change.updatedAt,change.mutation,String(revision)]);
-          else {
+          else if(change.kind==='score'){
+            await q('update wordrail_private.profiles set score=$2,score_updated_at=$3,score_mutation=$4,score_revision=$5 where owner=$1',
+              [owner,change.value,change.updatedAt,change.mutation,String(revision)]);
+            Object.assign(profile,{score:change.value,score_updated_at:change.updatedAt,score_mutation:change.mutation});
+          }else {
             await q('update wordrail_private.profiles set best=$2,updated_at=$3,mutation=$4,best_revision=$5 where owner=$1',
               [owner,change.value,change.updatedAt,change.mutation,String(revision)]);
             Object.assign(profile,{best:change.value,updated_at:change.updatedAt,mutation:change.mutation});

@@ -3,7 +3,7 @@ import {persist,setSaveProjection,type Save,type Study} from './study';
 import {createCloudEconomy} from './cloud-economy';
 import type {BoardPaintId,ShopItem} from './board-shop';
 
-type Kind='best'|'progress'|'mark';
+type Kind='best'|'progress'|'mark'|'score';
 type Value=number|Study|true|null;
 type Row={kind:Kind;key:string;value:Value;updatedAt:number;mutation:string};
 type Replica={cursor:string;rows:Record<string,Row>;pending:Record<string,Row>;boot:boolean};
@@ -18,6 +18,7 @@ function snapshot(s:Save){
  const m=new Map<string,{kind:Kind;key:string;value:Value}>();
  const set=(kind:Kind,key:string,v:Value)=>m.set(rowID(kind,key),{kind,key,value:v});
  if(s.best>0)set('best','best',Math.floor(s.best));
+ if(Number.isSafeInteger(s.bestScore)&&(s.bestScore??0)>0)set('score','score',s.bestScore!);
  for(const [id,r] of Object.entries(s.records)) if(isID(id))set('progress',id,{...r});
  for(const group of groups)for(const id of s.cardUnknown?.[group]??[])if(isID(id))set('mark',group+':'+id,true);
  return m;
@@ -30,12 +31,13 @@ function readReplica(owner:string):Replica {
  return {cursor:'0',rows:map(),pending:map(),boot:false};
 }
 function isNewer(a:Row,b?:Row){
+ if(b&&a.kind==='score'&&a.value!==b.value)return Number(a.value)>Number(b.value);
  return !b||a.updatedAt>b.updatedAt||(a.updatedAt===b.updatedAt&&a.mutation>b.mutation);
 }
 export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
- let guest={best:save.best,records:save.records,cardUnknown:save.cardUnknown};
+ let guest={best:save.best,bestScore:save.bestScore,records:save.records,cardUnknown:save.cardUnknown};
  let legacy=snapshot(save);
- let ctx:{owner:string;data:Replica}|null=null, busy=false,timer:number|undefined,delay=1500;
+ let ctx:{owner:string;data:Replica}|null=null,inFlight:Promise<void>|undefined,timer:number|undefined,delay=1500;
  let last=snapshot(save),expired=false;
  const economy=createCloudEconomy(save,()=>schedule(2000));
  const persistReplica=(c:NonNullable<typeof ctx>)=>{
@@ -46,9 +48,10 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  };
  function view(c:NonNullable<typeof ctx>){
   const all={...c.data.rows,...c.data.pending};
-  save.best=0;save.records=Object.create(null);save.cardUnknown=Object.create(null);
+  save.best=0;save.bestScore=0;save.records=Object.create(null);save.cardUnknown=Object.create(null);
   for(const r of Object.values(all)){
    if(r.kind==='best'){save.best=Number(r.value)||0;continue}
+   if(r.kind==='score'){save.bestScore=Number(r.value)||0;continue}
    if(r.kind==='progress'&&r.value&&typeof r.value==='object'&&isID(r.key)){save.records[r.key]=r.value;continue}
    if(r.kind==='mark'&&r.value===true){
     const group=r.key.split(':').slice(0,2).join(':'),id=r.key.slice(group.length+1);
@@ -74,7 +77,7 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  }
  setSaveProjection(s=>{
   if(ctx){note();return {...economy.project(s),...guest}}
-  guest={best:s.best,records:s.records,cardUnknown:s.cardUnknown};
+  guest={best:s.best,bestScore:s.bestScore,records:s.records,cardUnknown:s.cardUnknown};
   return economy.project(s);
  });
  function schedule(ms:number){
@@ -87,11 +90,15 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
   if(isNewer(row,c.data.rows[id])||row.mutation===c.data.rows[id]?.mutation)c.data.rows[id]=row;
   if(c.data.pending[id]&&!isNewer(c.data.pending[id],c.data.rows[id]))delete c.data.pending[id];
  }
- async function cycle(){
-  if(busy||!ctx)return;
+ function cycle(){
+  if(!inFlight)inFlight=syncCycle().finally(()=>{inFlight=undefined});
+  return inFlight;
+ }
+ async function syncCycle(){
+  if(!ctx)return;
   if(!safe()||document.hidden||!navigator.onLine){schedule(4000);return}
   if(expired){switchAccount(null);expired=false;return}
-  const c=ctx;busy=true;
+  const c=ctx;
   try{
    const economyResult=await economy.sync<PullPage>(undefined,c.data.cursor);
    if(ctx!==c)return;
@@ -116,7 +123,8 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
     }catch{}
     persistReplica(c);
    }
-   const sent=Object.values(c.data.pending).slice(0,60);
+   const pending=Object.values(c.data.pending),score=c.data.pending['score|score'];
+   const sent=score?[score,...pending.filter(r=>r!==score).slice(0,59)]:pending.slice(0,60);
    if(sent.length&&!more){
     const result=await saveRequest<{results:{status:string;row:Row}[]}>(c.owner,'/v1/save',{changes:sent});
     if(ctx!==c)return;
@@ -135,7 +143,7 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
     if(safe())switchAccount(null);else expired=true;
    }
    delay=Math.min(Math.max(3000,2*delay),120000);
-  }finally{busy=false;if(ctx)schedule(delay);}
+  }finally{if(ctx)schedule(delay);}
  }
  function switchAccount(a:Account|null){
   if(!a){if(ctx){ctx=null;clearTimeout(timer);restore();economy.switchAccount();persist(save);if(safe())onChange()}return;}
@@ -147,7 +155,7 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
   const hasUserCopy=ctx.data.boot||Object.keys(ctx.data.pending).length>0||Object.keys(ctx.data.rows).length>0;
   if(hasUserCopy)view(ctx);
   else {
-   save.best=0;save.records=Object.create(null);save.cardUnknown=Object.create(null);last=snapshot(save);
+   save.best=0;save.bestScore=0;save.records=Object.create(null);save.cardUnknown=Object.create(null);last=snapshot(save);
   }
   if(safe())onChange();
   schedule(0);
@@ -157,7 +165,10 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  window.addEventListener('wordrail-foreground',()=>schedule(0));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)});
  return {signedIn:economy.signedIn,earn:economy.earn,answer:economy.answer,goal:economy.goal,
-  refresh:cycle,
+  async refresh(){
+   await cycle();
+   if(ctx?.data.pending['score|score']&&!document.hidden&&navigator.onLine)await cycle();
+  },
   async shop(item:ShopItem,materials?:BoardPaintId[]){
    const {result}=await economy.sync(item,undefined,materials);
    if(safe())economy.view();else economy.viewWallet();
