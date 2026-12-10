@@ -34,6 +34,38 @@ assert.equal(s2.records[w.id].stage,4);assert(!due(w,s2,t));
 persist(s2);assert.equal(load().records[w.id].stage,4);
 console.log('PASS: word inventory, level scopes, independent retry is clock-based, 1/3/7/14-day mastery');
 
+{
+ const previous={...mem}, now=Date.now(), cohort=bank('4');
+ const past={seen:now-oneDay,attempts:2,correct:2,stage:1,due:now-1,missed:false};
+ const profile={...blank(),prodigy:true,records:Object.fromEntries(cohort.slice(0,36).map(w=>[w.id,{...past}]))};
+ const prodigy=new Lesson(profile,'4',550,[]);
+ assert.equal(prodigy.teach(5,1),undefined);
+ const reviewGates=[], words=new Set();
+ for(let n=1;n<=25;n++){
+  const question=prodigy.quiz(n*3,n*6);
+  assert.ok(question&&question.options.length===3&&!question.guided);
+  assert.ok(!words.has(question.w.id),'questions stay distinct within the run');
+  words.add(question.w.id);
+  if(question.review)reviewGates.push(n);
+  else {
+   assert.equal(question.fresh,true);
+   assert.ok(!profile.records[question.w.id],'showing a question does not create a learning record');
+  }
+  prodigy.finish(question.w,true,n*3);
+  assert.ok(profile.records[question.w.id].correct);
+ }
+ assert.deepEqual(reviewGates,[12,24]);
+ const selected=cohort[20], practice=new Lesson(profile,'4',107,[selected]);
+ assert.equal(practice.quiz(1,4).w.id,selected.id);
+ const complete={...profile,records:Object.fromEntries(cohort.map(w=>[w.id,{...past,due:now+oneDay}]))};
+ const replay=new Lesson(complete,'4',107,[]);
+ assert.ok(replay.quiz(1,4)?.review,'a fully seen deck still provides questions in prodigy mode');
+ const trial=new Lesson(profile,'4',721041,[],true);
+ assert.equal(trial.prodigy,false);
+ mem=previous;
+ console.log('PASS: prodigy skips teaching, records only completed answers, and allows one auto review every 12 gates while unseen words remain.');
+}
+
 for(const tier of ['4','6']){
  const list=bank(tier);
  const attempts=Array.from({length:100},(_,seed)=>new Lesson(blank(),tier,seed,[]).teach(6,1));

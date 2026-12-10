@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -41,7 +42,7 @@ final class AppUpdates {
 
     private final Activity activity;
     private final WebView web;
-    private Release awaitingPermission;
+    private File awaitingPermission;
     private boolean foreground;
     private File readyToInstall;
     private boolean checking;
@@ -49,6 +50,8 @@ final class AppUpdates {
     private AlertDialog checkingDialog;
     private AlertDialog offerDialog;
     private boolean downloading;
+    private Release downloadedRelease;
+    private File downloadedApk;
 
     AppUpdates(Activity activity, WebView web) {
         this.activity = activity;
@@ -112,7 +115,7 @@ final class AppUpdates {
         if (visible && readyToInstall != null) {
             File apk = readyToInstall;
             readyToInstall = null;
-            install(apk);
+            requestInstall(apk);
         }
     }
 
@@ -134,7 +137,7 @@ final class AppUpdates {
             .setTitle("发现新版本 v" + release.version)
             .setMessage("下载安装后，词本和成绩会保留。")
             .setNegativeButton("稍后", null)
-            .setPositiveButton("下载更新", (dialog, which) -> requestInstall(release))
+            .setPositiveButton("下载更新", (dialog, which) -> download(release))
             .show();
     }
 
@@ -142,7 +145,7 @@ final class AppUpdates {
         return foreground && !activity.isFinishing() && !activity.isDestroyed();
     }
 
-    private void requestInstall(Release release) {
+    private void requestInstall(File apk) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
                 .setTitle("允许安装更新")
@@ -150,7 +153,7 @@ final class AppUpdates {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("前往设置", (dialog, which) -> {
                     try {
-                        awaitingPermission = release;
+                        awaitingPermission = apk;
                         activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + APP_ID)), INSTALL_PERMISSION);
                     } catch (ActivityNotFoundException error) {
@@ -159,15 +162,15 @@ final class AppUpdates {
                     }
                 }).show();
         } else {
-            download(release);
+            install(apk);
         }
     }
 
     void permissionResult() {
-        Release release = awaitingPermission;
+        File apk = awaitingPermission;
         awaitingPermission = null;
-        if (release != null && Build.VERSION.SDK_INT >= 26
-            && activity.getPackageManager().canRequestPackageInstalls()) download(release);
+        if (apk != null && Build.VERSION.SDK_INT >= 26
+            && activity.getPackageManager().canRequestPackageInstalls()) install(apk);
     }
 
     private int installedCode() throws PackageManager.NameNotFoundException {
@@ -197,13 +200,21 @@ final class AppUpdates {
         content.setPadding(inset, inset / 2, inset, inset);
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        bar.setIndeterminate(true);
+        bar.setIndeterminate(false);
+        bar.setProgress(0);
         TextView label = new TextView(activity);
-        label.setText("正在连接下载服务…");
-        content.addView(bar);
+        label.setText("正在连接下载服务… · 0%");
+        label.setPadding(0, inset / 2, 0, 0);
+        content.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            Math.round(16 * activity.getResources().getDisplayMetrics().density)));
         content.addView(label);
         AlertDialog progress = new AlertDialog.Builder(activity).setTitle("正在下载 v" + release.version)
             .setView(content).setCancelable(false).show();
+        if (downloadedRelease != null && downloadedRelease.code == release.code
+            && downloadedApk != null && downloadedApk.isFile()) {
+            finishDownload(progress, bar, label, downloadedApk);
+            return;
+        }
         DownloadProgress reporter = new DownloadProgress() {
             private long last;
             @Override public void update(long bytes, long size) {
@@ -219,6 +230,7 @@ final class AppUpdates {
                         label.setText(String.format(Locale.ROOT, "%d%% · %.1f / %.1f MB", percent,
                             megabytes(bytes), megabytes(size)));
                     } else {
+                        bar.setIndeterminate(true);
                         label.setText(String.format(Locale.ROOT, "已下载 %.1f MB", megabytes(bytes)));
                     }
                 });
@@ -235,11 +247,10 @@ final class AppUpdates {
             try {
                 File apk = fetchApk(release, reporter);
                 activity.runOnUiThread(() -> {
-                    downloading = false;
                     if (activity.isDestroyed() || activity.isFinishing()) return;
-                    progress.dismiss();
-                    if (foreground) install(apk);
-                    else readyToInstall = apk;
+                    downloadedRelease = release;
+                    downloadedApk = apk;
+                    finishDownload(progress, bar, label, apk);
                 });
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
@@ -250,6 +261,19 @@ final class AppUpdates {
                 });
             }
         }, "wordrail-update-download").start();
+    }
+
+    private void finishDownload(AlertDialog dialog, ProgressBar bar, TextView label, File apk) {
+        bar.setIndeterminate(false);
+        bar.setProgress(100);
+        label.setText("100% · 校验通过，准备安装");
+        bar.postDelayed(() -> {
+            downloading = false;
+            if (activity.isDestroyed() || activity.isFinishing()) return;
+            dialog.dismiss();
+            if (foreground) requestInstall(apk);
+            else readyToInstall = apk;
+        }, 550);
     }
 
     private interface DownloadProgress {
