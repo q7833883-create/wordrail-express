@@ -1,5 +1,8 @@
 import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,redeemBoardPaint,equipBoardPaint,type BoardPaint,type BoardPaintId} from './board-shop';
 import './style.css';
+import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
+import {openAccount} from './account-view';
+import {startCloudSaves} from './cloud-save';
 import { Runner,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
 import { World } from './world';
 import { SURF } from './surf';
@@ -221,7 +224,13 @@ function settings(back:()=>void){
   save.graphics=graphicsMode(b.dataset.graphics);persist(save);world?.setGraphicsMode(save.graphics);deck.click();
   screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
  });
- by<HTMLButtonElement>('done').onclick=()=>{deck.click();back()};
+ const done=by<HTMLButtonElement>('done');
+ if(accountEnabled&&back===splash){
+  const account=document.createElement('button');account.className='secondary';account.textContent='账号登录';
+  account.setAttribute('aria-haspopup','dialog');account.onclick=()=>openAccount(account,accountClient,githubEnabled);
+  done.before(account);
+ }
+ done.onclick=()=>{deck.click();back()};
  settingsBack=back;
 }
 let settingsBack:(()=>void)|undefined;
@@ -777,7 +786,7 @@ function action(k:Action){
  if(k==='jump'&&grounded&&r.springBoostAt!==r.elapsed)deck.jump();
  else if((k==='left'||k==='right')&&r.targetLane!==lane)deck.swoosh(k==='left'?-1:1);
 }
-document.addEventListener('keydown',e=>{const key=e.key.length===1?e.key.toLowerCase():e.key;
+document.addEventListener('keydown',e=>{if(by<HTMLDialogElement>('account-dialog')?.open)return;const key=e.key.length===1?e.key.toLowerCase():e.key;
  if(phase==='revive'){
   if(key==='Escape'){e.preventDefault();revive=undefined;end();return}
   if(e.repeat)return;
@@ -957,7 +966,9 @@ function tick(now:number){
 }
 try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
-r=new Runner(721041,true);splash();requestAnimationFrame(tick);
+r=new Runner(721041,true);splash();
+if(accountEnabled)startCloudSaves(save,()=>phase==='title'||phase==='settings',()=>{if(phase==='title')splash()});
+requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){
  Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaBoardRun:(bar=false)=>{
   start([],false,721041);letterDeck=[];mission=undefined;r.setLetterTarget(0);updateLetters();

@@ -373,3 +373,10 @@
 .shop-confirm p{flex-basis:100%}
 .shop-confirm #shop-confirm{background:#215d50;color:#fff}
 .shop-foot{color:#506a63;font-size:12px}
+
+.account-dialog[open]{display:grid;grid-template-rows:none;gap:10px;max-height:calc(100dvh - 30px);overflow:auto}
+.account-dialog p{margin:0;font-size:14px;line-height:1.5}
+.account-form:not([hidden]),.account-profile:not([hidden]){display:grid;gap:10px}
+.account-form label:not([hidden]){display:grid;gap:4px;font-size:14px;font-weight:700}
+.account-form input{box-sizing:border-box;width:100%;min-height:44px;border-radius:10px;border:1px solid #9bbcb1;padding:8px 12px;background:#fff;color:#1e433f;font:inherit;font-size:16px}
+.account-form :focus-visible,.account-profile :focus-visible{outline:2px solid #11635c;outline-offset:2px}

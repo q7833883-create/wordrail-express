@@ -18,6 +18,10 @@
 
 正式包及签名配置见 [Android 构建与发布](android/README.md)。APK 和网站使用同一份游戏源码，安装后可离线玩。
 
+## 可选邮箱登录（开发预览）
+
+未配置时，官网和 APK 继续使用本地存档。云函数部署、权限和验证步骤见 [cloud-sync/README.md](cloud-sync/README.md)。
+
 ## 启动
 
 需要 Node.js 22.12+（建议 24）。
@@ -120,3 +124,17 @@ CHROMIUM=/path/to/chromium npm run test:surf -- http://localhost:5173/
 
 - 先看词约 0.7 秒，再显示三个答案，最短选择窗口 2.65 秒（上一版 3.6 秒）。新词的速记给短释义，复习则只先给英文。
 - 读题和选道区不放金币或道具，避免分心。普通跑酷路段的金币不变，答对奖励仍在过门后发放。
+
+## 网页账号登录（预览）
+
+默认构建不会显示登录入口，也不会连接 CloudBase，仍可完全离线游玩。要验证
+登录页，复制 `.env.example` 为 `.env.local`，填 CloudBase PostgreSQL 环境 ID
+和 **Publishable Key**。只有控制台签发的 `anon` Publishable Key 能用于前端，
+不要将服务端 API Key、GitHub Client Secret 或用户令牌放在这里。前往
+「身份认证 → 登录方式」启用邮箱验证码，允许实际网站的回跳域名。GitHub
+身份源配置完成后才将 `VITE_CLOUDBASE_GITHUB` 设为 `1`。项目不申请仓库权限。
+
+登录入口在站台「设置 → 账号登录」。该预览只包含网页版登录交互；安卓版网络
+白名单、账号间数据隔离与实际云存档同步尚未启用，正式部署不配置这些变量。
+启动 Vite 后可用 `node tests/account-browser.mjs http://localhost:5173/`
+运行模拟提供方测试（可用 `CHROMIUM` 指定 Chromium 路径）。
