@@ -33,6 +33,8 @@ const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
   assert.match(url, /\/wordrail-sync-live\/v1\/save\?cursor=1$/);
   assert.equal(options.method, 'POST');
+  assert.equal(options.redirect, 'manual');
+  assert.equal(options.cache, 'no-store');
   assert.equal(options.headers.get('X-Wordrail-Proxy'), env.WORDRAIL_PROXY_SECRET);
   assert.equal(options.headers.get('X-Wordrail-Client-IP'), '192.0.2.4');
   assert.equal(options.headers.get('Authorization'), 'Bearer fake-test-session');
@@ -50,6 +52,10 @@ try {
   }), env);
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), {error: 'sign_in_required'});
+  globalThis.fetch = async () => new Response(null, {status: 302, headers: {'Location': 'https://example.invalid/'}});
+  const redirected = await worker.fetch(new Request(base + '/v1/health'), env);
+  assert.equal(redirected.status, 502);
+  assert.equal(redirected.headers.get('Location'), null);
 } finally {
   globalThis.fetch = originalFetch;
 }

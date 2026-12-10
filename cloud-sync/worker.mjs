@@ -33,10 +33,12 @@ export default {
     const ip = request.headers.get('CF-Connecting-IP');
     if (ip) headers.set('X-Wordrail-Client-IP', ip);
     try {
-      return await fetch(upstream + path + url.search, {
-        method: request.method, headers, body: request.body, redirect: 'error',
+      const response = await fetch(upstream + path + url.search, {
+        method: request.method, headers, body: request.body, redirect: 'manual', cache: 'no-store',
         signal: AbortSignal.timeout(15000),
       });
+      if (response.status >= 300 && response.status < 400) return error(502, 'gateway_unavailable');
+      return response;
     } catch {
       return error(502, 'gateway_unavailable');
     }
