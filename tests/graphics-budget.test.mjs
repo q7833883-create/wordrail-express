@@ -32,7 +32,7 @@ for(const [w,h] of [[1000,937],[1920,1080],[450,960],[1100,1100]]){
  const p=cinema.ratio(1,w,h);
  assert(Math.max(w,h)*p<=3840.01&&w*h*p*p<=3840*2160+.01);
 }
-assert.equal(new GraphicsBudget(true,'cinema').ratio(3,390,844),2,'no costly 4K upscale on a phone');
+assert.equal(new GraphicsBudget(true,'cinema').ratio(3,390,844),2.5,'Cinema raises portrait resolution within the native and hardware caps');
 assert.equal(sample(cinema,26,36),1);
 assert(cinema.ratio(1,1280,720)<3);
 assert.equal(sample(cinema,26,35),0,'Cinema also holds quality changes apart');

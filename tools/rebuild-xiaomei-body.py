@@ -80,6 +80,17 @@ def clothing_region(center, shoulder_width):
     return "skin"
 
 
+def leg_proportions(point):
+    # Lengthen from the ground towards the pelvis, then ease back to the
+    # original rib cage height. Identical offsets on mesh and bind skeleton
+    # preserve the fit at the knees, hips, shoes and shoulder line.
+    z = point.z
+    t = min(1., max(0., z/.86))
+    recover = min(1., max(0., (1.245-z)/.385))
+    point.z += .034*t*recover*recover*(3.-2.*recover)
+    return point
+
+
 def build(portrait, donor, views, folder):
     bpy.ops.wm.open_mainfile(filepath=str(portrait), load_ui=False)
     folder.mkdir(parents=True, exist_ok=True)
@@ -106,6 +117,15 @@ def build(portrait, donor, views, folder):
     for obj in (body, boot):
         obj.data.transform(resize @ obj.matrix_world)
         obj.matrix_world = Matrix.Identity(4)
+        for vertex in obj.data.vertices:
+            vertex.co = leg_proportions(vertex.co)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    fit_joints = [(joint, leg_proportions(joint.head.copy()), leg_proportions(joint.tail.copy()))
+                  for joint in rig.data.edit_bones]
+    for joint, head, tail in fit_joints:
+        joint.head, joint.tail = head, tail
+    bpy.ops.object.mode_set(mode="OBJECT")
     head = rig.data.bones[prefix+"Head"].head_local
     fit = (Matrix.Translation(head + Vector((0, -.004, -.008))) @ Matrix.Scale(.97, 4)
            @ Matrix.Translation(-old_head))

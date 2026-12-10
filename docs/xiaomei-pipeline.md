@@ -41,11 +41,15 @@ node --experimental-strip-types tools/check-runner-asset.mjs
 
 竖屏镜头进一步拉近，人物显示比例由 1.12 调整到 1.20，镜头稍多跟随换道以保留边轨视野。截图来自桌面 Edge 的移动视口。当前 ADB 未发现安卓真机，真机 60 FPS 和传说特效 55 FPS 待测。
 
-## 1.16.21 人体、蒙皮与动作
+## 1.16.21 角色体态、庆祝与 2K 贴图
 
-保留 Pixal3D 小美的脸和黑色双马尾。躯干、四肢和靴子换用 [HumanForge 的 CC0 成人女性网格](https://github.com/abdulrehman043/humanforge/blob/b629cbc9106f0565c909c4fa15cd91e5c98b38cf/LICENSE.ASSETS.md)，使用同一套 Mixamo 兼容骨架。大臂、前臂、大腿和小腿的中段随对应骨骼刚性转动，在肩、肘、腕、髋、膝和踝周围保留平滑过渡。衣服边沿沿既有拓扑切分，保留 UV 和蒙皮权重。跑步的摆臂和视线独立调整，落地缓冲跟随触地状态，另有滑板和火箭背包姿势。
+保留 Pixal3D 小美的脸和黑色双马尾。躯干、四肢和靴子使用 [HumanForge 的 CC0 成人女性网格](https://github.com/abdulrehman043/humanforge/blob/b629cbc9106f0565c909c4fa15cd91e5c98b38cf/LICENSE.ASSETS.md) 和 Mixamo 兼容骨架。大臂、前臂、大腿和小腿中段各随自己的骨骼转动，关节附近平滑过渡。上臂、前臂沿同一个屈肘平面摆动。收窄肩胯和腰，腹部保留浅线条。网格与骨架一起调整骨盆、膝盖的位置，让腿部略长。
 
-新版 GLB 共 **2,742,008 字节**，每套 **27,379 个三角面**，8 个动作，贴图 1024×1024。
+庆祝用独立动作，转正面后单手举高、抬头眨眼。腾空时一腿伸直、一腿后翘，躯干保持直立。镜头先展示腾空，再推进到抬头眨眼的面部特写。眼线和唇线在重投影时单独增强。高画质手机绘制比例上限为 2.5×，同时受设备原生像素比、像素预算和 GPU 尺寸上限约束。
+
+黑发、皮肤、面部、眨眼、三套服装及靴子的底色贴图均为 2048×2048。CUSP 背心收实黑位，牛仔短裤由正、背面参考图重投影口袋和走线，袜纹以同一高度函数对称绘制。极光和虹焰自发光纹路沿用原图，法线、粗糙度和发光贴图为 1024×1024。
+
+新版 GLB 共 **5,758,732 字节**，每套 **27,499 个三角面**，9 段动作。
 
 准备 HumanForge 提交 `b629cbc9106f0565c909c4fa15cd91e5c98b38cf` 的检出和 CC0 [glTF Universal Animation Library](https://github.com/J-Ponzo/gltf-universal-animation-library/tree/e24c23cf2a1323488a3faa226ea7ea21f644b73e) 的 glTF 与同目录 BIN。以下用 1.16.20 的 Blender 文件作为头像来源。
 
@@ -53,6 +57,7 @@ node --experimental-strip-types tools/check-runner-asset.mjs
 node tools/export-xiaomei-donor.mjs /path/to/HumanForge donor.glb
 blender -b --factory-startup --python-exit-code 1 --python tools/rebuild-xiaomei-body.py -- portrait.blend donor.glb reference/views output
 blender -b output/xiaomei.blend --factory-startup --python-exit-code 1 --python tools/export-xiaomei.py -- export base.glb --mesh-only
-node tools/retarget-xiaomei.mjs base.glb /path/to/AnimationLibrary_Godot_Standard.gltf src/assets/character/runner.glb
+node tools/retarget-xiaomei.mjs base.glb /path/to/AnimationLibrary_Godot_Standard.gltf animated.glb
+blender -b --factory-startup --python-exit-code 1 --python tools/texture-xiaomei.py -- animated.glb reference/views/front.png src/assets/character/runner.glb output/textures
 node --experimental-strip-types tools/check-runner-asset.mjs
 ```

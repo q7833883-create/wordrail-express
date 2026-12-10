@@ -14,7 +14,7 @@ import {type Payout,capturePayout,payoutSpring} from './world-assets/payout';
 import {Payout3D} from './world-assets/payout-3d';
 import {Teacher} from './world-assets/teacher';
 import {TrackReel} from './world-assets/reel-3d';
-import {letterGlyph,type Reel} from './world-assets/cinematics';
+import {ease,holdout,letterGlyph,poseReel,type Reel} from './world-assets/cinematics';
 import {trackCue,paintBoxes} from './world-assets/gate-signs';
 import {GateInk} from './world-assets/gate-signs-3d';
 import {applyStoryLight,lightTree} from './world-assets/story-light';
@@ -42,6 +42,7 @@ export class World {
  private runnerAvatar?:RunnerAvatar;
  private runnerBloom?:RunnerBloom;
  private avatarWings?:FeatherWings;
+ private sharpPartyShot=false;
  private runnerSkin:RunnerSkin='courier';
  private budget:GraphicsBudget;private viewportDirty=true;private ratioDirty=true;private ratio=1;private bufferLimit=3840;
  private sizeWatcher?:ResizeObserver;
@@ -132,7 +133,10 @@ export class World {
   const measure=this.viewportDirty;
   this.viewportDirty=this.ratioDirty=false;
   const w=measure?(this.canvas.clientWidth||window.innerWidth):this.width,h=measure?(this.canvas.clientHeight||window.innerHeight):this.height;
-  const ratio=Math.min(this.budget.ratio(window.devicePixelRatio,w,h,this.bufferLimit),this.ctx?(this.budget.mobile?1.16:1.5):Infinity), dimensionsChanged=w!==this.width||h!==this.height;
+  const normalRatio=Math.min(this.budget.ratio(window.devicePixelRatio,w,h,this.bufferLimit),this.ctx?(this.budget.mobile?1.16:1.5):Infinity);
+  const closeRatio=this.sharpPartyShot&&this.budget.mode!=='smooth'
+   ?Math.min(Math.max(1.60,window.devicePixelRatio),2.5,this.bufferLimit/Math.max(w,h),Math.sqrt(2_200_000/(w*h))):0;
+  const ratio=Math.max(normalRatio,closeRatio),dimensionsChanged=w!==this.width||h!==this.height;
   if(!dimensionsChanged&&ratio===this.ratio)return;
   this.width=w;this.height=h;this.aspect=w/h;this.ratio=ratio;
   if(this.ctx){this.ctx.resize(w,h,ratio);return}
@@ -147,8 +151,12 @@ export class World {
   this.y0=this.cameraDistance*Math.tan(this.pitch+Math.atan(tv*.56));
  }
  render(r:Runner,dt:number){
-  this.resize();const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
+  const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
   const reel:Reel={crash:this.crashProgress,caught:r.dead&&r.lastHit==='caught',party:locked||this.crashProgress!==null?null:this.wordPartyProgress,letters:this.missionLetters,word:this.partyLetters,chase:this.chaseEnabled};
+  const shot=reel.party===null||!this.runnerAvatar?0:reduced?0:ease(.29,.455,reel.party)*holdout(.655,.88,reel.party);
+  const sharp=reel.party!==null&&!!this.runnerAvatar&&reel.party>.22&&reel.party<.90;
+  if(sharp!==this.sharpPartyShot){this.sharpPartyShot=sharp;this.ratioDirty=true}
+  this.resize();
   if(this.ctx){this.ctx.boardPaint=this.boardPaint;this.ctx.render(r,this.learningMarker,this.learningZ,this.payout,reduced,this.startSeason,this.gateVerdict,reel,this.gateOptions);return}
   // Use the same roof/ramp contact as physics and Canvas, without rescanning
   // all entities or independently rounding the supported roof width.
@@ -164,6 +172,17 @@ export class World {
   const spring=this.payout?payoutSpring(r.elapsed-this.payout.at,reduced):0;
   c.position.set(cameraX,this.y0+this.level+.035*spring+this.spurPull*SURF_LENS.lift,this.cameraDistance-.14*spring+this.spurPull*SURF_LENS.back);
   this.cameraLook.set(this.camX*.46+shift*(.46+surf.aim*SURF_LENS.look),c.position.y-20*Math.tan(this.pitch),c.position.z-20);
+  const party=reel.party!==null&&this.runnerAvatar?poseReel(r,reel,reduced):null;
+  const zoom=1+shot*.52;
+  if(c.zoom!==zoom){c.zoom=zoom;c.updateProjectionMatrix()}
+  if(party&&shot>0){
+   // Look slightly above the eyes to keep the raised hand under the word
+   // ribbon and the face away from the top of the portrait frame.
+   // Keep both aim points at a comparable distance to avoid a tilt snap.
+   this.cameraLook.sub(c.position).normalize().multiplyScalar(1.12).add(c.position);
+   c.position.lerp(this.v.set(party.x+.06,party.y+1.82,party.z+1.42),shot);
+   this.cameraLook.lerp(this.v.set(party.x-.018,party.y+1.735,party.z+.08),shot);
+  }
   c.lookAt(this.cameraLook);c.updateMatrixWorld();
   this.env!.tick(r.z,r.elapsed,c,this.startSeason);
   this.surfTerrain!.update(this.env!.groups,r);
@@ -218,10 +237,11 @@ export class World {
    const anchor=avatar.anchor,p=board?boardPoint(board,0,SKATE.top,0):null;
    anchor.position.copy(hero.root.position);
    if(p)anchor.position.set(p.x,p.y,-p.z);
-   else if(reel.crash===null&&reel.party===null)anchor.position.y=r.y;
+   else if(party)anchor.position.y=party.y;
+   else if(reel.crash===null)anchor.position.y=r.y;
    anchor.rotation.copy(hero.root.rotation);
    const supported=r.grounded||!!r.surf?.route;
-   avatar.tick(step,{idle:!reel.chase||reel.party!==null,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
+   avatar.tick(reel.party===null?step:Math.min(.07,dt*5),{idle:!reel.chase,celebration:reel.party??undefined,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
     grounded:supported,landing:supported&&!avatar.landedLastFrame,speed:r.speed,riding:!!board,flying:r.rocketing,
     laneVelocity:((r.targetLane-1)*RAIL.lane-r.x)*7,
     detail:reduced?0:this.budget.particleQuality});

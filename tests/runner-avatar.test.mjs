@@ -47,6 +47,19 @@ async function checkLimbSkinning(){
    joint,axis:normal.clone().applyQuaternion(joint.getWorldQuaternion(new T.Quaternion()).invert()),
   }));
  });
+ const cheer=T.AnimationClip.findByName(animations,'cheer');
+ const cheerMixer=new T.AnimationMixer(scene);
+ const cheerAction=cheerMixer.clipAction(cheer).play();
+ cheerMixer.setTime(cheer.duration*.53);
+ const height=part=>scene.getObjectByName('mixamorig'+part).getWorldPosition(new T.Vector3()).y;
+ assert(height('RightHand')>height('Head')+.18,'cheer raises the right hand overhead');
+ assert(height('LeftHand')<height('LeftShoulder'),'cheer leaves the left hand down');
+ const at=part=>scene.getObjectByName('mixamorig'+part).getWorldPosition(new T.Vector3());
+ const torso=at('Neck').sub(at('Hips')).normalize();
+ assert(torso.y>.96,'cheer holds an upright torso at the front-facing peak');
+ assert(height('LeftFoot')>height('RightFoot')+.12,'the back-kicked leg lifts above the straight leg');
+ assert(at('LeftFoot').z<at('LeftLeg').z-.12,'the left heel kicks back');
+ cheerAction.stop();
  const mixer=new T.AnimationMixer(scene);
  for(const name of ['run','land','slide']){
   const clip=T.AnimationClip.findByName(animations,name);
@@ -84,7 +97,10 @@ try{
  const clips=RUNNER_CLIPS.map((name,i)=>new T.AnimationClip(name,1,[
   new T.NumberKeyframeTrack('Hips.position[x]',[0,1],[i,i]),
  ]));
- const hero=new RunnerAvatar(model,clips);
+ const neutralFace=new T.Texture(),winkFace=new T.Texture();
+ const faceMesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({map:neutralFace}));
+ faceMesh.name='Body_Skin_Face';model.add(faceMesh);
+ const hero=new RunnerAvatar(model,clips,winkFace);
  const neutral={idle:true,hit:false,grounded:true,landing:false,sliding:false,speed:17,detail:1};
  assert.equal(runnerSkin('invalid'),'courier');
  assert.equal(runnerClip({...neutral,idle:false,grounded:false}),'jump');
@@ -107,6 +123,11 @@ try{
  assert.equal(nova.material,regular);
  hero.tick(.04,{...neutral,detail:0});assert(!hero.bloomEnabled);
  hero.select('courier');hero.tick(.04,neutral);assert(!hero.bloomEnabled);
+ assert.equal(runnerClip({...neutral,celebration:0}),'cheer');
+ hero.tick(.07,{...neutral,celebration:.53});assert.equal(faceMesh.material.map,winkFace);
+ hero.tick(.07,{...neutral,celebration:.84});assert.equal(faceMesh.material.map,neutralFace);
+ hero.tick(.07,{...neutral,celebration:.53});assert.equal(faceMesh.material.map,winkFace);
+ hero.tick(.07,neutral);assert.equal(faceMesh.material.map,neutralFace);
  hero.dispose();
  assert.throws(()=>new RunnerAvatar(model,clips.filter(c=>c.name!=='land')),/land/);
  console.log('PASS: bone mixer crossfade, different motion priorities, separate outfits, emission mask and quality limits.');

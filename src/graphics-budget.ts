@@ -39,7 +39,7 @@ export class GraphicsBudget{
    const w=Math.max(1,width),h=Math.max(1,height);
    // Exact UHD for a supported 16:9 frame; no letterbox stretching and no
    // more than UHD pixels on other aspect ratios. Phones never supersample.
-   const target=Math.min(UHD_LONG/Math.max(w,h),Math.sqrt(UHD_PIXELS/(w*h)),maxEdge/Math.max(w,h),this.mobile?Math.min(native,2):4);
+   const target=Math.min(UHD_LONG/Math.max(w,h),Math.sqrt(UHD_PIXELS/(w*h)),maxEdge/Math.max(w,h),this.mobile?Math.min(native,2.5):4);
    return Math.min(target,Math.max(this.mobile?.86:1,target*FILM_TIERS[this.tier]));
   }
   if(this.mode==='smooth')return Math.min(native,.84);

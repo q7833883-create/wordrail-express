@@ -55,6 +55,8 @@ export class RunnerAvatar{
  private readonly clock={value:0};
  private readonly detail={value:1};
  private hips?:T.Object3D;
+ private face?:{material:T.MeshStandardMaterial;neutral:T.Texture};
+ private winking=false;
  private readonly particleOrigin=new T.Vector3();
  private readonly particles=new Float32Array(84);
  private readonly dustGeometry=new T.BufferGeometry();
@@ -73,9 +75,12 @@ export class RunnerAvatar{
   if(!packageUrl)return undefined;
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const scene=await new GLTFLoader().loadAsync(packageUrl);
-  return new RunnerAvatar(scene.scene,scene.animations);
+  const index=scene.parser.json.asset?.extras?.xiaomeiWinkTexture;
+  const wink=Number.isInteger(index)?await scene.parser.getDependency('texture',index) as T.Texture:undefined;
+  if(wink)wink.colorSpace=T.SRGBColorSpace;
+  return new RunnerAvatar(scene.scene,scene.animations,wink);
  }
- constructor(private readonly model:T.Group,clips:T.AnimationClip[]){
+ constructor(private readonly model:T.Group,clips:T.AnimationClip[],private readonly wink?:T.Texture){
   model.rotation.y=Math.PI;
   model.scale.setScalar(1.20);
   this.featherMount.position.y=1.19;
@@ -94,7 +99,7 @@ export class RunnerAvatar{
    const clip=T.AnimationClip.findByName(clips,name);
    if(!clip)throw new Error(`Runner GLB 缺少 ${name} 动画`);
    const action=this.mixer.clipAction(clip);
-   if(name==='jump'||name==='land'||name==='hit'){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true}
+   if(name==='jump'||name==='land'||name==='hit'||name==='cheer'){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true}
    this.actions.set(name,action);
   }
   model.traverse(obj=>{
@@ -113,6 +118,9 @@ export class RunnerAvatar{
     return skin;
    };
    obj.material=Array.isArray(obj.material)?obj.material.map(soften):soften(obj.material);
+   if(obj.name==='Body_Skin_Face'&&obj.material instanceof T.MeshStandardMaterial&&obj.material.map){
+    this.face={material:obj.material,neutral:obj.material.map};
+   }
   });
   for(const skin of Object.values(RUNNER_SKINS)){
    const outfit=model.getObjectByName(skin.mesh);
@@ -154,6 +162,16 @@ export class RunnerAvatar{
     action.crossFadeFrom(previous,fade,false);
    }
    this.active=next;
+  }
+  if(next==='cheer'){
+   const salute=this.actions.get('cheer')!;
+   salute.paused=true;
+   salute.time=T.MathUtils.clamp(frame.celebration??0,0,1)*salute.getClip().duration;
+  }
+  const wink=next==='cheer'&&(frame.celebration??0)>=.46&&(frame.celebration??0)<=.61;
+  if(this.face&&this.wink&&this.winking!==wink){
+   this.face.material.map=wink?this.wink:this.face.neutral;
+   this.winking=wink;
   }
   if(next==='run')this.actions.get(next)!.setEffectiveTimeScale(T.MathUtils.clamp(frame.speed/18,.82,1.26));
   this.grounded=frame.grounded;

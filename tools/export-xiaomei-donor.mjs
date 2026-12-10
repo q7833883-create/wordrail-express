@@ -20,9 +20,9 @@ try {
  const pkg=await loadHumanPackage('/humanforge/assets/human');
  const avatar=new HumanAvatar(pkg);
  avatar.textureSize='1k';
- await avatar.setConfig({gender:0,age:.10,muscle:.36,weight:.46,height:.47,proportions:.53,
+ await avatar.setConfig({gender:0,age:.10,muscle:.40,weight:.32,height:.47,proportions:.64,
   cupSize:.38,firmness:.53,asian:.80,african:.04,caucasian:.16,skin:'young_asian_female',
-  hair:null,eyebrows:null,eyelashes:null,clothes:['shoes06']});
+  detail:{waist:-.32,hips:-.10,shoulders:-.12},hair:null,eyebrows:null,eyelashes:null,clothes:['shoes06']});
  const group=new T.Group();
  for(const node of [...avatar.group.children]){
   if(node.name!=='body'&&!node.name.startsWith('clothes-shoes'))continue;

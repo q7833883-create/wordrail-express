@@ -75,6 +75,10 @@ hips.traverse(node=>{
 assert(chains.length>=22,'Missing motion skeleton joints');
 tpose.stop();
 const sides=['Left','Right'];
+const jumpLegs={
+ LeftUpLeg:[.070,-.985,.13],LeftLeg:[.07,-.41,-.909],
+ RightUpLeg:[-.057,-.995,.035],RightLeg:[-.053,-.997,.022],
+};
 const arms=sides.map(side=>{
  const upper=chains.find(joint=>nameOf(joint.node)===side+'Arm');
  const lower=chains.find(joint=>nameOf(joint.node)===side+'ForeArm');
@@ -86,6 +90,7 @@ function axes(direction,normal){
  const across=normal.clone().cross(direction).normalize();
  return q().setFromRotationMatrix(new T.Matrix4().makeBasis(direction,across,normal));
 }
+const envelope=(p,a,b,c,d)=>T.MathUtils.smoothstep(p,a,b)*(1-T.MathUtils.smoothstep(p,c,d));
 function armPose(name,progress){
  const result=new Map();
  for(const {side,upper,lower,normal:bindNormal} of arms){
@@ -97,6 +102,16 @@ function armPose(name,progress){
    const swing=-.16-sign*.40*Math.cos(progress*Math.PI*2);
    axis.set(sign*.16,-Math.cos(swing),Math.sin(swing)).normalize();
    flex=1.45-swing*.36;
+  }else if(name==='cheer'){
+   const lift=envelope(progress,.18,.385,.66,.89);
+   const down=v().set(sign*.22,-.95,.15).normalize();
+   if(side==='Right'){
+    axis.copy(down).lerp(v().set(-.19,.965,.16).normalize(),lift).normalize();
+    flex=T.MathUtils.lerp(.50,.28,lift);
+   }else{
+    axis.copy(down).lerp(v().set(.47,-.83,.17).normalize(),lift).normalize();
+    flex=T.MathUtils.lerp(.37,.63,lift);
+   }
   }else if(name==='fly'||name==='jump'||name==='land'){
    axis.lerp(v().set(sign*.24,-.78,.52).normalize(),.45).normalize();
   }
@@ -139,6 +154,7 @@ function accessor(values,type,min,max){
 }
 const nodeIndex=node=>gltf.nodes.findIndex(n=>n.name?.replace(':','')===node.name);
 const landingStart=new Map();
+const idlePose=new Map();
 const clipNames={
  idle:{source:'Idle_Loop',loop:true,floor:true},
  run:{source:'Jog_Fwd_Loop',duration:.74,loop:true,floor:true},
@@ -147,7 +163,8 @@ const clipNames={
  slide:{source:'Crouch_Idle_Loop',duration:1.15,loop:true,floor:true},
  hit:{source:'Hit_Chest',floor:true},
  ride:{source:'Crouch_Idle_Loop',duration:1.15,loop:true,floor:true},
- fly:{source:'Jump_Loop',duration:1.5,loop:true}
+ fly:{source:'Jump_Loop',duration:1.5,loop:true},
+ cheer:{source:'Jump_Start',from:.12,to:.91,duration:1}
 };
 for(const [name,config] of Object.entries(clipNames)){
  const clip=T.AnimationClip.findByName(source.animations,config.source);
@@ -170,7 +187,7 @@ for(const [name,config] of Object.entries(clipNames)){
   hips.position.z+=T.MathUtils.clamp((sourcePosition.z-sourceRoot.z)*.56,-.16,.10);
   hips.position.y+=(sourcePosition.y-sourceRoot.y)*(name==='jump'||name==='fly'?.30:.72);
   const world=new Map(),armRotations=armPose(name,progress);
-  for(const {node,src,bindWorld,restRotation} of chains){
+  for(const {node,src,bindWorld,restRotation,direction} of chains){
    const key=nameOf(node);
    const parent=world.get(node.parent)??rotation(node.parent);
    const desired=rotation(src).multiply(restRotation);
@@ -183,6 +200,22 @@ for(const [name,config] of Object.entries(clipNames)){
     desired.copy(parent).multiply(bind.get(node));
    }
    node.quaternion.copy(parent).invert().multiply(desired).normalize();
+   if(name==='cheer'||name==='jump'){
+    const lift=name==='cheer'?envelope(progress,.10,.38,.73,.96):envelope(progress,.055,.29,.70,.97);
+    if(name==='cheer'&&!/(?:Arm|Hand)/.test(key))node.quaternion.slerp(idlePose.get(node),1-lift*.64);
+    if(key==='Head'||key==='Neck'||key.startsWith('Spine')||key==='Hips'){
+     // Keep the pelvis underneath the torso. Lift the chin and keep the
+     // eyes toward the camera instead of following the tucked landing pose.
+     const tilt=key==='Head'?-.14:key==='Neck'?-.045:0;
+     const upright=q().setFromEuler(new T.Euler(tilt,0,key==='Head'?-.042:0)).multiply(bindWorld);
+     node.quaternion.slerp(parent.clone().invert().multiply(upright),lift*.94);
+    }
+    const legAim=jumpLegs[key];
+    if(legAim){
+     const pose=q().setFromUnitVectors(direction,new T.Vector3(...legAim).normalize()).multiply(bindWorld);
+     node.quaternion.slerp(parent.clone().invert().multiply(pose),lift*(name==='cheer'?1:.82));
+    }
+   }
    if(name==='run'&&(key==='Spine'||key==='Spine1'||key==='Spine2'))node.quaternion.slerp(bind.get(node),.32);
    if(name==='run'&&key==='Head'){
     // Keep the head looking along the course while the chest leans forward.
@@ -206,12 +239,17 @@ for(const [name,config] of Object.entries(clipNames)){
     if(/(?:Hips|Spine[0-9]?|UpLeg|Leg|Foot)$/.test(node.name))node.quaternion.slerp(landingStart.get(node),.46);
    }
   }
+  if(name==='cheer'){
+   hips.position.z*=.30;
+   hips.position.y+=T.MathUtils.lerp(1,.13,envelope(progress,.105,.40,.72,.91))*(ground-floor(target));
+  }
   if(config.floor){
    // Follow the source takeoff clearance during the jog, and anchor the
    // contact poses to the ground height of this model's boot soles.
    const lift=name==='run'?T.MathUtils.clamp(floor(source.scene)-.025,0,.065)*.70:0;
    hips.position.y+=ground+lift-floor(target);
   }
+  if(name==='idle'&&i===0)for(const {node} of chains)idlePose.set(node,node.quaternion.clone());
   translation.values.push(...hips.position.toArray());
   for(let n=0;n<chains.length;n++)tracks[n].values.push(...chains[n].node.quaternion.toArray());
  }
