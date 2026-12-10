@@ -1,23 +1,42 @@
-# 小美角色制作
+# 小美 1.16.20
 
-游戏造型以用户提供的 T-pose 三视图为准。黑长双马尾、CUSP 黑短背心、牛仔短裤、条纹过膝袜及黑靴是三套皮肤共用的视觉特征。全身定妆图用于比对脸型和妆容。原始参考和模型权重保存在本机素材目录。
+游戏造型以提供的 T-pose 三视图为准。黑长双马尾、CUSP 黑短背心、牛仔短裤、条纹过膝袜和黑靴为三套皮肤共用的造型。参考图及下载权重保存在本机。
 
-## 从三视图到 Blender
+| 皮肤 | 外观 | 实装截图 |
+| --- | --- | --- |
+| 小美 · CUSP 原版 | 布料纹理和深色发束 | [游戏画面](xiaomei-screenshots/courier.jpg) |
+| 小美 · 极光 | 青色亮边与流动光纹 | [游戏画面](xiaomei-screenshots/aurora.jpg) |
+| 小美 · 虹焰 | 彩色边缘光、粒子和选择性辉光 | [游戏画面](xiaomei-screenshots/nova.jpg) |
 
-使用 Blender 运行 `tools/prepare-xiaomei-views.py`，参数为包含 `xiaomei-three-view.webp` 的目录。脚本输出同尺度的正、侧、背三张透明 PNG 以及相机文件。
+[普通皮肤正面](xiaomei-screenshots/portrait.png)
 
-使用 [Pixal3D Windows 运行包](https://github.com/raven38/pixal3d.cpp/releases/tag/v0.10.1-desktop-alpha)和[多视图 GGUF 权重](https://huggingface.co/raven38/pixal3d-q8_0-v1)。按发布清单核对权重 SHA-256。将 `views` 目录作为多视图输入，生成 1024 分辨率 GLB。记录最终选用的随机种子和运行包版本。
+## 资源清单
+
+最终 GLB 为 **4,739,164 字节**。每套在场景中显示 **28,037 个三角面**。内嵌 6 个动画，含跑步、跳跃、落地、滑铲、受击和待机。每张贴图均为 1024×1024。
+
+| 内嵌贴图 | 字节 |
+| --- | ---: |
+| Xiaomei-Original | 282387 |
+| Xiaomei-Roughness | 19533 |
+| Xiaomei-BlackHair | 116921 |
+| Xiaomei-Aurora-Emission | 64323 |
+| Xiaomei-FabricNormal | 20713 |
+| Xiaomei-Aurora | 298521 |
+| Xiaomei-Nova-Emission | 66871 |
+| Xiaomei-Nova | 305648 |
+
+## 重建和导出
+
+使用 `tools/prepare-xiaomei-views.py` 将三视图拆成同尺度透明 PNG，生成相机文件。将 `views` 目录作为 [Pixal3D](https://github.com/raven38/pixal3d.cpp/releases/tag/v0.10.1-desktop-alpha) 的多视图输入，使用 [Q8 多视图权重](https://huggingface.co/raven38/pixal3d-q8_0-v1)。比较种子 42 和 73 的网格后选用 42。本机显存无法完成 Pixal3D 贴图阶段，因此使用 Pixal3D 网格和 Blender 的三视图投影烘焙。
+
+骨骼和六段动作沿用 1.16.19 的 Mixamo 兼容骨架和 CC0 Quaternius 动作。可从提交 `32d3ebe232378857dc4bfef69824964d0cad5093` 的 `src/assets/character/runner.glb` 提取参考动作。服装、头发和左右马尾都是独立网格。马尾各绑定三节骨骼，运行时随移动和转向摆动。低画质减少粒子并关闭角色辉光。
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 --python tools/export-xiaomei.py -- prepare xiaomei-raw.glb xiaomei.blend
-```
-
-在 Blender 中校对人物的正、侧、背轮廓，修复手指、发束和面部拓扑。校准共享骨架和权重参照网格 `WeightDonor`，将裸露皮肤、衣物、左右马尾分成独立网格。左右马尾网格命名为 `HairTail_L` 和 `HairTail_R`。服装组沿用游戏的三个 `Outfit_*` 节点，动画名称沿用 `idle`、`run`、`jump`、`land`、`slide`、`hit`。
-
-```sh
-blender --factory-startup -b xiaomei-fitted.blend --python-exit-code 1 --python tools/export-xiaomei.py -- bind xiaomei-bound.blend
-blender --factory-startup -b xiaomei-bound.blend --python-exit-code 1 --python tools/export-xiaomei.py -- export src/assets/character/runner.glb
+blender -b --factory-startup --python-exit-code 1 --python tools/prepare-xiaomei-views.py -- reference
+trellis-cli --views reference/views --models pixal3d-models --seed 42 --res 1024 --max-tokens 9500 --threads 6 --atlas 1024 --no-texture xiaomei-raw.glb
+blender -b --factory-startup --python-exit-code 1 --python tools/build-xiaomei.py -- xiaomei-raw.glb reference/views motion-reference.glb output 180
+blender --factory-startup -b output/xiaomei.blend --python-exit-code 1 --python tools/export-xiaomei.py -- export src/assets/character/runner.glb
 node --experimental-strip-types tools/check-runner-asset.mjs
 ```
 
-重点检查跑步摆臂、滑铲和落地时的双马尾与肩背接触。正式资源须满足每套可见网格最多 30,000 三角面、贴图 1024×1024、完整 GLB 不超过 8,000,000 字节。
+截图来自桌面 Edge 的移动视口。当前 ADB 未发现安卓真机，真机 60 FPS 和传说特效 55 FPS 待测。
