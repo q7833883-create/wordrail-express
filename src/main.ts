@@ -1,4 +1,4 @@
-import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,equipBoardPaint,drawPool,featherCount,localShop,DRAW_PRICE,FEATHER_PRICE,isBoardPaint,type BoardPaint,type BoardPaintId,type ShopItem} from './board-shop';
+import {paintFor,ownedPaints,boardBalance,selectedBoardPaint,equipBoardPaint,featherCount,localShop,DRAW_PRICE,FEATHER_PRICE,isBoardPaint,type BoardPaint,type BoardPaintId,type ShopItem} from './board-shop';
 import './style.css';
 import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
 import {showLeaderboard} from './leaderboard-view';
@@ -185,18 +185,20 @@ function paintPreview(p:BoardPaint){
   <circle cx="87" cy="42" r="6" fill="${c(p.tire)}"/><circle cx="87" cy="42" r="2.8" fill="${c(p.hub)}"/>
   </g></svg>`;
 }
-let shopBusy=false,shopMessage='',shopSignature='';
-const shopBalance=()=>[boardBalance(save),featherCount(save),selectedBoardPaint(save),...drawPool(save)].join('|');
-function openShop(message=''){
+let shopBusy=false,shopMessage='',shopSignature='',shopPage=0;
+const shopBalance=()=>[boardBalance(save),featherCount(save),selectedBoardPaint(save),...ownedPaints(save)].join('|');
+function openShop(message='',page=0){
  set('shop');
  shopMessage=message;shopSignature=shopBalance();
- const current=selectedBoardPaint(save),balance=boardBalance(save),pool=drawPool(save),tickets=featherCount(save);
+ const current=selectedBoardPaint(save),balance=boardBalance(save),tickets=featherCount(save);
+ const collection=ownedPaints(save).reverse(),pages=Math.ceil(collection.length/12);
+ shopPage=Math.min(page,pages-1);
  screen.innerHTML=`<section class="panel shop-panel" aria-labelledby="shop-title">
   <header class="shop-heading"><button class="notice-close" id="shop-back">返回站台</button><h2 id="shop-title">商店</h2><span>${balance.toLocaleString('zh-CN')} 金币</span></header>
   <section class="shop-draw">
-   <div class="shop-draw-art" aria-hidden="true">${paintPreview(BOARD_PAINTS[pool[0]??current])}</div>
-   <div class="shop-draw-copy"><h3>滑板涂装抽奖</h3><p>${pool.length?'等概率抽取尚未拥有的涂装':'涂装已集齐'} · 已收集 ${paints.length-1-pool.length}/${paints.length-1}</p>
-   <button class="shop-draw-button" id="shop-draw"${!pool.length||balance<DRAW_PRICE?' disabled':''}>抽一次 <span>${DRAW_PRICE} 金币</span></button></div>
+   <div class="shop-draw-art" aria-hidden="true">${paintPreview(paintFor(current))}<i class="shop-spectrum"></i></div>
+   <div class="shop-draw-copy"><h3>随机涂装</h3><p>每次生成一个没抽到过的颜色</p>
+   <button class="shop-draw-button" id="shop-draw"${balance<DRAW_PRICE?' disabled':''}>抽一次 <span>${DRAW_PRICE} 金币</span></button></div>
   </section>
   <section class="shop-ticket">
    <div class="shop-ticket-icon" aria-hidden="true">羽</div>
@@ -205,23 +207,28 @@ function openShop(message=''){
    <button class="notice-close" id="shop-use"${!tickets||!world?' disabled':''}>带票开跑</button>
   </section>
   <p class="shop-response" role="status">${html(message)}</p>
-  <h3 class="shop-collection-title">我的涂装</h3>
-  <div class="shop-grid">${paints.filter(id=>ownsBoardPaint(save,id)).map(id=>{
-   const p=BOARD_PAINTS[id],equipped=id===current;
+  <h3 class="shop-collection-title">我的涂装 <small>${collection.length} 款</small></h3>
+  <div class="shop-grid">${collection.slice(shopPage*12,(shopPage+1)*12).map(id=>{
+   const p=paintFor(id),equipped=id===current;
    return `<article class="shop-item${equipped?' selected':''}">${paintPreview(p)}<h3>${p.name}</h3><button data-board-paint="${id}"${equipped?' disabled':''}>${equipped?'装备中':'装备'}</button></article>`;
   }).join('')}</div>
+  ${pages>1?`<div class="shop-pages"><button class="notice-close" id="shop-prev"${shopPage===0?' disabled':''}>上一页</button>
+   <small>${shopPage+1} / ${pages}</small><button class="notice-close" id="shop-next"${shopPage+1===pages?' disabled':''}>下一页</button></div>`:''}
  </section>`;
  by<HTMLButtonElement>('shop-back').onclick=()=>{splash();by<HTMLButtonElement>('station-shop').focus({preventScroll:true})};
  for(const button of screen.querySelectorAll<HTMLButtonElement>('[data-board-paint]'))button.onclick=()=>{
   const id=button.dataset.boardPaint as BoardPaintId;
   if(equipBoardPaint(save,id)){
    persist(save);if(world)world.boardPaint=id;
-   openShop(`已装备「${BOARD_PAINTS[id].name}」`);
+   openShop(`已装备「${paintFor(id).name}」`,shopPage);
   }
  };
  by<HTMLButtonElement>('shop-draw').onclick=()=>confirmShop('draw');
  by<HTMLButtonElement>('shop-ticket').onclick=()=>confirmShop('feather');
  by<HTMLButtonElement>('shop-use').onclick=()=>void runShopAction('use-feather');
+ const prev=by<HTMLButtonElement>('shop-prev'),next=by<HTMLButtonElement>('shop-next');
+ if(prev)prev.onclick=()=>openShop('',shopPage-1);
+ if(next)next.onclick=()=>openShop('',shopPage+1);
 }
 function confirmShop(item:'draw'|'feather'){
  const draw=item==='draw',dialog=document.createElement('dialog');
@@ -234,7 +241,7 @@ function confirmShop(item:'draw'|'feather'){
  screen.append(dialog);dialog.showModal();
 }
 function revealPaint(id:BoardPaintId){
- const p=BOARD_PAINTS[id],dialog=document.createElement('dialog');
+ const p=paintFor(id),dialog=document.createElement('dialog');
  dialog.className='shop-modal shop-reveal';
  dialog.setAttribute('aria-label',`获得${p.name}`);
  dialog.innerHTML=`<form method="dialog"><div class="shop-reveal-art" aria-hidden="true">${paintPreview(p)}</div>
@@ -278,7 +285,9 @@ function settings(back:()=>void){
  set('settings');
  const m=mix(save), goal=goalOf(save), software=world?.backend==='canvas', graphics=graphicsMode(save.graphics,!software);
  const slider=(k:'music'|'sfx'|'voice',label:string)=>`<label class="slider"><span>${label}</span><input type="range" min="0" max="100" step="5" data-mix="${k}" value="${Math.round(m[k]*100)}" aria-label="${label}音量"><output>${Math.round(m[k]*100)}</output></label>`;
- screen.innerHTML=`<div class="panel settings"><div class="eyebrow">SETTINGS</div><h2>设置</h2><button class="secondary" id="master" aria-pressed="${save.sound}">声音总开关 · ${save.sound?'开启':'关闭'}</button><div class="sliders"${save.sound?'':' data-off'}>${slider('music','音乐')}${slider('sfx','音效')}${slider('voice','发音')}</div><label class="switch"><input type="checkbox" id="autospeak" ${m.autoSpeak?'checked':''}><span>新词出现时自动朗读</span></label><div class="legendl"><span>画面模式</span><small>卡顿时可选流畅优先</small></div><div class="chips quality-picks" aria-label="画面模式"><button data-graphics="auto" aria-pressed="${graphics==='auto'}">自动</button><button data-graphics="smooth" aria-pressed="${graphics==='smooth'}">流畅优先</button><button data-graphics="cinema" aria-pressed="${graphics==='cinema'}"${software?' disabled':''}>电影 · 4K</button></div><p class="quality-note">${software?'当前使用兼容渲染，电影 4K 档不可用。':'WebGL 最高 4K，视屏幕比例和性能；持续掉帧会自动回落。'}</p><div class="legendl"><span>每日目标（作答题数）</span><small>达成后连续打卡 +1</small></div><div class="chips goal">${[15,30,50,80].map(n=>`<button data-goal="${n}" aria-pressed="${n===goal}">${n} 题</button>`).join('')}</div><button class="primary" id="done">完成</button></div>`;
+ const updates=import.meta.env.MODE==='android'&&location.origin==='https://appassets.androidplatform.net'
+  ?`<div class="update-row"><small>当前版本 v${releaseVersion}</small><a href="/settings/check-update">检查更新</a></div>`:'';
+ screen.innerHTML=`<div class="panel settings"><div class="eyebrow">SETTINGS</div><h2>设置</h2><button class="secondary" id="master" aria-pressed="${save.sound}">声音总开关 · ${save.sound?'开启':'关闭'}</button><div class="sliders"${save.sound?'':' data-off'}>${slider('music','音乐')}${slider('sfx','音效')}${slider('voice','发音')}</div><label class="switch"><input type="checkbox" id="autospeak" ${m.autoSpeak?'checked':''}><span>新词出现时自动朗读</span></label><div class="legendl"><span>画面模式</span><small>卡顿时可选流畅优先</small></div><div class="chips quality-picks" aria-label="画面模式"><button data-graphics="auto" aria-pressed="${graphics==='auto'}">自动</button><button data-graphics="smooth" aria-pressed="${graphics==='smooth'}">流畅优先</button><button data-graphics="cinema" aria-pressed="${graphics==='cinema'}"${software?' disabled':''}>电影 · 4K</button></div><p class="quality-note">${software?'当前使用兼容渲染，电影 4K 档不可用。':'WebGL 最高 4K，视屏幕比例和性能；持续掉帧会自动回落。'}</p><div class="legendl"><span>每日目标（作答题数）</span><small>达成后连续打卡 +1</small></div><div class="chips goal">${[15,30,50,80].map(n=>`<button data-goal="${n}" aria-pressed="${n===goal}">${n} 题</button>`).join('')}</div>${updates}<button class="primary" id="done">完成</button></div>`;
  const commit=()=>{persist(save);deck.setMix(mix(save),save.sound)};
  screen.querySelectorAll<HTMLInputElement>('[data-mix]').forEach(input=>{
   input.oninput=()=>{const k=input.dataset.mix as 'music'|'sfx'|'voice';save.mix={...mix(save),[k]:Number(input.value)/100};(input.nextElementSibling as HTMLOutputElement).value=input.value;commit()};
@@ -907,17 +916,27 @@ document.addEventListener('keydown',e=>{if(by<HTMLDialogElement>('account-dialog
  if(key==='Escape'||key==='p'){if(phase==='pause')resume();else freeze();return}
  const k=keys[key];if(k&&phase==='run'){e.preventDefault();if(!e.repeat)action(k)}
 });
-let gesture:{id:number;x:number;y:number}|undefined;
-canvas.addEventListener('pointerdown',e=>{if(phase!=='run'||gesture)return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId)});
+let gesture:{id:number;x:number;y:number;furthest:number;direction:number;repeat:number}|undefined;
+canvas.addEventListener('pointerdown',e=>{
+ if(phase!=='run'||gesture)return;
+ gesture={id:e.pointerId,x:e.clientX,y:e.clientY,furthest:e.clientX,direction:0,
+  repeat:Math.max(92,canvas.clientWidth*.24)};
+ canvas.setPointerCapture?.(e.pointerId);
+});
 function swipe(e:PointerEvent){
- if(gesture?.id!==e.pointerId)return;const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
- const threshold=23;
- if(Math.max(Math.abs(dx),Math.abs(dy))<threshold)return;
- if(Math.abs(dy)>=Math.abs(dx)){gesture=undefined;action(dy>0?'slide':'jump');return}
- const direction=Math.sign(dx),steps=Math.floor(Math.abs(dx)/threshold);
- for(let i=0;i<Math.min(steps,2);i++)action(direction>0?'right':'left');
- gesture.x+=direction*steps*threshold;
- gesture.y=e.clientY;
+ const g=gesture;
+ if(g?.id!==e.pointerId||phase!=='run')return;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(!g.direction&&Math.abs(dy)>=23&&Math.abs(dy)>Math.abs(dx)){
+  gesture=undefined;action(dy>0?'slide':'jump');return;
+ }
+ if(!g.direction&&Math.abs(dx)<Math.max(34,Math.abs(dy)*1.15))return;
+ if(g.direction&&(e.clientX-g.furthest)*g.direction>0)g.furthest=e.clientX;
+ const reversed=g.direction!==0&&(g.furthest-e.clientX)*g.direction>=39;
+ const direction=reversed?-g.direction:g.direction||Math.sign(dx);
+ if(g.direction&&!reversed&&dx*direction<g.repeat)return;
+ if(r.targetLane+direction>=0&&r.targetLane+direction<=2)action(direction>0?'right':'left');
+ g.direction=direction;g.x=g.furthest=e.clientX;
 }
 canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup',e=>{swipe(e);if(gesture?.id===e.pointerId)gesture=undefined});
@@ -1077,7 +1096,7 @@ r=new Runner(721041,true);splash();
 if(accountEnabled)cloudSaves=startCloudSaves(save,()=>phase==='title'||phase==='settings'||phase==='shop'||phase==='leaderboard',()=>{
  if(phase==='title'&&!by<HTMLDialogElement>('account-dialog')?.open)splash();
  if(phase==='settings')screen.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.goal)===goalOf(save))));
- if(phase==='shop'&&!shopBusy&&!screen.querySelector('dialog[open]')&&shopSignature!==shopBalance())openShop(shopMessage);
+ if(phase==='shop'&&!shopBusy&&!screen.querySelector('dialog[open]')&&shopSignature!==shopBalance())openShop(shopMessage,shopPage);
 });
 requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){

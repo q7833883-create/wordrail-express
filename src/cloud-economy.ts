@@ -126,7 +126,7 @@ export function createCloudEconomy(save:Save,wake:()=>void){
     const legacy=legacyFor(active);
     const next=await saveRequest<{accountState:Economy&{learning?:T}}>(active,'/v1/save',{accountState:{
      cursor,
-     wallet:{credits:credits.map(([,e])=>e.credit),legacy:legacy.wallet,
+     wallet:{catalog:2,credits:credits.map(([,e])=>e.credit),legacy:legacy.wallet,
       purchase:item&&transaction&&final?{sku:item,id:transaction.id}:undefined},
      daily:{day:dayKey(),answers:answers.map(([,e])=>e.answer),goal,legacy:legacy.progress},
     }});

@@ -57,6 +57,8 @@ declare
   purchase jsonb := command->'purchase';
   sku text := purchase->>'sku';
   purchase_id uuid := (purchase->>'id')::uuid;
+  random_color boolean := coalesce(command->>'catalog'='2',false);
+  legacy_pool text[] := array['sea','pine','ice'];
   price integer;
   drawn text;
   purchase_result text;
@@ -91,7 +93,9 @@ begin
           w.tickets := w.tickets - 1;
           purchase_result := 'used';
         end if;
-      elsif sku = 'draw' and w.paints @> array['sea','pine','ice'] then
+      elsif sku = 'draw' and ((not random_color and w.paints @> legacy_pool)
+        or (random_color and cardinality(w.paints)>=16777216+
+          (select count(*) from unnest(legacy_pool) as fixed(id) where id=any(w.paints)))) then
         purchase_result := 'collected';
       elsif w.balance < price then
         purchase_result := 'insufficient';
@@ -103,8 +107,15 @@ begin
           w.tickets := w.tickets + 1;
           purchase_result := 'redeemed';
         else
-          select p into strict drawn from unnest(array['sea','pine','ice']) as pool(p)
-            where not p = any(w.paints) order by random() limit 1;
+          if random_color then
+            loop
+              drawn := 'color-' || lpad(to_hex(floor(random()*16777216)::integer),6,'0');
+              exit when not drawn = any(w.paints);
+            end loop;
+          else
+            select p into strict drawn from unnest(legacy_pool) as pool(p)
+              where not p = any(w.paints) order by random() limit 1;
+          end if;
           w.paints := array_append(w.paints,drawn);
           purchase_result := 'draw:' || drawn;
         end if;
