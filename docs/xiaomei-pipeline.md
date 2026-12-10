@@ -81,3 +81,16 @@ node --experimental-strip-types tools/check-runner-asset.mjs runner-shaped.glb
 ## 1.16.24 还原脸型
 
 1.16.23 对脸部横向拉伸并压低发顶，庆祝特写里显得更圆。新版恢复 1.16.22 原脸顶点和法线，不改新底色与眨眼图，也不改变下颏和颈部接合的位置。发型只在发冠最高处削减约 18 mm，不压前额发际线。按同一靴底／原下颏／发冠口径约 7.55 个头高；肩、腰、腿与三套服装保持 1.16.23。重建命令不变，使用本提交的体态脚本。
+
+## 1.16.25 按原三视图重新投影
+
+本轮取得用户提供的 1920×1280 正、侧、背参考图。正面从原图定位刘海下的眉眼、鼻尖、鼻翼、嘴唇和腮红，侧面用于脸颊与耳区的遮挡边缘，避免把眼睛或嘴唇贴到太阳穴。背面按马尾结构核对。中性与眨眼使用同一人的参考底色。原图留在私有工作区，不随仓库分发。
+
+```sh
+python tools/finish-xiaomei-colors.py runner-1.16.22.glb runner-colors.glb --turntable /path/to/authorized-three-view.jpg
+python tools/refine-xiaomei-silhouette.py runner-colors.glb runner-shaped.glb
+python tools/add-xiaomei-reference-details.py runner-shaped.glb runner-final.glb
+node --experimental-strip-types tools/check-runner-asset.mjs runner-final.glb
+```
+
+第三步只为参照图的黑颈圈、发顶、发尾与颈部接合处添加共用的少量支撑面；原脸型、旧网格、UV、原骨架、九套动作和原有材质设置不重写。三套衣服共用新增细节，保留 PBR 和发光图。补面不等于焊合旧扫描网格；侧鬓和下颌仍可见少量原来的锯齿。正面和侧面用同角度截图对照，游戏镜头另验跑步、庆祝及眨眼。
