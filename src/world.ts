@@ -153,7 +153,10 @@ export class World {
  render(r:Runner,dt:number){
   const reduced=this.reduced?.matches??false,locked=this.learningMarker==='gate'&&!this.gateVerdict;
   const reel:Reel={crash:this.crashProgress,caught:r.dead&&r.lastHit==='caught',party:locked||this.crashProgress!==null?null:this.wordPartyProgress,letters:this.missionLetters,word:this.partyLetters,chase:this.chaseEnabled};
-  const shot=reel.party===null||!this.runnerAvatar?0:reduced?0:ease(.29,.455,reel.party)*holdout(.655,.88,reel.party);
+  const partyTime=reel.party!==null&&this.runnerAvatar&&!reduced?reel.party:-1;
+  // Let the player see the whole salute before moving in for the wink.
+  const saluteShot=ease(.17,.32,partyTime)*holdout(.70,.90,partyTime);
+  const closeShot=ease(.415,.525,partyTime)*holdout(.635,.765,partyTime);
   const sharp=reel.party!==null&&!!this.runnerAvatar&&reel.party>.22&&reel.party<.90;
   if(sharp!==this.sharpPartyShot){this.sharpPartyShot=sharp;this.ratioDirty=true}
   this.resize();
@@ -173,15 +176,19 @@ export class World {
   c.position.set(cameraX,this.y0+this.level+.035*spring+this.spurPull*SURF_LENS.lift,this.cameraDistance-.14*spring+this.spurPull*SURF_LENS.back);
   this.cameraLook.set(this.camX*.46+shift*(.46+surf.aim*SURF_LENS.look),c.position.y-20*Math.tan(this.pitch),c.position.z-20);
   const party=reel.party!==null&&this.runnerAvatar?poseReel(r,reel,reduced):null;
-  const zoom=1+shot*.52;
+  const zoom=1+saluteShot*.13+closeShot*.39;
   if(c.zoom!==zoom){c.zoom=zoom;c.updateProjectionMatrix()}
-  if(party&&shot>0){
-   // Look slightly above the eyes to keep the raised hand under the word
-   // ribbon and the face away from the top of the portrait frame.
-   // Keep both aim points at a comparable distance to avoid a tilt snap.
-   this.cameraLook.sub(c.position).normalize().multiplyScalar(1.12).add(c.position);
-   c.position.lerp(this.v.set(party.x+.06,party.y+1.82,party.z+1.42),shot);
-   this.cameraLook.lerp(this.v.set(party.x-.018,party.y+1.735,party.z+.08),shot);
+  if(party&&saluteShot>0){
+   // Stage one keeps the overhead hand and both feet in the portrait view.
+   // Bring the chase look target to a similar distance before blending it.
+   this.cameraLook.sub(c.position).normalize().multiplyScalar(3.20).add(c.position);
+   c.position.lerp(this.v.set(party.x+.025,party.y+1.41,party.z+3.35),saluteShot);
+   this.cameraLook.lerp(this.v.set(party.x-.02,party.y+1.18,party.z+.08),saluteShot);
+   // Stage two leaves the word ribbon clear while showing the wink.
+   if(closeShot>0){
+    c.position.lerp(this.v.set(party.x+.06,party.y+1.82,party.z+1.42),closeShot);
+    this.cameraLook.lerp(this.v.set(party.x-.018,party.y+1.735,party.z+.08),closeShot);
+   }
   }
   c.lookAt(this.cameraLook);c.updateMatrixWorld();
   this.env!.tick(r.z,r.elapsed,c,this.startSeason);
