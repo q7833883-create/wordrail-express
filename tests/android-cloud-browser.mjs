@@ -35,7 +35,17 @@ const core = createCore({store, clock: () => now, secret: 'synthetic-browser-tes
     return player;
   },
 }});
-const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox']});
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+  args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+
+const pendingResponses=new Map(),useRequests=[];
+function holdUse(sku,drop=false){
+  let received,release;
+  const sent=new Promise(resolve=>{received=resolve});
+  const released=new Promise(resolve=>{release=resolve});
+  pendingResponses.set(sku,{received,released,drop});
+  return {sent,release};
+}
 
 async function device(origin, directory, guest, ip) {
   const context = await browser.newContext({viewport: {width: 390, height: 844},isMobile:true,hasTouch:true});
@@ -54,8 +64,20 @@ async function device(origin, directory, guest, ip) {
     const headers = cors(origin, true);
     if (method === 'OPTIONS') return route.fulfill({status: 204, headers});
     try {
+      const body=request.postDataJSON();
       const json = await core({method, path: url.pathname.slice('/wordrail-sync'.length),
-        query: url.searchParams, auth: incoming.authorization, clientIp: ip, body: request.postDataJSON()});
+        query: url.searchParams, auth: incoming.authorization, clientIp: ip, body});
+      const purchase=body?.accountState?.wallet?.purchase;
+      if(purchase?.sku.startsWith('use-')){
+        useRequests.push(purchase);
+        const held=pendingResponses.get(purchase.sku);
+        if(held){
+          pendingResponses.delete(purchase.sku);
+          held.received();
+          await held.released;
+          if(held.drop)return route.abort('failed');
+        }
+      }
       return route.fulfill({status: 200, headers, json});
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -99,7 +121,7 @@ async function refresh(page){
 }
 
 try {
-  const web = await device(ORIGIN, webDir, {best: 700,bestScore:900,bank:650,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
+  const web = await device(ORIGIN, webDir, {best: 700,bestScore:900,bank:650,boardPasses:2,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
   await login(web.page);
   await waitForRow(web.page, 'best|best', 700);
   await gold(web.page,650);
@@ -151,6 +173,49 @@ try {
   await refresh(android.page);
   await android.page.getByRole('button',{name:'排行榜'}).click();
   await android.page.getByText('四季测试员（我）',{exact:true}).waitFor();
+
+  const page=android.page;
+  await page.getByRole('button',{name:'返回站台'}).click();
+  await page.getByRole('button',{name:'试跑线路'}).click();
+  const feather=page.locator('.run-inventory [data-item="feather"]');
+  const board=page.locator('.run-inventory [data-item="board"]');
+  await feather.waitFor();
+  assert.equal(await feather.locator('svg path').count(),1);
+  assert.notEqual(await feather.locator('path').getAttribute('d'),await board.locator('path').getAttribute('d'));
+  const featherResponse=holdUse('use-feather');
+  await feather.tap();
+  await featherResponse.sent;
+  const distance=parseInt(await page.locator('#distance').innerText(),10);
+  assert.equal(await feather.getAttribute('aria-busy'),'true');
+  await page.waitForFunction(before=>parseInt(document.querySelector('#distance').textContent,10)>before+3,distance);
+  assert.equal(await feather.getAttribute('aria-busy'),'true','distance moves while the request is still held');
+  assert(await board.isEnabled(),'one pending action does not disable the other button');
+  featherResponse.release();
+  await page.locator('.power-chip.feather').waitFor();
+
+  const missing=holdUse('use-board',true);
+  await board.tap();
+  await missing.sent;
+  missing.release();
+  await page.getByRole('button',{name:'使用轨道滑板，点击重试'}).waitFor();
+  const retry=holdUse('use-board');
+  await board.tap();
+  await retry.sent;
+  const boardRequests=useRequests.filter(purchase=>purchase.sku==='use-board');
+  assert.equal(boardRequests.length,2);
+  assert.equal(boardRequests[0].id,boardRequests[1].id);
+  await page.getByRole('button',{name:'暂停',exact:true}).tap();
+  await page.getByRole('button',{name:'保存并返回站台',exact:true}).tap();
+  retry.release();
+  await page.waitForFunction(()=>Object.entries(localStorage).some(([key,value])=>
+    key.endsWith('.run-item.board')&&JSON.parse(value).ready===true));
+  await page.reload();
+  await page.getByRole('button',{name:'试跑线路'}).click();
+  await board.tap();
+  await page.locator('.power-chip.board').waitFor();
+  assert.equal(useRequests.filter(purchase=>purchase.sku==='use-board').length,2,'a deferred receipt never spends a new ticket');
+  assert.equal(await board.locator('b').innerText(),'1');
+  console.log('PASS: distinct active item icons, no freeze during a held request, idempotent retry and using the deferred board after reload.');
 
   await android.page.close();
   const reopened = await android.context.newPage();

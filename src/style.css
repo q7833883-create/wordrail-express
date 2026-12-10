@@ -468,7 +468,11 @@
 @media(prefers-reduced-motion:reduce){.shop-reveal .reveal-beams,.reveal-sparks i,.shop-reveal .shop-roll-results li{animation:none}}
 .run-inventory{position:absolute;z-index:3;right:max(9px,env(safe-area-inset-right));top:52%;display:grid;gap:7px;pointer-events:none}
 .run-inventory button{pointer-events:auto;display:grid;place-items:center;position:relative;width:44px;height:44px;
- border:1px solid #adf3d0;border-radius:11px;background:#123c42ed;color:#ecffe9;font-weight:850}
+ border:1px solid currentColor;border-radius:11px;background:#123c42ed;font-weight:850}
+.run-inventory [data-item=feather]{color:#b5efff}
+.run-inventory [data-item=board]{color:#ffe398}
+.run-inventory svg,.shop-ticket-icon svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.run-inventory button[aria-busy=true]{opacity:1;border-style:dashed}
 .run-inventory b{position:absolute;bottom:-2px;right:-3px;min-width:17px;padding:1px 2px;border-radius:15px;background:#f0cc79;color:#21382e;font-size:11px}
 #app.rocket-flight::after{content:'';position:absolute;inset:0;pointer-events:none;border:2px solid #ffd37d90;box-shadow:inset 0 0 45px #ffbf4444}
 .leaderboard{width:min(100%,600px)}

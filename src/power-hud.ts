@@ -27,6 +27,8 @@ const details:Record<Perk,string>={
 };
 export type PowerBadge={key:Perk;until:number|null};
 export const powerHelp=(key:Perk)=>art[key].help;
+export const powerLabel=(key:Perk)=>art[key].label;
+export const powerIcon=(key:Perk)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${art[key].path}"/></svg>`;
 export function pickupBadges(r:Pick<Runner,'elapsed'|'windSail'|'featherTicket'|'featherGliding'|'featherGlideUntil'|'mintStamp'|'magnetUntil'|'shield'|'doubleUntil'|'rocketUntil'|'springUntil'|'boardUntil'>):PowerBadge[]{
  const badges:PowerBadge[]=[];
  if(r.windSail)badges.push({key:'sail',until:null});
