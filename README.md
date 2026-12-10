@@ -125,11 +125,11 @@ CHROMIUM=/path/to/chromium npm run test:surf -- http://localhost:5173/
 - 先看词约 0.7 秒，再显示三个答案，最短选择窗口 2.65 秒（上一版 3.6 秒）。新词的速记给短释义，复习则只先给英文。
 - 读题和选道区不放金币或道具，避免分心。普通跑酷路段的金币不变，答对奖励仍在过门后发放。
 
-## 网页账号登录
+## 邮箱登录与跨设备存档
 
-网页版的「登录」入口在站台首页的「公告」旁。启用时，构建只需要设置
-`VITE_WORDRAIL_SYNC_API` 为公开的 HTTPS 网关地址。默认构建与安卓版支持离线游玩。
-部署和验收见 [云存档说明](cloud-sync/README.md)。
+官网和正式安卓版的「登录」入口在站台首页的「公告」旁。同一个邮箱可在两端同步
+学习进度、待带跑词和个人纪录。游客和断网状态可继续游玩。
+启用和验收见 [云存档说明](cloud-sync/README.md)。
 
 启动 Vite 后可用 `node tests/account-browser.mjs http://localhost:5173/`
 运行模拟提供方测试（可用 `CHROMIUM` 指定 Chromium 路径）。

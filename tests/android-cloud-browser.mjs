@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {PGlite} from '@electric-sql/pglite';
+import {chromium} from 'playwright-core';
+import {ANDROID_ORIGIN, ApiError, ORIGIN, cors, createCore} from '../cloud-sync/api.mjs';
+import {rpcStore} from '../cloud-sync/rpc-store.mjs';
+
+const [webDir, androidDir] = process.argv.slice(2);
+assert.ok(webDir && androidDir, 'Pass the production web and Android build directories');
+const gateway = 'https://sync.kingwang.me/wordrail-sync';
+const email = 'sync@example.test';
+const player = 'browser-sync-test';
+const db = new PGlite();
+await db.exec('create role anon; create role authenticated; create role service_role;');
+for (const file of ['schema.sql', 'rpc.sql']) {
+  await db.exec(await readFile(new URL('../cloud-sync/' + file, import.meta.url), 'utf8'));
+}
+await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({role: 'service_role'})]);
+await db.exec('set role service_role');
+const store = rpcStore(async (op, args) => (await db.query(
+  'select public.wordrail_store($1,$2) as value', [op, JSON.stringify(args)],
+)).rows[0].value);
+let now = Date.now();
+const core = createCore({store, clock: () => now, secret: 'synthetic-browser-test-configuration', provider: {
+  async send(address) {
+    assert.equal(address, email);
+    return {id: address, existing: true, expiresIn: 600};
+  },
+  async verify(challenge, code) {
+    assert.equal(challenge.provider_id, email);
+    assert.equal(code, '123456');
+    return player;
+  },
+}});
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox']});
+
+async function device(origin, directory, guest, ip) {
+  const context = await browser.newContext({viewport: {width: 390, height: 844}});
+  await context.route(origin + '/**', async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+    try {await route.fulfill({path: resolve(directory, file)})}
+    catch {await route.fulfill({status: 404})}
+  });
+  await context.route(gateway + '/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const incoming = await request.allHeaders();
+    assert.equal(incoming.origin, origin);
+    const headers = cors(origin, true);
+    if (method === 'OPTIONS') return route.fulfill({status: 204, headers});
+    try {
+      const json = await core({method, path: url.pathname.slice('/wordrail-sync'.length),
+        query: url.searchParams, auth: incoming.authorization, clientIp: ip, body: request.postDataJSON()});
+      return route.fulfill({status: 200, headers, json});
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return route.fulfill({status: error.status, headers, json: {error: error.message}});
+    }
+  });
+  await context.addInitScript(save => {
+    const key = 'wordrail.learning.v1';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+  }, guest);
+  const page = await context.newPage();
+  await page.goto(origin + '/');
+  return {context, page};
+}
+
+async function login(page) {
+  const notice = page.locator('#notice-entry');
+  const entry = page.getByRole('button', {name: '账号登录'});
+  assert.equal(await notice.evaluate(el => el.nextElementSibling?.id), 'account-entry');
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', {name: '邮箱', exact: true}).fill(email);
+  await dialog.getByRole('button', {name: '发送验证码', exact: true}).click();
+  await dialog.getByRole('textbox', {name: '验证码', exact: true}).fill('123456');
+  await dialog.getByRole('button', {name: '登录', exact: true}).click();
+  await dialog.getByText('已登录', {exact: true}).waitFor();
+  await dialog.getByRole('button', {name: '关闭账号'}).click();
+}
+
+async function waitForRow(page, id, value) {
+  await page.waitForFunction(({key, row, expected}) =>
+    JSON.parse(localStorage.getItem(key) || '{}').rows?.[row]?.value === expected,
+  {key: 'wordrail.sync.replica.v1.' + player, row: id, expected: value});
+}
+
+try {
+  const web = await device(ORIGIN, webDir, {best: 700}, '192.0.2.4');
+  await login(web.page);
+  await waitForRow(web.page, 'best|best', 700);
+
+  now += 60_000; // The same address cannot request codes on both devices in one minute.
+  const android = await device(ANDROID_ORIGIN, androidDir, {best: 99, cardUnknown: {'4:normal': ['ec.test']}}, '192.0.2.5');
+  await login(android.page);
+  await waitForRow(android.page, 'best|best', 700);
+  await waitForRow(android.page, 'mark|4:normal:ec.test', true);
+
+  await web.page.bringToFront();
+  await web.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await waitForRow(web.page, 'mark|4:normal:ec.test', true);
+
+  await android.page.close();
+  const reopened = await android.context.newPage();
+  await reopened.bringToFront();
+  await reopened.goto(ANDROID_ORIGIN + '/');
+  await reopened.getByRole('button', {name: '账号登录'}).click();
+  await reopened.getByRole('button', {name: '退出登录'}).waitFor();
+  await reopened.getByRole('button', {name: '退出登录'}).click();
+  await reopened.getByRole('textbox', {name: '邮箱', exact: true}).waitFor();
+  assert.equal(await reopened.evaluate(() => localStorage.getItem('wordrail.sync.session.v1')), null);
+  console.log('PASS: Web and Android builds sign in as one account, sync in both directions, and restore and clear the Android session.');
+} finally {
+  await browser.close();
+  await db.close();
+}

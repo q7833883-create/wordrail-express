@@ -63,8 +63,11 @@ public final class MainActivity extends Activity {
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!local(request.getUrl()) || !"GET".equals(request.getMethod())) return empty(403, "Forbidden");
-                return asset(request);
+                Uri url = request.getUrl();
+                if (local(url) && "GET".equals(request.getMethod())) return asset(request);
+                if (!request.isForMainFrame() && CloudRequests.allows(url.getScheme(),
+                        url.getEncodedAuthority(), url.getEncodedPath(), request.getMethod())) return null;
+                return empty(403, "Forbidden");
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

@@ -1,6 +1,8 @@
 # 单词快跑 Android
 
-安装 [GitHub 上的正式 APK](https://github.com/q7833883-create/wordrail-express/releases/latest/download/wordrail.apk)。它把 Vite 的游戏、四六级词库和发音原样打进包内，不依赖 GitHub Pages，离线可正常游玩。Android 6.0+，建议使用更新过的 Android System WebView。网页词本和 App 词本各自保存在本地，不会互相导入。
+安装 [GitHub 上的正式 APK](https://github.com/q7833883-create/wordrail-express/releases/latest/download/wordrail.apk)。游戏、四六级词库和发音随包提供，离线可正常游玩。Android 6.0+，建议使用更新过的 Android System WebView。
+
+点击首页「公告」旁的「登录」，用和官网相同的邮箱接收验证码。登录后，两端同步学习进度、待带跑词和个人纪录。金币、皮肤、画质和打卡保存在各设备上。
 
 APK 在 GitHub 上自动发布，不会在手机上静默安装。下载新版后打开并覆盖安装，保留应用内词本和成绩。不要先卸载。正式包 ID 固定为 `me.kingwang.wordrail`；如已有同 ID 的正式包，必须继续使用它原来的密钥。
 
@@ -43,6 +45,8 @@ bash android/check-apk.sh android-out/wordrail-preview.apk me.kingwang.wordrail.
 ```
 
 测试版用独立的包名和临时签名，可与正式版并存，但测试版之间不能保证覆盖安装，也不作为正式发布。测试版的数据不会转入正式版。
+
+验证邮箱登录时，设置公开的 `VITE_WORDRAIL_SYNC_API=https://sync.kingwang.me/wordrail-sync`，并使用 `npm run build -- --mode android`。验收使用测试邮箱和测试进度。
 
 ## 桌面图标
 

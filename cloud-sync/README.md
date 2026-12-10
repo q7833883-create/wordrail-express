@@ -1,6 +1,6 @@
 # 邮箱登录与云存档（预览）
 
-仅在 `VITE_WORDRAIL_SYNC_API` 配置 HTTPS 网关路由后显示入口。本预览不修改 DNS，不启用按量付费，不接入 GitHub 登录或 APK。未配置时不向云端发送请求。启用前应以两个测试账号和不同设备从官网域名验证发码、首次注册、已有账号登录、隔离、离线重试，再决定是否开启正式构建。
+仅在 `VITE_WORDRAIL_SYNC_API` 配置 HTTPS 网关路由后显示入口。官网和安卓正式构建使用同一个生产网关和邮箱身份。未配置时不向云端发送请求。启用前用测试账号在官网和安卓分别验证发码、首次注册、已有账号登录、隔离和离线重试。
 
 ## 部署约束
 
@@ -9,11 +9,11 @@
 - 用所有者身份按顺序执行 `schema.sql` 和 `rpc.sql`。数据库不对公网开放直连。三张业务表在非公开 schema；唯一暴露的 RPC 按明确的操作名单调用，函数体首先拒绝匿名和普通用户，即使网关不检查 EXECUTE 授权也不会泄露数据。
 - 云函数环境变量：`WORDRAIL_JWT_SECRET`（至少 32 字节密码学随机值）、`WR_CB_ENV_ID`、`WR_CB_PUBLISHABLE_KEY`、`WR_CB_SERVICE_API_KEY`（专用隔离环境的服务端 Key，绝不可进入 Git、官网或 APK）。只在确认网关会覆盖客户端同名头后，才可配置 `WORDRAIL_GATEWAY_IP_HEADER`；未配置时未知来源共用较严上限。
 - 构建函数包：将 `scf_bootstrap` 与 `api.mjs`、`server.mjs`、`rpc-store.mjs` 打包（运行不依赖 npm 包）。不要把环境变量、日志或 ZIP 提交进仓库。健康路由不打印凭证，只验证连通性，不代表数据库或登录已配置。
-- 首轮验证从 `https://cmd.kingwang.me` 发起 GET 和 JSON/Bearer 预检，检查 `Access-Control-Allow-Origin` 仅限官网。再测试异常 origin 被拒。正式公网如不能零新增成本，保持构建变量为空。
+- 首轮验证从 `https://cmd.kingwang.me` 发起 GET 和 JSON/Bearer 预检。生产函数还允许 APK 内部固定来源 `https://appassets.androidplatform.net`，体验函数仍只允许官网来源。逐一检查准确的 `Access-Control-Allow-Origin` 响应并验证其他来源被拒。正式公网如不能零新增成本，保持构建变量为空。
 
 ## 同步行为
 
-游客继续使用既有本地存档。登录后账号各自保存本地数据与待同步队列，退出回到游客存档。首次全量拉取完成后，本地旧版本记录不标记为新数据，只补云端从未有过的词或纪录；有云端删除标记的词不补回。同一个浏览器只允许首次选定的一个账号继承游客记录。会话随浏览器标签保存；没有第三方 Cookie 依赖。短期 JWT 和一次性轮换的续期凭证只发给已验证用户，云端关闭会话后旧 JWT 也不能读写。
+游客继续使用既有本地存档。登录后账号各自保存本地数据与待同步队列，退出回到游客存档。首次全量拉取完成后，本地旧版本记录不标记为新数据，只补云端从未有过的词或纪录；有云端删除标记的词不补回。同一个浏览器或 App 安装只允许首次选定的一个账号继承游客记录。网页会话随浏览器标签保存，安卓会话保存在应用私有 WebView 存储中并随退出清除。短期 JWT 和一次性轮换的续期凭证只发给已验证用户，云端关闭会话后旧 JWT 也不能读写。
 
 学习进度和待带跑词逐条比较写入时间，等时按变更 ID 决定；个人纪录不会向下覆盖。每个账号用事务内提交序号增量拉取，删除标记跟随正常增量。云端结果不在玩家正在跑酷时改状态。断网或限流不覆盖本地队列；下次联网尝试。不同设备的金币、皮肤、画质和打卡不参与同步。
 
@@ -29,3 +29,5 @@
 - 另建 HTTP 云函数，使用独立的 JWT 签名密钥和服务端 API Key，设置 `WORDRAIL_DEPLOYMENT=production`。优先在云函数的「API Key 设置」中选择生产密钥，由 CloudBase 注入。该函数的环境变量与 Worker Secret 使用同一个随机 `WORDRAIL_PROXY_SECRET`（至少 32 字节）。将 `/wordrail-sync-live` 指向生产函数，关闭路径透传和此路由的网关跨域代管。生产函数会拒绝缺少 Worker 凭据的直接请求。
 - 将 `worker.mjs` 部署到 Workers，绑定专用域名 `sync.kingwang.me`。仅转发 `/wordrail-sync` 下明确列出的 API，请求正文与响应不得缓存或写入日志。
 - `node cloud-sync/acceptance.mjs --production` 只访问生产 Worker，使用专门的验收邮箱与可清理的测试标记。完成跨域、登录、双账号隔离、会话撤销和离线重试验收后，将 GitHub 仓库变量 `WORDRAIL_SYNC_API` 设为 `https://sync.kingwang.me/wordrail-sync`。清空变量并重跑 Pages 工作流可关闭网页登录入口。
+- 安卓启用前，先更新生产云函数，让 WebView 来源的 OPTIONS 和实际请求通过，同时复核官网与未知来源的行为。Android 工作流以 `--mode android` 构建，只可连接上述公开地址。验收时使用同一个测试邮箱分别登录官网和测试 APK，在一端留下练习记录后到另一端读回，并确认重开 App 后可恢复登录。
+- 分别以生产网关地址构建官网和安卓后，可运行 `node tests/android-cloud-browser.mjs <网页构建目录> <安卓构建目录>`。此测试在 Chromium 中使用两个独立浏览环境和模拟验证码，核对双向存档与安卓会话恢复，不向生产发送请求。

@@ -1,6 +1,7 @@
 import {createHmac, randomBytes, randomUUID, timingSafeEqual} from 'node:crypto';
 
 export const ORIGIN = 'https://cmd.kingwang.me';
+export const ANDROID_ORIGIN = 'https://appassets.androidplatform.net';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const fields = new Set(['seen','attempts','correct','stage','due','missed','ef','lapse','rt','recheck']);
 const keyPattern = /^[A-Za-z0-9_.:'-]{1,160}$/;
@@ -55,9 +56,9 @@ export function validateChanges(body,now) {
     return {kind:r.kind,key:r.key,value:r.value,mutation:r.mutation,updatedAt:r.updatedAt};
   });
 }
-export function cors(origin) {
-  if (origin!==ORIGIN) return {};
-  return {'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+export function cors(origin, allowAndroid=false) {
+  if (origin!==ORIGIN && !(allowAndroid && origin===ANDROID_ORIGIN)) return {};
+  return {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'300'};
 }
 export function createCore({store,provider,secret,clock=Date.now}) {
