@@ -25,11 +25,13 @@
   </fieldset>
 </template>
 <button id="check-cors">检查官网跨域预检</button>
+<button id="check-save-a" disabled>验证账号 A 存档读写并清理</button>
 <button id="check-save" disabled>验证读写、隔离并清理测试记录</button>
 <button id="logout" disabled>退出并检查会话撤销</button>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module">
   const status = document.querySelector('#status');
+  const saveA = document.querySelector('#check-save-a');
   const save = document.querySelector('#check-save');
   const logout = document.querySelector('#logout');
   const accounts = [];
@@ -55,6 +57,7 @@
     if (!condition) throw new Error(message);
   }
   function updateButtons() {
+    saveA.disabled = !accounts[0].session;
     save.disabled = !accounts.every(a => a.session);
     logout.disabled = !accounts.some(a => a.session);
     for (const account of accounts) {
@@ -114,9 +117,9 @@
       cursor = page.cursor;
     }
   }
-  run(save, async () => {
-    const [a, b] = accounts.map(account => account.session);
-    assert(a.account.id !== b.account.id, '请使用两个不同邮箱账号');
+  async function checkSave(sessions) {
+    const [a, b] = sessions;
+    if (b) assert(a.account.id !== b.account.id, '请使用两个不同邮箱账号');
     const marker = {kind: 'mark', key: '4:normal:wordrail-acceptance-' + crypto.randomUUID(),
       value: true, updatedAt: Date.now(), mutation: crypto.randomUUID()};
     const push = async (session, change) => {
@@ -125,23 +128,29 @@
     };
     const touched = [];
     try {
-      for (const [owner, other] of [[a, b], [b, a]]) {
+      for (const [index, owner] of sessions.entries()) {
         assert(!await readMarker(owner, marker.key), '发现同名记录，已停止');
         const ownMarker = {...marker, mutation: crypto.randomUUID()};
         touched.push([owner, ownMarker]);
         await push(owner, ownMarker);
         assert((await readMarker(owner, marker.key))?.mutation === ownMarker.mutation, '未读回本账号的测试记录');
-        const otherMarker = await readMarker(other, marker.key);
-        const previous = touched.find(([session]) => session === other)?.[1];
-        assert(otherMarker?.mutation === previous?.mutation, '另一个账号读到了不属于自己的记录');
+        if (b) {
+          const other = sessions[1 - index];
+          const otherMarker = await readMarker(other, marker.key);
+          const previous = touched.find(([session]) => session === other)?.[1];
+          assert(otherMarker?.mutation === previous?.mutation, '另一个账号读到了不属于自己的记录');
+        }
       }
     } finally {
       const cleanup = await Promise.allSettled(touched.map(([owner, change]) => push(owner,
         {...change, value: null, updatedAt: Math.max(Date.now(), change.updatedAt + 1), mutation: crypto.randomUUID()})));
       assert(cleanup.every(result => result.status === 'fulfilled'), '测试记录清理失败');
     }
-    return '双账号各自写入并读回同名测试记录，双方隔离通过。测试记录已标记删除。';
-  });
+    return b ? '双账号各自写入并读回同名测试记录，双方隔离通过。测试记录已标记删除。'
+      : '账号 A 已写入并读回测试记录。测试记录已标记删除。';
+  }
+  run(saveA, () => checkSave([accounts[0].session]));
+  run(save, () => checkSave(accounts.map(account => account.session)));
   run(logout, async () => {
     const results = await Promise.allSettled(accounts.filter(a => a.session).map(async account => {
       const token = account.session.accessToken;
