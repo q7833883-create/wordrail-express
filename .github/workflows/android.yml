@@ -38,9 +38,14 @@ jobs:
       - name: Run npm run build
         env:
           CET_AUDIO_TRIM: '1'
+          VITE_WORDRAIL_SYNC_API: ${{ vars.WORDRAIL_SYNC_API }}
         run: |
+          if [[ -n "$VITE_WORDRAIL_SYNC_API" && "$VITE_WORDRAIL_SYNC_API" != 'https://sync.kingwang.me/wordrail-sync' ]]; then
+            echo 'Android builds require the Wordrail production gateway.' >&2
+            exit 1
+          fi
           command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-          npm run build
+          npm run build -- --mode android
       - name: Determine Android version
         id: version
         run: |

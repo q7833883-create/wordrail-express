@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {createCore,cors,ORIGIN} from './api.mjs';
+import {createCore,cors,ORIGIN,ANDROID_ORIGIN} from './api.mjs';
 import {pgStore} from './store.mjs';
 import {rpcStore} from './rpc-store.mjs';
 
@@ -38,6 +38,9 @@ const core=createCore({store,secret:'a-fake-test-secret-at-least-32-bytes',clock
 }});
 assert.deepEqual(cors(ORIGIN)['Access-Control-Allow-Origin'],ORIGIN);
 assert.deepEqual(cors('https://other.example'),{});
+assert.deepEqual(cors(ANDROID_ORIGIN),{});
+assert.equal(cors(ANDROID_ORIGIN,true)['Access-Control-Allow-Origin'],ANDROID_ORIGIN);
+assert.deepEqual(cors('https://appassets.androidplatform.net.example',true),{});
 async function api(method,path,body,token,query=''){
  return core({method,path,body,auth:token&&'Bearer '+token,clientIp:'127.0.0.1',query:new URLSearchParams(query)});
 }
@@ -64,6 +67,11 @@ await assert.rejects(push(a,{...word,owner:b.account.id}),{status:400});
 assert.equal((await push(a,word)).results[0].status,'saved');
 assert.equal((await push(a,word)).results[0].status,'duplicate');
 assert.deepEqual((await pull(b)).changes,[]);
+now+=60_000;
+const secondDevice=await verify((await send('one@example.test')).id);
+assert.equal(secondDevice.account.id,a.account.id);
+assert.notEqual(secondDevice.accessToken,a.accessToken);
+assert.deepEqual((await pull(secondDevice)).changes,[word]);
 if(!viaRpc){
 await pg.exec("select set_config('wordrail.owner','account2',false)");
 assert.equal((await pg.query('select * from wordrail_private.vocab_marks where owner=$1',[a.account.id])).rows.length,0);

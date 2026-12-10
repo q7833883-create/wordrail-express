@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {timingSafeEqual} from 'node:crypto';
-import {ApiError,createCore,cors,ORIGIN} from './api.mjs';
+import {ApiError,createCore,cors} from './api.mjs';
 import {rpcStore} from './rpc-store.mjs';
 
 const env=process.env;
@@ -68,7 +68,8 @@ async function read(req){
 }
 const routes=new Set(['/v1/auth/email/send','/v1/auth/email/verify','/v1/auth/refresh','/v1/auth/logout','/v1/save']);
 http.createServer(async(req,res)=>{
-  const origin=req.headers.origin, headers={...cors(origin),'Vary':'Origin','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+  const origin=req.headers.origin, corsHeaders=cors(origin,production);
+  const headers={...corsHeaders,'Vary':'Origin','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
   const finish=(status,obj,extra={})=>{
     if(res.destroyed || res.headersSent) return;
     res.writeHead(status,{...headers,...extra,...(obj?{'Content-Type':'application/json; charset=utf-8'}:{})});
@@ -79,10 +80,10 @@ http.createServer(async(req,res)=>{
       const presented=Buffer.from(req.headers['x-wordrail-proxy']??'');
       if(presented.length!==proxySecret.length||!timingSafeEqual(presented,proxySecret)) throw new ApiError(403,'proxy_required');
     }
-    if(origin&&origin!==ORIGIN) throw new ApiError(403,'origin_denied');
+    if(origin&&!corsHeaders['Access-Control-Allow-Origin']) throw new ApiError(403,'origin_denied');
     const u=new URL(req.url,'http://localhost');
     if(req.method==='OPTIONS'){
-      if(origin!==ORIGIN||(!routes.has(u.pathname)&&u.pathname!=='/v1/health')) throw new ApiError(403,'origin_denied');
+      if(!corsHeaders['Access-Control-Allow-Origin']||(!routes.has(u.pathname)&&u.pathname!=='/v1/health')) throw new ApiError(403,'origin_denied');
       return finish(204);
     }
     if(req.method==='GET'&&u.pathname==='/v1/health') return finish(200,{ok:true});

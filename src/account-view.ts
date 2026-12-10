@@ -1,7 +1,7 @@
 import type {Account, AccountClient, VerifyCode} from './cloud-account';
 
 const emailIsValid = (s: string) => s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(s);
-export function openAccount(trigger: HTMLButtonElement, client: AccountClient, github: boolean) {
+export function openAccount(trigger: HTMLButtonElement, client: AccountClient, github: boolean, onClose?: () => void) {
  if (document.getElementById('account-dialog')) return;
  const dlg = document.createElement('dialog');
  dlg.id = 'account-dialog';
@@ -78,7 +78,7 @@ export function openAccount(trigger: HTMLButtonElement, client: AccountClient, g
   try {await client.signOut();showAccount(null)}
   catch {tell('未能确认退出，请联网重试。')}
  });
- dlg.addEventListener('close', () => {hideCode();clearTimeout(timer);dlg.remove();if(trigger.isConnected)trigger.focus()},{once:true});
+ dlg.addEventListener('close', () => {hideCode();clearTimeout(timer);dlg.remove();onClose?.();if(trigger.isConnected)trigger.focus()},{once:true});
  (trigger.closest('#screen') ?? document.body).append(dlg);
  dlg.showModal();
  void guarded(async () => {

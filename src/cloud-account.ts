@@ -8,21 +8,25 @@ export interface AccountClient {
 }
 type Session={account:Account;accessToken:string;refreshToken:string;expiresIn:number;expiresAt:number};
 const endpoint = (import.meta.env.VITE_WORDRAIL_SYNC_API ?? '').trim().replace(/\/$/,'');
-const web = location.protocol === 'https:' && location.hostname !== 'appassets.androidplatform.net';
-export const accountEnabled = Boolean(endpoint && (web || import.meta.env.DEV));
+const assetOrigin = 'https://appassets.androidplatform.net';
+const androidBuild = import.meta.env.MODE === 'android';
+const android = androidBuild && location.origin === assetOrigin;
+const web = !androidBuild && location.protocol === 'https:' && location.origin !== assetOrigin;
+export const accountEnabled = Boolean(endpoint && (android || web || import.meta.env.DEV));
 export const githubEnabled = false;
 const sessionKey = 'wordrail.sync.session.v1';
+const sessionStore = () => android ? localStorage : sessionStorage;
 let session:Session|null=null, refresh:Promise<Session>|null=null;
 try {
  if(accountEnabled){
-  const candidate=JSON.parse(sessionStorage.getItem(sessionKey)??'null');
+  const candidate=JSON.parse(sessionStore().getItem(sessionKey)??'null');
   if(typeof candidate?.account?.id==='string'&&typeof candidate.accessToken==='string'&&
      typeof candidate.refreshToken==='string'&&Number.isFinite(candidate.expiresAt)) session=candidate;
  }
 }catch{}
 const saveSession=(next:Session|null)=>{
  session=next;
- try{if(next)sessionStorage.setItem(sessionKey,JSON.stringify(next));else sessionStorage.removeItem(sessionKey)}catch{}
+ try{if(next)sessionStore().setItem(sessionKey,JSON.stringify(next));else sessionStore().removeItem(sessionKey)}catch{}
 };
 function setSession(data:Omit<Session,'expiresAt'>){
  if(typeof data?.account?.id!=='string'||typeof data.accessToken!=='string'||

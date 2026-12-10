@@ -6,6 +6,8 @@ export default defineConfig(({mode})=>{
   throw new Error('Use the Wordrail HTTP gateway URL, not CloudBase client credentials.');
  const api=config.VITE_WORDRAIL_SYNC_API?.trim();
  if(api){
+  if(mode==='android'&&api.replace(/\/$/,'')!=='https://sync.kingwang.me/wordrail-sync')
+   throw new Error('Android sync requires the Wordrail production gateway.');
   const url=new URL(api);
   const supportedHost=url.hostname==='sync.kingwang.me'&&/^\/wordrail-sync\/?$/.test(url.pathname)
     || /^[a-z0-9-]+\.ap-shanghai\.app\.tcloudbase\.com$/.test(url.hostname);

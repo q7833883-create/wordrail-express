@@ -132,7 +132,10 @@ function splash(){
  by<HTMLButtonElement>('notice-entry').onclick=openNotice;
  if(accountEnabled){
   const account=by<HTMLButtonElement>('account-entry');
-  account.onclick=()=>openAccount(account,accountClient,githubEnabled);
+  account.onclick=()=>openAccount(account,accountClient,githubEnabled,()=>{
+   if(phase!=='title')return;
+   splash();by<HTMLButtonElement>('account-entry').focus({preventScroll:true});
+  });
  }
  by<HTMLButtonElement>('station-shop').onclick=()=>openShop();
  by<HTMLButtonElement>('study-cards').onclick=()=>openCards();
@@ -966,7 +969,9 @@ function tick(now:number){
 try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();
-if(accountEnabled)startCloudSaves(save,()=>phase==='title'||phase==='settings',()=>{if(phase==='title')splash()});
+if(accountEnabled)startCloudSaves(save,()=>phase==='title'||phase==='settings',()=>{
+ if(phase==='title'&&!by<HTMLDialogElement>('account-dialog')?.open)splash();
+});
 requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){
  Object.assign(globalThis,{__qaLegacyPractice:()=>start([],true,721041),__qaBoardRun:(bar=false)=>{
