@@ -161,12 +161,12 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>跨端金库与每日目标</span></h3>
-  <ul><li>同一邮箱共用金币、涂装、风羽票和每日目标进度。</li><li>商店抽涂装每次 100 金币，风羽票每张 400 金币。</li><li>手指不离开屏幕也能连续左右换道。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>滑动、更新与随机涂装</span></h3>
+  <ul><li>短划换一条道，按住继续拖可再换道。</li><li>安卓版设置可手动检查更新，下载显示进度。</li><li>商店每次 100 金币生成一种尚未拥有的随机颜色。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
-  <h3 id="notice-previous">v1.14.1 <span>离线发音</span></h3>
-  <ul><li>四、六级录音离线可用；不重新编码，只裁尾部近静音。</li></ul>
+  <h3 id="notice-previous">v1.16.9 <span>跨端金库与排行榜</span></h3>
+  <ul><li>同一邮箱同步金库、涂装、风羽票及每日目标。玩家可用昵称上榜。</li></ul>
  </section>`;
  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  screen.append(dialog);dialog.showModal();
