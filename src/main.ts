@@ -161,12 +161,12 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>滑动、更新与随机涂装</span></h3>
-  <ul><li>短划换一条道，按住继续拖可再换道。</li><li>安卓版设置可手动检查更新，下载显示进度。</li><li>商店每次 100 金币生成一种尚未拥有的随机颜色。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>快速滑动换道</span></h3>
+  <ul><li>左右快划时立即换一条道，抬手后可以马上再划。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
-  <h3 id="notice-previous">v1.16.9 <span>跨端金库与排行榜</span></h3>
-  <ul><li>同一邮箱同步金库、涂装、风羽票及每日目标。玩家可用昵称上榜。</li></ul>
+  <h3 id="notice-previous">v1.16.10 <span>手动更新与随机涂装</span></h3>
+  <ul><li>安卓版设置可手动检查更新，下载显示进度。</li><li>商店每次 100 金币生成一种尚未拥有的随机颜色。</li></ul>
  </section>`;
  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  screen.append(dialog);dialog.showModal();
@@ -916,31 +916,31 @@ document.addEventListener('keydown',e=>{if(by<HTMLDialogElement>('account-dialog
  if(key==='Escape'||key==='p'){if(phase==='pause')resume();else freeze();return}
  const k=keys[key];if(k&&phase==='run'){e.preventDefault();if(!e.repeat)action(k)}
 });
-let gesture:{id:number;x:number;y:number;furthest:number;direction:number;repeat:number}|undefined;
+let gesture:{id:number;x:number;y:number;handled:boolean}|undefined;
 canvas.addEventListener('pointerdown',e=>{
  if(phase!=='run'||gesture)return;
- gesture={id:e.pointerId,x:e.clientX,y:e.clientY,furthest:e.clientX,direction:0,
-  repeat:Math.max(92,canvas.clientWidth*.24)};
+ gesture={id:e.pointerId,x:e.clientX,y:e.clientY,handled:false};
  canvas.setPointerCapture?.(e.pointerId);
 });
 function swipe(e:PointerEvent){
  const g=gesture;
- if(g?.id!==e.pointerId||phase!=='run')return;
+ if(!g||g.id!==e.pointerId||g.handled||phase!=='run')return;
  const dx=e.clientX-g.x,dy=e.clientY-g.y;
- if(!g.direction&&Math.abs(dy)>=23&&Math.abs(dy)>Math.abs(dx)){
-  gesture=undefined;action(dy>0?'slide':'jump');return;
+ if(Math.abs(dx)>Math.abs(dy)){
+  if(Math.abs(dx)<22)return;
+  g.handled=true;
+  const lane=r.targetLane+Math.sign(dx);
+  if(lane>=0&&lane<=2)action(dx>0?'right':'left');
+ }else if(Math.abs(dy)>=23){
+  g.handled=true;
+  action(dy>0?'slide':'jump');
  }
- if(!g.direction&&Math.abs(dx)<Math.max(34,Math.abs(dy)*1.15))return;
- if(g.direction&&(e.clientX-g.furthest)*g.direction>0)g.furthest=e.clientX;
- const reversed=g.direction!==0&&(g.furthest-e.clientX)*g.direction>=39;
- const direction=reversed?-g.direction:g.direction||Math.sign(dx);
- if(g.direction&&!reversed&&dx*direction<g.repeat)return;
- if(r.targetLane+direction>=0&&r.targetLane+direction<=2)action(direction>0?'right':'left');
- g.direction=direction;g.x=g.furthest=e.clientX;
 }
 canvas.addEventListener('pointermove',swipe);
-canvas.addEventListener('pointerup',e=>{swipe(e);if(gesture?.id===e.pointerId)gesture=undefined});
-canvas.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId)gesture=undefined});
+function clearGesture(e:PointerEvent){if(gesture?.id===e.pointerId)gesture=undefined}
+canvas.addEventListener('pointerup',e=>{swipe(e);clearGesture(e)});
+canvas.addEventListener('pointercancel',clearGesture);
+canvas.addEventListener('lostpointercapture',clearGesture);
 by<HTMLButtonElement>('pause').onclick=freeze;
 function foregroundFrame(){
  gesture=undefined;last=performance.now();acc=0;visualPhase=undefined;world?.refresh();
