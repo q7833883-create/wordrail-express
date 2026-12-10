@@ -32,7 +32,7 @@ if(viaRpc){
 }
 const store=viaRpc?rpcStore(async(op,args)=>(await pg.query('select public.wordrail_store($1,$2) as value',[op,JSON.stringify(args)])).rows[0].value):pgStore(pool);
 let now=Date.now();
-const core=createCore({store,secret:'a-fake-test-secret-at-least-32-bytes',clock:()=>now,provider:{
+const core=createCore({store,secret:'a-fake-test-secret-at-least-32-bytes',hellfireCode:'test-spark-9',clock:()=>now,provider:{
  async send(email){return {id:email,expiresIn:600,existing:false}},
  async verify(c,code){if(code!=='123456'){const e=new Error('bad code');throw e}return c.provider_id.startsWith('one')?'account1':'account2'}
 }});
@@ -147,9 +147,26 @@ assert.ok(fused.paints.includes(starterPaints[0])&&selected.every(id=>!fused.pai
 assert.equal((await accountState(b,{catalog:3,purchase:fuse})).wallet.paints.length,12);
 const boardBought=(await accountState(b,{catalog:3,purchase:purchase('board')})).wallet;
 assert.equal(boardBought.balance,4750);assert.equal(boardBought.boardPasses,1);
-const boardUse=purchase('use-board');
+const heldBoard=purchase('prepare-board');
+const reservedBoard=(await accountState(b,{catalog:3,purchase:heldBoard})).wallet;
+assert.equal(reservedBoard.purchase,'prepared');
+assert.equal(reservedBoard.boardPasses,1,'preparation does not spend stock');
+assert.equal((await accountState(b,{catalog:3,purchase:purchase('use-board')})).wallet.purchase,'no_ticket');
+assert.equal((await accountState(b,{catalog:3,purchase:{...heldBoard,sku:'release-board'}})).wallet.purchase,'released');
+assert.equal((await accountState(b,{catalog:3,purchase:heldBoard})).wallet.purchase,'prepared');
+const boardUse={...heldBoard,sku:'use-board'};
 assert.equal((await accountState(b,{catalog:3,purchase:boardUse})).wallet.purchase,'used');
 assert.equal((await accountState(b,{catalog:3,purchase:boardUse})).wallet.boardPasses,0);
+const exchange={...purchase('redeem-hellfire'),code:' TEST-SPARK-9 '};
+await assert.rejects(accountState(b,{catalog:3,purchase:{...exchange,code:'wrong'}}),{status:422});
+await assert.rejects(accountState(a,{catalog:3,legacy:{balance:0,paints:['hellfire'],tickets:0}}),{status:400});
+const rare=(await accountState(b,{catalog:3,purchase:exchange})).wallet;
+assert.equal(rare.purchase,'draw:hellfire');
+assert.equal(rare.balance,4750);
+assert.equal((await accountState(b,{catalog:3,purchase:exchange})).wallet.purchase,'draw:hellfire');
+assert.equal((await accountState(b,{catalog:3,purchase:{...exchange,id:randomUUID()}})).wallet.purchase,'collected');
+assert.equal(rare.paints.filter(x=>x==='hellfire').length,1);
+assert(!(await accountState(a)).wallet.paints.includes('hellfire'));
 const tomorrow=await accountState(secondDevice,{}, {day:'2026-12-11'});
 assert.equal(tomorrow.daily.daily.answered,0);
 assert.equal(tomorrow.daily.streak,4);

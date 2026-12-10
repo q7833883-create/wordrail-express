@@ -38,14 +38,21 @@ try{
   assert.equal(Math.max(...rewards.map(paintRarity)),batch===3?3:2);
  }
 }finally{Math.random=original}
-const common=fusionMaterials(draws,0);
+const common=fusionMaterials(draws,0).slice(1,11);
 assert.equal(common.length,10);
+const spared=fusionMaterials(draws,0)[0];
+assert.equal(localShop(draws,'fuse-0'),'no_materials');
 assert.equal(localShop(draws,'fuse-0',common.slice(0,9)),'no_materials');
 assert.match(localShop(draws,'fuse-0',common),/-1$/);
 assert.ok(common.every(id=>!ownsBoardPaint(draws,id)));
+assert(ownsBoardPaint(draws,spared));
+assert.equal(paintRarity('hellfire'),3);
+assert(!ownsBoardPaint(draws,'hellfire'));
+assert(!fusionMaterials({boardPaints:['hellfire']},0).includes('hellfire'));
 const vite=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
 try {
  const {skateboard}=await vite.ssrLoadModule('/src/world-assets/models.ts');
+ const {emberTrail,magmaLines}=await vite.ssrLoadModule('/src/world-assets/hellfire-board.ts');
  const sample=paint=>{const calls=[];skateboard({add(...a){calls.push(a)}},0,0,0,.07,paint);return calls};
  const classic=sample(BOARD_PAINTS.classic);
  for(const paint of Object.values(BOARD_PAINTS)){
@@ -54,5 +61,14 @@ try {
   assert(shapes.some(x=>x[1]===paint.grip));
   assert.deepEqual(shapes.map(([type,ink,...geo])=>[type,...geo]),classic.map(([type,ink,...geo])=>[type,...geo]));
  }
+ const deck={x:0,y:0,z:0,pitch:.22};
+ let particles=0,lines=0;
+ emberTrail(deck,2,0,()=>lines++,()=>particles++);
+ assert.equal(lines+particles,0);
+ emberTrail(deck,2,.5,()=>lines++,()=>particles++);
+ assert.equal(particles,11);
+ emberTrail(deck,2,1,()=>{},()=>particles++);
+ assert.equal(particles,33);
+ magmaLines(deck,2,true,(...params)=>assert(params.every(Number.isFinite)));
 }finally{await vite.close()}
 console.log('PASS: earned-coin purchase, funds/duplicate checks, persistence, free re-equip, vocabulary records and all board dimensions unchanged.');

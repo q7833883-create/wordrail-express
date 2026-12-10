@@ -59,7 +59,7 @@ const provider={
     return result.sub??result.user?.id;
   }
 };
-const serve=ready?createCore({store,provider,secret:env.WORDRAIL_JWT_SECRET}):null;
+const serve=ready?createCore({store,provider,secret:env.WORDRAIL_JWT_SECRET,hellfireCode:env.WORDRAIL_HELLFIRE_CODE}):null;
 async function read(req){
   if(!(req.headers['content-type']??'').toLowerCase().startsWith('application/json')) throw new ApiError(415,'json_required');
   let size=0;const pieces=[];

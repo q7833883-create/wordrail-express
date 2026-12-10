@@ -1,6 +1,6 @@
 // Run with Node 24+ (native type stripping); no DOM or downloaded dependencies.
 import assert from 'node:assert/strict';
-import { Runner, RAIL, POWER, CHASE, safeExitMask,runScore } from '../src/runner.ts';
+import { Runner, RAIL, POWER, CHASE, ROCKET, ROCKET_COIN_VARIANT, safeExitMask,runScore } from '../src/runner.ts';
 assert.equal(runScore(250.9,30,0,0),0);
 assert.equal(runScore(250.9,30,2,4),200);
 assert.equal(runScore(250.9,30,2,3),266);
@@ -474,9 +474,22 @@ check('Fixed practice encounters magnet, shield and double in order on compact n
 });
 check('Rocket takes the runner over obstacles and expires cleanly; revive clears hazards ahead and grants grace',()=>{
  const r=fixture([{kind:'power',z:2,variant:3},{kind:'train',z:15,length:8,y:0}]);
+ r.zones=[];r.nextEnd=800;
  stepTo(r,8);assert(r.rocketing);assert.equal(r.lastPower.kind,'rocket');
- advance(r,.3);assert(r.speed>RAIL.maxSpeed&&r.y>RAIL.roof);
+ advance(r,.3);assert(r.speed>RAIL.maxSpeed&&r.y>RAIL.roof*2);
+ advance(r,3);assert(r.rocketing&&r.y>8&&r.coins>10);
  advance(r,2.2);assert(!r.dead&&!r.rocketing&&r.speed<=RAIL.maxSpeed);
+ assert(!r.entities.some(e=>e.kind==='coin'&&e.variant===ROCKET_COIN_VARIANT));
+ const air=fixture([{kind:'power',z:2,variant:3}]);
+ air.nextEnd=800;
+ air.zones=[{id:0,kind:'quiz',start:105,reveal:111,line:153,end:164}];
+ stepTo(air,108);
+ assert(air.rocketing&&air.rocketGateHeight===ROCKET.height&&air.coins>10);
+ air.action('right');
+ stepTo(air,153);
+ assert(air.rocketing&&!air.grounded&&air.x>1.3&&air.y>8);
+ assert(!air.entities.some(e=>e.kind==='coin'&&e.variant===ROCKET_COIN_VARIANT&&e.z>=105&&e.z<164));
+ advance(air,1.3);assert(!air.rocketing&&air.grounded);
  const crash=fixture([{kind:'train',z:9,length:10,y:0},{kind:'train',z:22,length:8,y:0}]);
  stepTo(crash,20);assert(crash.dead);
  assert.equal(crash.revive(),true);assert(!crash.dead&&crash.revives===1&&crash.grounded&&crash.y===0);
@@ -494,7 +507,7 @@ function sampleCoinLayout(r,known,layout){
    assert(e.z-6>=section.start&&section.name!=='词义道岔','the pad and obstacle belong to one ordinary section');
    if(e.variant===9)layout.windPads++;else layout.greenPlates++;
   }
-  const coins=r.entities.filter(e=>e.kind==='coin'&&e.z>=section.start&&e.z<section.end);
+  const coins=r.entities.filter(e=>e.kind==='coin'&&e.variant!==ROCKET_COIN_VARIANT&&e.z>=section.start&&e.z<section.end);
   if(section.name==='词义道岔'){
    assert.equal(coins.length,0,'no normal coin lines in an unanswered quiz');
    layout.quizzes++;continue;
@@ -530,6 +543,7 @@ function tour(seed,distance){
  let snapshot,change=null;
  const sampled=new Set(),layout={ordinary:0,quiet:0,quizzes:0,bands:0,single:0,threeLaneBands:0,fullRows:0,diagonalDots:0,raisedDots:0,windPads:0,greenPlates:0};
  stepTo(r,distance,s=>{
+  if(s.rocketing)lastCappedStart=null;
   const info=s.sections.find(p=>s.z>=p.start&&s.z<p.end);assert(info);
   if(info.id!==cur){
     cur=info.id;visited++;actioned.clear();change=null;
@@ -537,10 +551,10 @@ function tour(seed,distance){
     if(info.name==='检修车桥')roofSections++;
     if(info.name==='词义道岔'){
       go(s,0);at=info.id;enter=s.elapsed;revealEnter=-1;switched=false;
-      if(s.speed>=RAIL.maxSpeed-.03&&s.slowUntil<=s.elapsed){
+      if(!s.rocketing&&s.speed>=RAIL.maxSpeed-.03&&s.slowUntil<=s.elapsed){
         if(lastCappedStart!==null)intervals.push(s.elapsed-lastCappedStart);
         lastCappedStart=s.elapsed;
-      }else if(s.slowUntil>s.elapsed)lastCappedStart=null;
+      }else lastCappedStart=null;
     }
     else{
       const group=s.entities.filter(e=>['bar','hurdle','ramp','train'].includes(e.kind)&&e.z>info.start&&e.z<info.end);

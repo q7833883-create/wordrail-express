@@ -1,7 +1,7 @@
 import {accountClient,observeAccount,saveRequest,SyncError,type Account} from './cloud-account';
 import {persist,setSaveProjection,type Save,type Study} from './study';
 import {createCloudEconomy} from './cloud-economy';
-import type {BoardPaintId,ShopItem} from './board-shop';
+import type {BoardPaintId,CloudShopItem} from './board-shop';
 
 type Kind='best'|'progress'|'mark'|'score';
 type Value=number|Study|true|null;
@@ -100,6 +100,8 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
   if(expired){switchAccount(null);expired=false;return}
   const c=ctx;
   try{
+   await economy.flushRunItems();
+   if(ctx!==c)return;
    const economyResult=await economy.sync<PullPage>(undefined,c.data.cursor);
    if(ctx!==c)return;
    let more=false;
@@ -166,12 +168,14 @@ export function startCloudSaves(save:Save, safe:()=>boolean, onChange:()=>void){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)});
  return {signedIn:economy.signedIn,earn:economy.earn,answer:economy.answer,goal:economy.goal,
   runItemStatus:economy.runItemStatus,claimRunItem:economy.claimRunItem,
+  prepareRunItem:economy.prepareRunItem,takePreparedItem:economy.takePreparedItem,
+  releasePreparedItems:economy.releasePreparedItems,
   async refresh(){
    await cycle();
    if(ctx?.data.pending['score|score']&&!document.hidden&&navigator.onLine)await cycle();
   },
-  async shop(item:ShopItem,materials?:BoardPaintId[]){
-   const {result}=await economy.sync(item,undefined,materials);
+  async shop(item:CloudShopItem,materials?:BoardPaintId[],code?:string){
+   const {result}=await economy.sync(item,undefined,materials,code);
    if(safe())economy.view();else economy.viewWallet();
    return result;
   },
