@@ -124,13 +124,10 @@ export class ScenicCanvas{
    shape('#6bc6bd',-.025,-.52,.42,-.34,.35,.12,-.025,.21);
    line('#fff3c9',.115,-.22,.006,-.06,.18,.23,-.16);
   }else if(n===3){
-   shape(cssHex(shade),-.42,-.49,.43,-.49,.24,-.19,.095,.013,.25,.21,.43,.49,-.42,.49,-.25,.21,-.105,.013,-.26,-.20);
-   shape(cssHex(light),-.31,-.43,.32,-.43,.18,-.19,.04,.01,-.16,-.19);
-   shape('#9ab6cd',-.31,.43,-.18,.23,-.034,.03,.17,.22,.32,.43);
-   shape('#ffd885',-.19,-.39,.19,-.39,.08,-.23,.005,-.06,-.075,-.21);
-   shape('#efb45e',-.20,.39,0,.29,.21,.39);
-   for(const x of [-.422,.422])line('#b58164',.078,x,-.48,x,.48);
-   for(const y of [-.52,.50]){line('#855947',.16,-.45,y,.45,y);line('#f9d393',.07,-.42,y-.048,.42,y-.048);}
+   shape(cssHex(body),-.22,-.02,-.42,.36,-.16,.29,.16,.29,.42,.36,.22,-.02);
+   shape(cssHex(light),0,-.65,.20,-.34,.19,.27,-.19,.27,-.20,-.34);
+   disk('#52acd3',0,-.15,.108);
+   shape('#ffab41',-.105,.26,.105,.26,0,.60+.06*Math.sin(time*20));
   }else if(n===4){
    shape('#244c53',-.55,-.52,-.12,-.56,.14,-.31,.50,-.12,.61,.15,.40,.29,-.59,.28);
    shape(cssHex(body),-.50,-.57,-.14,-.59,.05,-.33,.41,-.22,.58,-.02,.54,.10,-.53,.11);
@@ -180,6 +177,12 @@ export class ScenicCanvas{
   }
   this.line(cssHex(paint.accent),1.55,project(-.19,d.top,-.039),project(.053,d.top,.037));
   this.line(cssHex(paint.accent),1.25,project(.063,d.top,.031),project(.187,d.top,-.024));
+  if(paint.tier===1)for(const side of [-1,1])this.line(cssHex(paint.accent),1.8,project(side*.1,d.top,-.31),project(side*.1,d.top,.31));
+  if(paint.tier===2)for(let i=-2;i<=2;i++)this.line(i%2?'#7eeaff':'#c09aff',1.45,project(-.16,d.top,i*.115-.06),project(.16,d.top,i*.115+.06));
+  if(paint.tier===3){
+   this.line('#ffe6a1',2,project(-.16,d.top,0),project(.16,d.top,0));
+   this.line('#ffe6a1',2,project(0,d.top,-.15),project(0,d.top,.15));
+  }
  }
  private ticket(glyph:string,x:number,y:number,z:number,w:number,alpha=1){
  if(!glyph)return;

@@ -122,13 +122,13 @@ try {
   await android.page.waitForFunction(()=>Object.entries(localStorage).some(([k,v])=>
     k.endsWith('.snapshot')&&JSON.parse(v).daily?.goal===80));
   await android.page.locator('#station-shop').click();
-  await android.page.getByRole('button',{name:'抽一次 100 金币'}).click();
+  await android.page.getByRole('button',{name:'单抽 100 金币'}).click();
   await android.page.getByRole('button',{name:'确认抽取'}).click();
   const reveal=android.page.getByRole('dialog',{name:/^获得/});
   await reveal.getByText('获得新涂装').waitFor();
   if(process.env.WORDRAIL_SCREENSHOT)await android.page.screenshot({path:process.env.WORDRAIL_SCREENSHOT,animations:'disabled'});
   await reveal.getByRole('button',{name:'立即装备'}).click();
-  await android.page.getByRole('button',{name:'买一张 · 400 金币'}).click();
+  await android.page.getByRole('button',{name:'购买风羽票 · 400 金币'}).click();
   await android.page.getByRole('button',{name:'确认购买'}).click();
   await android.page.getByText('已购买 1 张风羽票。',{exact:true}).waitFor();
   await android.page.getByRole('button',{name:'返回站台'}).click();
@@ -144,6 +144,8 @@ try {
   assert.equal(await web.page.locator('[data-ranks] li').count(),0);
   await web.page.getByRole('button',{name:'公开上榜'}).click();
   await web.page.getByText('四季测试员（我）',{exact:true}).waitFor();
+  await profile.waitFor({state:'hidden'});
+  assert.equal(await web.page.getByRole('button',{name:'修改昵称'}).isVisible(),true);
   await refresh(android.page);
   await android.page.getByRole('button',{name:'排行榜'}).click();
   await android.page.getByText('四季测试员（我）',{exact:true}).waitFor();

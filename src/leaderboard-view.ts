@@ -12,9 +12,9 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
   <p role="status" data-status></p>
   <section data-profile hidden aria-label="我的排名">
    <p data-place></p>
+   <button class="notice-close" data-edit hidden>修改昵称</button>
    <form><label>榜单昵称<input name="nickname" maxlength="32" autocomplete="off" required></label>
    <button class="notice-close" data-publish>公开上榜</button><button type="button" class="notice-close" data-hide hidden>退出榜单</button></form>
-   <small>榜单显示昵称和距离。</small>
   </section>
   <ol data-ranks></ol>
   <button class="notice-close" data-login hidden>邮箱登录</button>
@@ -24,6 +24,7 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
  const profile=field('profile'), status=field('status'), ranks=field('ranks'), place=field('place');
  const input=panel.querySelector<HTMLInputElement>('input')!, form=panel.querySelector<HTMLFormElement>('form')!;
  const refresh=field<HTMLButtonElement>('refresh'), publish=field<HTMLButtonElement>('publish'), hide=field<HTMLButtonElement>('hide');
+ const edit=field<HTMLButtonElement>('edit');
  const loginButton=field<HTMLButtonElement>('login');
  let busy=false;
  const guest=()=>{
@@ -42,6 +43,8 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
    if(!panel.isConnected)return;
    profile.hidden=false;
    hide.hidden=!leaderboard.listed;
+   form.hidden=leaderboard.listed;
+   edit.hidden=!leaderboard.listed;
    publish.textContent=leaderboard.listed?'保存昵称':'公开上榜';
    input.value=leaderboard.nickname??'';
    place.textContent=leaderboard.rank===null?`我的最远距离 ${number(leaderboard.distance)} 米`:
@@ -66,6 +69,7 @@ export function showLeaderboard(screen:HTMLElement,leave:()=>void,login:()=>void
  field<HTMLButtonElement>('back').onclick=leave;
  loginButton.onclick=login;
  refresh.onclick=()=>void request({action:'read'});
+ edit.onclick=()=>{form.hidden=false;edit.hidden=true;input.focus()};
  hide.onclick=()=>void request({action:'hide'});
  form.onsubmit=e=>{e.preventDefault();void request({action:'publish',nickname:input.value})};
  void request({action:'read'});
