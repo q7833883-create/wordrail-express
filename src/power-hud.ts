@@ -13,6 +13,18 @@ const art={
  spring:{label:'弹簧鞋',help:'弹簧鞋：上滑起跳更高',path:'M2 13h5l2-5 5 3 2 3h5v3H2v-4Zm3 7h13m-10-3-2 3m9-3 2 3'},
 } as const;
 type Perk=keyof typeof art;
+const details:Record<Perk,string>={
+ sail:'持有时，沿着风环所在轨道经过弹簧垫会自动弹起。留在原轨即可穿环。',
+ feather:'起跳后在空中再上滑一次，消耗一张风羽票。展开双翼后会短暂滑翔。',
+ glide:'下降速度暂时减慢。下滑可以提前结束滑翔。',
+ mint:'在翻滚中拾取一枚金币，消耗铸币章并额外获得 5 金币。',
+ magnet:'自动吸取附近轨道的金币，也能从相邻轨道触发开闸踏板。',
+ shield:'挡下一次致命碰撞，并清除前方近距离内的障碍。普通擦碰不会用掉护盾。',
+ double:'效果持续时，每枚跑道金币按两枚结算。',
+ slow:'效果持续时，跑酷速度暂时降低。',
+ board:'下滑可以蹲身钻过横栏。滑板能挡一次碰撞，并清除前方近距离内的障碍。',
+ spring:'效果持续时，上滑会跳得更高。靠近车头起跳可以登上车顶。',
+};
 export type PowerBadge={key:Perk;until:number|null};
 export const powerHelp=(key:Perk)=>art[key].help;
 export function pickupBadges(r:Pick<Runner,'elapsed'|'windSail'|'featherTicket'|'featherGliding'|'featherGlideUntil'|'mintStamp'|'magnetUntil'|'shield'|'doubleUntil'|'slowUntil'|'springUntil'|'boardUntil'>):PowerBadge[]{
@@ -29,29 +41,66 @@ export function pickupBadges(r:Pick<Runner,'elapsed'|'windSail'|'featherTicket'|
  return badges;
 }
 export class PowerRail{
- private readonly nodes=new Map<Perk,{node:HTMLElement;clock:number|null;span:number;label:string}>();
- constructor(private readonly root:HTMLElement){}
- reset(){this.nodes.clear();this.root.replaceChildren();this.root.hidden=true}
+ private readonly nodes=new Map<Perk,{node:HTMLButtonElement;clock:number|null;span:number;label:string;remaining:string}>();
+ private readonly detail=document.createElement('section');
+ private readonly title=document.createElement('strong');
+ private readonly description=document.createElement('p');
+ private readonly remaining=document.createElement('small');
+ private selected?:Perk;
+ constructor(private readonly root:HTMLElement){
+  this.detail.id='power-detail';
+  this.detail.className='power-detail';
+  this.detail.hidden=true;
+  this.detail.setAttribute('aria-label','道具说明');
+  const close=document.createElement('button');
+  close.type='button';close.textContent='关闭';close.onclick=()=>this.close();
+  this.detail.append(this.title,close,this.description,this.remaining);
+  this.root.append(this.detail);
+ }
+ close(){
+  if(!this.selected)return false;
+  this.nodes.get(this.selected)?.node.setAttribute('aria-expanded','false');
+  this.selected=undefined;this.detail.hidden=true;
+  return true;
+ }
+ reset(){this.close();this.nodes.clear();this.root.replaceChildren(this.detail);this.root.hidden=true}
  update(badges:readonly PowerBadge[],elapsed:number,visible:boolean){
-  for(const [key,e] of this.nodes)if(!badges.some(b=>b.key===key)){e.node.remove();this.nodes.delete(key)}
+  for(const [key,e] of this.nodes)if(!badges.some(b=>b.key===key)){
+   if(this.selected===key)this.close();
+   e.node.remove();this.nodes.delete(key);
+  }
   const newKeys:Perk[]=[];
   for(const b of badges){
    let entry=this.nodes.get(b.key);
    if(!entry){
-    const node=document.createElement('span');
-    node.className='power-chip '+b.key;node.dataset.perk=b.key;node.setAttribute('role','img');
+    const node=document.createElement('button');
+    node.type='button';node.className='power-chip '+b.key;node.dataset.perk=b.key;
+    node.setAttribute('aria-controls',this.detail.id);node.setAttribute('aria-expanded','false');
     const ring=b.until!==null?'<circle class="power-track" cx="20" cy="20" r="17"/><circle class="power-left" cx="20" cy="20" r="17" pathLength="1" transform="rotate(-90 20 20)"/>':'';
     node.innerHTML=`<svg viewBox="0 0 40 40" aria-hidden="true">${ring}<path class="power-glyph" d="${art[b.key].path}" transform="translate(8 8)"/></svg>`;
     this.root.append(node);
-    entry={node,clock:null,span:0,label:''};this.nodes.set(b.key,entry);newKeys.push(b.key);
+    const created={node,clock:null,span:0,label:'',remaining:''};
+    node.onclick=()=>{
+     const wasOpen=this.selected===b.key;
+     this.close();
+     if(wasOpen)return;
+     this.selected=b.key;node.setAttribute('aria-expanded','true');
+     this.title.textContent=art[b.key].label;this.description.textContent=details[b.key];
+     this.remaining.textContent=created.remaining;this.detail.hidden=false;
+    };
+    entry=created;this.nodes.set(b.key,entry);newKeys.push(b.key);
    }
    if(entry.clock!==b.until){entry.clock=b.until;entry.span=b.until===null?0:Math.max(.001,b.until-elapsed)}
    const left=b.until===null?null:Math.max(0,b.until-elapsed);
    const label=art[b.key].label+(left===null?'':`，剩余 ${Math.ceil(left)} 秒`);
+   const remaining=left===null?'使用后消耗':`剩余 ${Math.ceil(left)} 秒`;
+   entry.remaining=remaining;
+   if(this.selected===b.key&&this.remaining.textContent!==remaining)this.remaining.textContent=remaining;
    if(entry.label!==label){entry.label=label;entry.node.setAttribute('aria-label',label);entry.node.title=label}
    if(left!==null)entry.node.style.setProperty('--power-left',Math.min(1,left/entry.span).toFixed(3));
   }
   this.root.hidden=!visible||!badges.length;
+  if(this.root.hidden)this.close();
   return newKeys;
  }
 }

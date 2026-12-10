@@ -24,7 +24,7 @@ begin
   if (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'role') is distinct from 'service_role' then
     raise insufficient_privilege using message = 'service credential required';
   end if;
-  if op in ('createSession','active','rotate','revoke','pull','push')
+  if op in ('createSession','active','rotate','revoke','pull','push','accountState','leaderboard')
     and (account is null or account !~ '^[A-Za-z0-9_.:''-]{1,160}$') then
     raise invalid_parameter_value using message = 'invalid account';
   end if;
@@ -68,6 +68,15 @@ begin
     when 'revoke' then
       delete from wordrail_private.auth_sessions where owner=account and id=(args->>'id')::uuid;
       return 'true'::jsonb;
+    when 'accountState' then
+      row_value := wordrail_private.apply_wallet(account,args->'command'->'wallet');
+      result := jsonb_build_object('wallet',row_value,'daily',wordrail_private.apply_daily(account,args->'command'->'daily'));
+      if args->'command' ? 'cursor' then
+        result := result || jsonb_build_object('learning',public.wordrail_store('pull',jsonb_build_object('owner',account,'cursor',args->'command'->>'cursor')));
+      end if;
+      return result;
+    when 'leaderboard' then
+      return wordrail_private.leaderboard(account,args->'command');
     when 'pull' then
       c := (args->>'cursor')::bigint;
       with ordered as (

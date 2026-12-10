@@ -56,6 +56,63 @@ export function validateChanges(body,now) {
     return {kind:r.kind,key:r.key,value:r.value,mutation:r.mutation,updatedAt:r.updatedAt};
   });
 }
+const paintIds = new Set(['sea','pine','ice']);
+const shopIds = new Set(['draw','feather','use-feather']);
+const coins = n => Number.isSafeInteger(n) && n>=0;
+const mutationId = id => typeof id==='string' && uuid.test(id);
+function validateWallet(w) {
+  if (!obj(w) ||
+      Object.keys(w).some(k=>!['credits','legacy','purchase'].includes(k)) ||
+      !Array.isArray(w.credits) || w.credits.length>60) bad();
+  const credits=w.credits.map(c=>{
+    if(!obj(c)||Object.keys(c).length!==2||typeof c.id!=='string'||!uuid.test(c.id)||!coins(c.amount)||c.amount===0) bad();
+    return {id:c.id,amount:c.amount};
+  });
+  const {legacy,purchase}=w;
+  if(legacy!==undefined&&(!obj(legacy)||Object.keys(legacy).length!==3||!coins(legacy.balance)||
+    !coins(legacy.tickets)||legacy.tickets>999||
+    !Array.isArray(legacy.paints)||legacy.paints.length>paintIds.size||
+    !legacy.paints.every(p=>paintIds.has(p))||(!legacy.balance&&!legacy.paints.length&&!legacy.tickets))) bad();
+  if(purchase!==undefined&&(!obj(purchase)||Object.keys(purchase).length!==2||
+    !shopIds.has(purchase.sku)||!mutationId(purchase.id))) bad();
+  return {credits,legacy,purchase};
+}
+function validDay(s) {
+  if(typeof s!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(s))return false;
+  const t=Date.parse(s);
+  return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s;
+}
+const validGoal = n => Number.isInteger(n)&&n>=5&&n<=200;
+function validateDaily(d,now) {
+  if(!obj(d)||Object.keys(d).some(k=>!['day','answers','legacy','goal'].includes(k))||
+    !validDay(d.day)||!Array.isArray(d.answers)||d.answers.length>60) bad();
+  for(const a of d.answers)if(!obj(a)||Object.keys(a).length!==4||!mutationId(a.id)||!validDay(a.day)||
+    typeof a.correct!=='boolean'||typeof a.fresh!=='boolean') bad();
+  const {legacy,goal}=d;
+  if(goal!==undefined&&(!obj(goal)||Object.keys(goal).length!==3||!validGoal(goal.value)||!mutationId(goal.id)||
+    !Number.isSafeInteger(goal.at)||goal.at<1||goal.at>now+120000)) bad();
+  if(legacy!==undefined){
+    if(!obj(legacy)||Object.keys(legacy).some(k=>!['daily','goal','lastDay','streak'].includes(k))||
+      (legacy.goal!==undefined&&!validGoal(legacy.goal))||
+      ((legacy.lastDay!==undefined||legacy.streak!==undefined)&&
+        (!validDay(legacy.lastDay)||!Number.isInteger(legacy.streak)||legacy.streak<1||legacy.streak>3660))) bad();
+    const l=legacy.daily;
+    if(l!==undefined&&(!obj(l)||Object.keys(l).length!==4||!validDay(l.day)||!coins(l.answered)||l.answered<1||
+      l.answered>1_000_000||!coins(l.correct)||!coins(l.fresh)||l.correct>l.answered||l.fresh>l.answered)) bad();
+    if(l===undefined&&legacy.goal===undefined&&legacy.lastDay===undefined) bad();
+  }
+  return d;
+}
+function validateLeaderboard(body) {
+  const command=body.leaderboard;
+  if(Object.keys(body).length!==1||!obj(command))bad();
+  if(['read','hide','profile'].includes(command.action)&&Object.keys(command).length===1)return {action:command.action};
+  if(['publish','nickname'].includes(command.action)&&Object.keys(command).length===2&&typeof command.nickname==='string'){
+    const nickname=command.nickname.normalize('NFC').trim();
+    if(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{1,15}$/u.test(nickname))return {action:command.action,nickname};
+  }
+  bad();
+}
 export function cors(origin, allowAndroid=false) {
   if (origin!==ORIGIN && !(allowAndroid && origin===ANDROID_ORIGIN)) return {};
   return {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
@@ -118,6 +175,13 @@ export function createCore({store,provider,secret,clock=Date.now}) {
     }
     if(action==='POST /v1/save') {
       const {sub}=await authorized(auth);
+      if(obj(body)&&Object.hasOwn(body,'leaderboard'))return {leaderboard:await store.leaderboard(sub,validateLeaderboard(body))};
+      if(obj(body)&&Object.hasOwn(body,'accountState')){
+        const c=body.accountState;
+        if(Object.keys(body).length!==1||!obj(c)||Object.keys(c).some(k=>!['wallet','daily','cursor'].includes(k))||
+          (c.cursor!==undefined&&(typeof c.cursor!=='string'||!/^\d{1,18}$/.test(c.cursor))))bad();
+        return {accountState:await store.accountState(sub,{wallet:validateWallet(c.wallet),daily:validateDaily(c.daily,now),cursor:c.cursor})};
+      }
       return {results:await store.push(sub,validateChanges(body,now))};
     }
     throw new ApiError(404,'not_found');

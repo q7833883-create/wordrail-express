@@ -10,6 +10,7 @@ import {SURF_LENS,surfDamp,surfObject,surfSidings,surfView,type SurfPainter,type
 import {boardPoint,boardView,skatePose,SKATE} from './skate-board';
 import {BOARD_PAINTS,type BoardPaintId} from '../board-shop';
 import {paintSpringPad} from './spring-pad';
+import {paintProtectionBurst} from './protection-burst';
 import {runCadence,runLeg,wingFrame,wingPoint,wakePoints,WING_CANVAS} from './runner-motion';
 type Pt={x:number;y:number};
 const fartherFirst=(a:Entity,b:Entity)=>b.z-a.z;
@@ -54,7 +55,7 @@ export class ScenicCanvas{
  get teacherX(){return this.chaseDrawn?this.chase.x:null}
  reset(){this.last=-1;this.stride=0;this.level=0;this.spurPan=this.spurPull=0;this.chase.reset();this.chaseDrawn=false}
  constructor(c:HTMLCanvasElement){this.canvas=c;const g=c.getContext('2d',{alpha:false});if(!g)throw new Error('No Canvas or WebGL graphics context');this.g=g}
- resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.baseD=this.d=7.38-.62*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.baseCY=this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
+ resize(w:number,h:number,p=Math.min(devicePixelRatio||1,1.5)){this.w=w;this.h=h;this.canvas.width=Math.round(w*p);this.canvas.height=Math.round(h*p);this.g.setTransform(p,0,0,p,0,0);const aspect=w/h,portrait=clamp((.77-aspect)/.286),tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,aspect)));this.pitch=Math.atan(tv*(.24-.052*portrait));this.pitchCos=Math.cos(this.pitch);this.pitchSin=Math.sin(this.pitch);this.baseD=this.d=7.38-1.40*portrait+Math.max(0,.42-aspect)*2.2;this.f=h*.5/tv;this.baseCY=this.cy=this.d*Math.tan(this.pitch+Math.atan(tv*.56))}
  p(x:number,y:number,s:number):Pt{const a=this.pitchCos,b=this.pitchSin,D=this.d-.14*this.spring,Y=this.cy+this.level,depth=Math.max(.2,(s+D)*a-(y-Y)*b);return{x:this.w/2+this.f*(x-this.cx)/depth,y:this.h/2-this.f*((y-Y)*a+(s+D)*b)/depth}}
  private ties(z:number){
   const {g,w,h,f,cx,pitchCos:a,pitchSin:b}=this,D=this.d-.14*this.spring,Y=.01-(this.cy+this.level),x0=w*.5,y0=h*.5;
@@ -169,6 +170,10 @@ export class ScenicCanvas{
   this.poly(cssHex(paint.deck),...boardPlan.map(([u,v])=>project(u,d.edge+Math.max(0,Math.abs(v)-.6)*.115,v)));
   this.poly(cssHex(paint.ply),...boardPlan.map(([u,v])=>project(u,d.top-.016+Math.max(0,Math.abs(v)-.6)*.107,v)));
   this.poly(cssHex(paint.grip),...boardPlan.map(([u,v])=>project(u*.891,d.top,v*.936)));
+  for(const side of [-1,1]){
+   this.line(cssHex(paint.cream),1,project(side*.234,d.edge,-.44),project(side*.234,d.edge,.44));
+   this.line(cssHex(paint.accent),1,project(side*.177,d.top,-.345),project(side*.177,d.top,.345));
+  }
   for(const end of [-1,1]){
    const pos=end*.535;
    this.line(cssHex(paint.cream),1.5,project(-.205,d.top,pos),project(.205,d.top,pos));
@@ -324,6 +329,8 @@ export class ScenicCanvas{
  else if(e.kind==='letter')this.ticket(letterGlyph(reel.letters,e.variant??0),x,e.y+letterHeight(t,z),z,letterSize);
  }
  if(!stationed)drawStation();
+ paintProtectionBurst(r,reduced,(ink,a,b,c,d,e,f,width)=>
+  this.line(cssHex(ink),Math.max(.55,width*this.f/Math.max(1,this.d+(c+f)*.5)),this.p(a,b,c),this.p(d,e,f)));
  const v=poseReel(r,reel,reduced),stage=v.kind!=='none',party=v.kind==='party',front=party&&Math.cos(v.yaw)<-.36;
  const board=stage?null:boardView(r,reduced),ride=!stage&&(board||r.crouchProgress!==null)?skatePose(r,reduced):null,planted=!!ride;
  const gliding=!stage&&r.featherGliding&&!r.sliding&&r.rollProgress===null;

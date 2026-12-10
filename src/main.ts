@@ -1,6 +1,7 @@
-import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,redeemBoardPaint,equipBoardPaint,type BoardPaint,type BoardPaintId} from './board-shop';
+import {BOARD_PAINTS,paints,boardBalance,ownsBoardPaint,selectedBoardPaint,equipBoardPaint,drawPool,featherCount,localShop,DRAW_PRICE,FEATHER_PRICE,isBoardPaint,type BoardPaint,type BoardPaintId,type ShopItem} from './board-shop';
 import './style.css';
 import {accountClient,accountEnabled,githubEnabled} from './cloud-account';
+import {showLeaderboard} from './leaderboard-view';
 import {openAccount} from './account-view';
 import {startCloudSaves} from './cloud-save';
 import { Runner,CHASE,WIND_PAD_OFFSET,WIND_PAD_HALF,RAIL_CHALLENGE_BONUS,WIND_CLEAR_BONUS,type Action,type Zone } from './runner';
@@ -20,7 +21,7 @@ import {cetVoiceWord} from './pronunciation';
 import {activateWordEgg,giveWordPower,spellExtra,spellingLineup,SPELL_REST_SECONDS,type Egg} from './word-eggs';
 const by=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
 const save=load(), app=by('app'),canvas=by<HTMLCanvasElement>('world'), screen=by('screen'),hud=by('hud'), learning=by('learning'), card=by('wordcard'),lanes=by('lanes'), toast=by('toast'), hint=by('runnerhint'), countdown=by('countdown'), powerbox=by('powers'), powerannounce=by('powerannounce'), seasonHud=by('seasonHud'), combo=by('combo'), dailyHud=by('dailyhud');
-type Phase='title'|'help'|'words'|'cards'|'run'|'pause'|'count'|'over'|'settings'|'shop'|'revive'|'party'|'impact';
+type Phase='title'|'help'|'words'|'cards'|'run'|'pause'|'count'|'over'|'settings'|'shop'|'leaderboard'|'revive'|'party'|'impact';
 const wallFlash=by('wall-flash'),chaseAlert=by('chase-alert');
 function updateQuestionClearance(){
  // The HUD and prompt use the same app-relative coordinate space.
@@ -60,6 +61,7 @@ function surfHint(){
 const PARTY_SECONDS=1.82, CRASH_SECONDS=.88;
 let ribbonTail:{start:number;length:number}|undefined;
 let phase:Phase='title';
+let cloudSaves:ReturnType<typeof startCloudSaves>|undefined;
 let world:World|undefined,r:Runner,lesson:Lesson,seed=0,forced:Word[]=[], mode=false, runFromCards=false, began=0, cueTime=0,acc=0,last=performance.now(),frame=0,nextPart=120;
 let latestCoins=0, lastMiles=-1, filters='all', bookQuery='', bookPage=0, lastCount=-1;
 const powerRail=new PowerRail(powerbox);
@@ -81,6 +83,7 @@ try{const n=Number(localStorage.getItem(seasonKey));if(n>=0&&n<=3&&Number.isInte
 let processedZone=-1,wasRolling=false,wasGrounded=true,airSince=0;
 // Per-run bookkeeping for the result screen, revive and the coin bank.
 let maxStreak=0, reviveUsed=false, banked=false, bestBefore=0, goalHit=false;
+const correctThisRun=new Map<string,Word>();
 let feedback:{until:number}|undefined;
 const active=new Map<number,{zone:Zone;w:Word;quiz?:NonNullable<ReturnType<Lesson['quiz']>>;done:boolean;listen?:{state:'pending'|'ready'|'failed';at:number;again:boolean};commit?:RecallEvidence;target?:number;opened?:number}>();
 const html=(x:string)=>x.replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]!));
@@ -116,7 +119,7 @@ function splash(){
  if(world){world.startSeason=startSeason;world.boardPaint=selectedBoardPaint(save);world.chaseEnabled=false;world.reset?.()}
  const list=studyBank(), studied=list.filter(w=>save.records[w.id]?.attempts).length, mastered=list.filter(w=>save.records[w.id]?.stage===4).length;
  const accountEntry=accountEnabled?'<button class="notice-entry" id="account-entry" aria-label="账号登录" aria-haspopup="dialog">登录</button>':'';
- screen.innerHTML=`<div class="terminal"><header class="brand${accountEnabled?' brand-with-account':''}">${mark}<div class="brand-copy"><strong>WORD RUN</strong><small>四季铁路</small></div><span class="brand-actions"><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button>${accountEntry}</span><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><button class="shop-entry" id="station-shop"><span>涂装商店</span><small>金库 ${boardBalance(save)} 金币</small></button></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
+ screen.innerHTML=`<div class="terminal"><header class="brand${accountEnabled?' brand-with-account':''}">${mark}<div class="brand-copy"><strong>WORD RUN</strong><small>四季铁路</small></div><span class="brand-actions"><button class="notice-entry" id="notice-entry" aria-haspopup="dialog">公告</button>${accountEntry}</span><span class="service">v${releaseVersion}</span></header><div class="hero"><div class="eyebrow"><i></i> SEASON LINE <b>·</b> 四季长线</div><h1>单词<span>快跑</span></h1><p>沿着四季铁路，跑进单词的答案门。</p></div><div class="dock">${dailyCard()}<div class="legendl"><span>选择词库</span></div><div class="levels">${(['4','6'] as Level[]).map(l=>`<button class="level" data-level="${l}" aria-pressed="${l===save.level}"><b>${l==='4'?'四级':'六级'}</b><span>CET-${l}</span></button>`).join('')}</div><div class="vocab-mode"><span>词汇难度</span><div class="chips" role="group" aria-label="词汇难度（均已去除基础词）">${(['normal','hard'] as VocabularyMode[]).map(m=>`<button data-vocab-mode="${m}" aria-pressed="${m===(save.vocabularyMode??'normal')}">${m==='normal'?'普通':'困难'}</button>`).join('')}</div></div><div class="departures" aria-label="选择出发季节">${SEASONS.map((_,i)=>`<button class="depart" data-depart="${i}" data-season="${i}" aria-pressed="${i===startSeason}">${routeShort[i]}</button>`).join('')}</div><div class="summary"><span>已练 ${studied} / ${list.length}</span><span>掌握 ${mastered}</span><span>待复习 <b>${countDue()}</b></span></div><div class="progress" aria-hidden="true"><i style="width:${(studied/Math.max(1,list.length)*100).toFixed(2)}%"></i><i class="m" style="width:${(mastered/Math.max(1,list.length)*100).toFixed(2)}%"></i></div><div class="launch-actions"><button class="primary" id="study-cards">背单词</button><button class="secondary" id="start">直接开跑</button></div><div class="mini"><button id="book">打开词本</button><button id="how">操作说明</button><button id="demo">试跑线路</button><button id="first-drive">新手试跑</button></div><div class="station-links"><button class="shop-entry" id="station-shop"><span>商店</span><small>金库 ${boardBalance(save)} 金币</small></button><button class="shop-entry" id="leaderboard-entry">排行榜</button></div></div><footer>草原 <i></i> 海岸 <i></i> 针叶林 <i></i> 雪山 <a class="credits-link" href="./credits.html">词库来源与隐私</a></footer></div>`;
  screen.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{deck.click();save.level=b.dataset.level as Level;persist(save);splash()});
  screen.querySelectorAll<HTMLButtonElement>('[data-vocab-mode]').forEach(b=>b.onclick=()=>{
   const difficulty=b.dataset.vocabMode as VocabularyMode;
@@ -144,6 +147,10 @@ function splash(){
  by<HTMLButtonElement>('book').onclick=()=>{bookQuery='';bookPage=0;book()};by<HTMLButtonElement>('how').onclick=()=>help(false);
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
  by<HTMLButtonElement>('settings').onclick=()=>{getAudio();settings(splash)};
+ by<HTMLButtonElement>('leaderboard-entry').onclick=()=>{
+  set('leaderboard');
+  showLeaderboard(screen,splash,()=>{splash();by<HTMLButtonElement>('account-entry')?.click()},()=>cloudSaves?.refresh());
+ };
 }
 function openNotice(){
  const existing=by<HTMLDialogElement>('release-notice');
@@ -154,8 +161,8 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>风羽展翼</span></h3>
-  <ul><li>风羽票二段跳展开双翼，滑翔带风尾；角色跑姿更自然。</li><li>踩滑板下滑改为屈膝，不翻滚；登车坡接得住跳落和下砸。</li><li>英语老师同轨追赶；背词卡只保留例句和可点开的译文。</li><li>切后台回来时，如果画面中断会自动恢复。</li><li>站台涂装商店可用跑酷金币换滑板外观。上滑时会压板尾起跳，落地屈膝；角色和道具重新打磨。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>跨端金库与每日目标</span></h3>
+  <ul><li>同一邮箱共用金币、涂装、风羽票和每日目标进度。</li><li>商店抽涂装每次 100 金币，风羽票每张 400 金币。</li><li>手指不离开屏幕也能连续左右换道。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
   <h3 id="notice-previous">v1.14.1 <span>离线发音</span></h3>
@@ -178,38 +185,90 @@ function paintPreview(p:BoardPaint){
   <circle cx="87" cy="42" r="6" fill="${c(p.tire)}"/><circle cx="87" cy="42" r="2.8" fill="${c(p.hub)}"/>
   </g></svg>`;
 }
-function openShop(confirm?:BoardPaintId,message=''){
+let shopBusy=false,shopMessage='',shopSignature='';
+const shopBalance=()=>[boardBalance(save),featherCount(save),selectedBoardPaint(save),...drawPool(save)].join('|');
+function openShop(message=''){
  set('shop');
- const current=selectedBoardPaint(save),balance=boardBalance(save);
+ shopMessage=message;shopSignature=shopBalance();
+ const current=selectedBoardPaint(save),balance=boardBalance(save),pool=drawPool(save),tickets=featherCount(save);
  screen.innerHTML=`<section class="panel shop-panel" aria-labelledby="shop-title">
-  <header class="shop-heading"><button class="notice-close" id="shop-back">站台</button><h2 id="shop-title">涂装商店</h2><span>${balance} 金币</span></header>
-  <p class="shop-intro">你的滑板，你的配色。只换外观，不改性能。</p>
-  <div class="shop-grid">${paints.map(id=>{
-    const p=BOARD_PAINTS[id],owned=ownsBoardPaint(save,id);
-    const label=id===current?'装备中':owned?'装备':balance<p.price?'金币不足':`${p.price} 金币`;
-    return `<article class="shop-item${id===current?' selected':''}">${paintPreview(p)}<h3>${p.name}</h3><span>${p.line}</span><button data-board-paint="${id}"${id===current||!owned&&balance<p.price?' disabled':''} aria-label="${p.name}：${label}">${label}</button></article>`;
+  <header class="shop-heading"><button class="notice-close" id="shop-back">返回站台</button><h2 id="shop-title">商店</h2><span>${balance.toLocaleString('zh-CN')} 金币</span></header>
+  <section class="shop-draw">
+   <div class="shop-draw-art" aria-hidden="true">${paintPreview(BOARD_PAINTS[pool[0]??current])}</div>
+   <div class="shop-draw-copy"><h3>滑板涂装抽奖</h3><p>${pool.length?'等概率抽取尚未拥有的涂装':'涂装已集齐'} · 已收集 ${paints.length-1-pool.length}/${paints.length-1}</p>
+   <button class="shop-draw-button" id="shop-draw"${!pool.length||balance<DRAW_PRICE?' disabled':''}>抽一次 <span>${DRAW_PRICE} 金币</span></button></div>
+  </section>
+  <section class="shop-ticket">
+   <div class="shop-ticket-icon" aria-hidden="true">羽</div>
+   <div><h3>风羽票</h3><p>库存 ${tickets} 张 · 带票开跑消耗 1 张</p></div>
+   <button class="notice-close" id="shop-ticket"${balance<FEATHER_PRICE?' disabled':''}>买一张 · ${FEATHER_PRICE} 金币</button>
+   <button class="notice-close" id="shop-use"${!tickets||!world?' disabled':''}>带票开跑</button>
+  </section>
+  <p class="shop-response" role="status">${html(message)}</p>
+  <h3 class="shop-collection-title">我的涂装</h3>
+  <div class="shop-grid">${paints.filter(id=>ownsBoardPaint(save,id)).map(id=>{
+   const p=BOARD_PAINTS[id],equipped=id===current;
+   return `<article class="shop-item${equipped?' selected':''}">${paintPreview(p)}<h3>${p.name}</h3><button data-board-paint="${id}"${equipped?' disabled':''}>${equipped?'装备中':'装备'}</button></article>`;
   }).join('')}</div>
-  ${confirm?`<div class="shop-confirm"><p>花 ${BOARD_PAINTS[confirm].price} 金币兑换「${BOARD_PAINTS[confirm].name}」？</p><button class="notice-close" id="shop-cancel">取消</button><button class="notice-close" id="shop-confirm">确认兑换</button></div>`:''}
-  ${message?`<p class="shop-response" role="status">${html(message)}</p>`:''}
-  <small class="shop-foot">金币来自跑酷结算。背单词和复习不消耗金币。</small>
  </section>`;
  by<HTMLButtonElement>('shop-back').onclick=()=>{splash();by<HTMLButtonElement>('station-shop').focus({preventScroll:true})};
  for(const button of screen.querySelectorAll<HTMLButtonElement>('[data-board-paint]'))button.onclick=()=>{
   const id=button.dataset.boardPaint as BoardPaintId;
   if(equipBoardPaint(save,id)){
    persist(save);if(world)world.boardPaint=id;
-   openShop(undefined,`已装备「${BOARD_PAINTS[id].name}」`);
-  }else if(boardBalance(save)>=BOARD_PAINTS[id].price){openShop(id);by<HTMLButtonElement>('shop-confirm').focus()}
+   openShop(`已装备「${BOARD_PAINTS[id].name}」`);
+  }
  };
- if(confirm){
-  by<HTMLButtonElement>('shop-cancel').onclick=()=>{openShop();screen.querySelector<HTMLButtonElement>(`[data-board-paint="${confirm}"]`)?.focus()};
-  by<HTMLButtonElement>('shop-confirm').onclick=()=>{
-   if(redeemBoardPaint(save,confirm)){
-    persist(save);if(world)world.boardPaint=confirm;
-    openShop(undefined,`已兑换并装备「${BOARD_PAINTS[confirm].name}」`);
-   }else openShop(undefined,'金币余额已变化，未扣费。');
-  };
- }
+ by<HTMLButtonElement>('shop-draw').onclick=()=>confirmShop('draw');
+ by<HTMLButtonElement>('shop-ticket').onclick=()=>confirmShop('feather');
+ by<HTMLButtonElement>('shop-use').onclick=()=>void runShopAction('use-feather');
+}
+function confirmShop(item:'draw'|'feather'){
+ const draw=item==='draw',dialog=document.createElement('dialog');
+ dialog.className='shop-modal';
+ dialog.setAttribute('aria-label',draw?'确认抽取涂装':'确认购买风羽票');
+ dialog.innerHTML=`<form method="dialog"><h3>${draw?'抽一次滑板涂装':'购买一张风羽票'}</h3><p>花费 ${draw?DRAW_PRICE:FEATHER_PRICE} 金币</p>
+ <div class="shop-modal-actions"><button value="cancel" class="notice-close" autofocus>取消</button>
+ <button value="confirm" class="notice-close shop-modal-primary">${draw?'确认抽取':'确认购买'}</button></div></form>`;
+ dialog.addEventListener('close',()=>{dialog.remove();if(dialog.returnValue==='confirm')void runShopAction(item)},{once:true});
+ screen.append(dialog);dialog.showModal();
+}
+function revealPaint(id:BoardPaintId){
+ const p=BOARD_PAINTS[id],dialog=document.createElement('dialog');
+ dialog.className='shop-modal shop-reveal';
+ dialog.setAttribute('aria-label',`获得${p.name}`);
+ dialog.innerHTML=`<form method="dialog"><div class="shop-reveal-art" aria-hidden="true">${paintPreview(p)}</div>
+ <div class="shop-reveal-copy"><p>获得新涂装</p><h3>${p.name}</h3><small>${p.line}</small></div>
+ <div class="shop-modal-actions"><button class="notice-close" value="close">收下</button>
+ <button class="notice-close shop-modal-primary" value="equip" autofocus>立即装备</button></div></form>`;
+ dialog.addEventListener('close',()=>{
+  dialog.remove();
+  if(dialog.returnValue==='equip'&&equipBoardPaint(save,id)){
+   persist(save);if(world)world.boardPaint=id;
+   openShop(`已装备「${p.name}」`);
+  }
+ },{once:true});
+ screen.append(dialog);dialog.showModal();deck.goal();
+}
+async function runShopAction(item:ShopItem){
+ if(shopBusy||phase!=='shop'||(item==='use-feather'&&!world))return;
+ shopBusy=true;
+ screen.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true);
+ const status=screen.querySelector('.shop-response');
+ if(status)status.textContent='正在确认…';
+ getAudio();
+ try{
+  const result=cloudSaves?.signedIn()?await cloudSaves.shop(item):localShop(save,item);
+  persist(save);
+  if(phase!=='shop')return;
+  if(result==='used'){start();r.featherTicket=true;return}
+  const paint=result?.startsWith('draw:')?result.slice(5):undefined;
+  openShop(isBoardPaint(paint)?'':result==='redeemed'?'已购买 1 张风羽票。':
+   result==='insufficient'?'金币不足。':result==='full'?'风羽票库存已满。':
+   result==='no_ticket'?'没有可用的风羽票。':result==='collected'?'涂装已集齐。':'暂时无法确认，请重试。');
+  if(isBoardPaint(paint))revealPaint(paint);
+ }catch{if(phase==='shop')openShop('暂时无法确认，请联网后重试。')}
+ finally{shopBusy=false}
 }
 function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>弹簧鞋跳得更高；轨道滑板挡一次撞击，下滑屈膝过横杆<br><small>风羽票：空中再跳后滑翔，下滑结束</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>跳起后在弹簧垫上方下滑，反弹穿环<br><small>风帆经过机关垫会自动起飞；列车冲浪仍在蓝台上起跳</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
@@ -227,7 +286,7 @@ function settings(back:()=>void){
  });
  by<HTMLInputElement>('autospeak').onchange=e=>{save.mix={...mix(save),autoSpeak:(e.target as HTMLInputElement).checked};commit()};
  by<HTMLButtonElement>('master').onclick=()=>{save.sound=!save.sound;commit();if(save.sound)getAudio();settings(back)};
- screen.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b=>b.onclick=()=>{save.goal=Number(b.dataset.goal);commit();deck.click();screen.querySelectorAll('[data-goal]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+ screen.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b=>b.onclick=()=>{save.goal=Number(b.dataset.goal);cloudSaves?.goal(save.goal);commit();deck.click();screen.querySelectorAll('[data-goal]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
  screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(b=>b.onclick=()=>{
   save.graphics=graphicsMode(b.dataset.graphics);persist(save);world?.setGraphicsMode(save.graphics);deck.click();
   screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
@@ -256,6 +315,7 @@ function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,
  nextSpellAt=0;spellReward=undefined;
  if(r.beginner){mission=undefined;lastLetterCount=0;pendingParty=false;world.missionLetters='';updateLetters()}else nextMission();
  maxStreak=0;reviveUsed=false;banked=false;bestBefore=save.best;feedback=undefined;goalHit=today(save).answered>=goalOf(save);card.hidden=false;
+ correctThisRun.clear();
  toast.hidden=learning.hidden=hint.hidden=true;by('coins').textContent='0';by('distance').innerHTML='0 <span>m</span>';set('run');deck.tick(0);updateCombo();updateDaily();
  if(r.beginner)openingCue('move');
 }
@@ -289,9 +349,11 @@ function updateDaily(){
  dailyHud.dataset.done=String(d.answered>=goal);
 }
 function answered(w:Word,correct:boolean,guided:boolean){
+ if(correct)correctThisRun.set(w.id,w);else correctThisRun.delete(w.id);
  if(correct)r.grantStudyPrize(lesson.correct);
  if(correct)maxStreak=Math.max(maxStreak,lesson.streak);
  const reached=tally(save,correct,guided);
+ cloudSaves?.answer(today(save).day,correct,guided);
  updateCombo();updateDaily();
  if(reached&&!goalHit){goalHit=true;setTimeout(()=>{if(phase!=='run')return;powerannounce.dataset.theme='goal';powerannounce.textContent=`今日目标达成 · 连续打卡 ${streakOf(save)} 天`;powerannounce.hidden=false;powerCue=r.elapsed+2.4;deck.goal()},700)}
  return w;
@@ -433,7 +495,13 @@ function updateRouteHUD(){
   powerAt=event.at;
   if(event.event==='used'){
    deck.shieldBreak();
-   if(learning.hidden){powerannounce.dataset.theme=event.kind;powerannounce.textContent=event.kind==='board'?'滑板挡下撞击':'护盾挡住了一次撞击';powerannounce.hidden=false;powerCue=r.elapsed+1.23}
+   if(learning.hidden){
+    const cleared=r.protectionBurst?.obstacles.length;
+    powerannounce.dataset.theme=event.kind;
+    powerannounce.textContent=(event.kind==='board'?'滑板保护':'护盾保护')+(cleared?' · 前方障碍已清除':' · 挡下撞击');
+    powerannounce.hidden=false;powerCue=r.elapsed+1.23;
+    pop(powerannounce,[{scale:.85,opacity:.55},{scale:1.08,opacity:1},{scale:1,opacity:1}],340);
+   }
   }else deck.power(event.kind==='board'?'shield':event.kind as PowerSound);
  }
  if(visible&&learning.hidden&&pendingPowerHelp.size&&(powerannounce.hidden||r.elapsed>=powerCue)){
@@ -468,7 +536,16 @@ function pauseScreen(){
 function resume(){if(phase!=='pause')return;getAudio();began=performance.now();lastCount=-1;set('count');countdown.textContent='3'}
 function saveBest(){if(r){save.best=Math.max(save.best,Math.floor(r.z));persist(save)}}
 /** Bank the run's coins exactly once, whichever way the run ends. */
-function settle(){saveBest();if(!banked&&r){banked=true;save.bank=(save.bank??0)+r.coins;persist(save)}}
+function settle(){
+ saveBest();
+ if(!banked&&r){
+  banked=true;
+  if(r.coins>0){
+   if(!cloudSaves?.earn(r.coins))save.bank=boardBalance(save)+r.coins;
+   persist(save);
+  }
+ }
+}
 // ---------------------------------------------------------------- revive
 type ReviveQ={w:Word;options:string[];correct:number};
 let revive:{qs:ReviveQ[];i:number;left:number;locked:boolean}|undefined;
@@ -584,10 +661,31 @@ function end(){
  const list=[...missed.slice(0,6).map(w=>row(w,'miss')),...fresh.slice(0,Math.max(0,6-Math.min(6,missed.length))).map(w=>row(w))].join('');
  screen.innerHTML=`<div class="panel result"><div class="eyebrow">RUN COMPLETE</div><h2>抵达终点${record?' <span class="badge">新纪录</span>':''}</h2><div class="stats"><div><small>本局距离</small><b>${Math.floor(r.z)}<span> m</span></b></div><div><small>个人最远</small><b>${save.best}<span> m</span></b></div><div><small>答对 / 作答</small><b>${lesson.correct}<span> / ${lesson.answered} · ${acc}%</span></b></div><div><small>最高连对</small><b>×${maxStreak}</b></div><div><small>本局金币</small><b>${r.coins}</b></div><div><small>今日进度</small><b>${d.answered}<span> / ${goal}</span></b></div></div><p class="route-challenge">${challengeProgress()}</p><h3>跑酷得分 ${Math.floor(r.z)+5*r.coins} <small>距离 + 金币 × 5${missionsThisRun?` · 拼成 ${missionsThisRun} 个词`:''}</small></h3><h3>${missed.length?`本局错词 ${missed.length} 个`:'本局词汇'} <small>今日待复习 ${countDue()} 个</small></h3><div class="recap" id="recap">${list||'<p>下次经过词牌时，试着记住它的意思。</p>'}</div><button class="primary" id="again">${runFromCards?(retryCards.length?'继续练这组词':nextCards.length?'带下一组词开跑':'再跑一局'):missed.length?'带着错词再跑':words.length?'带着这些词再跑':'再跑一局'}</button><div class="mini"><button id="back">返回站台</button><button id="afterbook">${runFromCards?'返回背单词':'打开词本'}</button></div></div>`;
  const pool=[...missed,...fresh];
+ const guessed:Word[]=[];
+ if(correctThisRun.size){
+  const review=document.createElement('details');
+  review.className='guess-review';
+  review.innerHTML=`<summary>答对的词 · 标记蒙对</summary><ul>${[...correctThisRun.values()].map(w=>
+   `<li><span><strong>${html(w.word)}</strong><small>${html(w.meaning)}</small></span>
+   <button type="button" data-guess="${html(w.id)}" aria-label="${html(w.word)} 蒙对了">蒙对了</button></li>`).join('')}</ul>`;
+  by('recap').after(review);
+  for(const button of review.querySelectorAll<HTMLButtonElement>('[data-guess]'))button.onclick=()=>{
+   const w=correctThisRun.get(button.dataset.guess??'');
+   if(!w)return;
+   restorePendingCard(save,{id:w.id,at:Number.MAX_SAFE_INTEGER});
+   guessed.push(w);
+   button.textContent='已加入待带跑';button.setAttribute('aria-label',`${w.word} 已加入待带跑`);button.disabled=true;
+   by('again').textContent='带着待练词再跑';
+  };
+ }
  by('recap').onclick=e=>{const b=(e.target as Element).closest<HTMLButtonElement>('[data-hear]'),w=pool.find(x=>x.id===b?.dataset.hear);if(w){getAudio();deck.speak(w,'manual')}};
- by<HTMLButtonElement>('again').onclick=()=>runFromCards
-  ?start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro,!!(retryCards.length||nextCards.length))
-  :start(missed.length?missed.slice(0,8):words,mode);
+ by<HTMLButtonElement>('again').onclick=()=>{
+  if(guessed.length){
+   const review=[...new Map([...guessed,...missed].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP);
+   start(review,false,undefined,undefined,!save.intro,true);
+  }else if(runFromCards)start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro,!!(retryCards.length||nextCards.length));
+  else start(missed.length?missed.slice(0,8):words,mode);
+ };
  by<HTMLButtonElement>('back').onclick=splash;
  by<HTMLButtonElement>('afterbook').onclick=()=>runFromCards?openCards():book();
 }
@@ -789,6 +887,7 @@ function action(k:Action){
  else if((k==='left'||k==='right')&&r.targetLane!==lane)deck.swoosh(k==='left'?-1:1);
 }
 document.addEventListener('keydown',e=>{if(by<HTMLDialogElement>('account-dialog')?.open)return;const key=e.key.length===1?e.key.toLowerCase():e.key;
+ if(key==='Escape'&&powerRail.close()){e.preventDefault();return}
  if(phase==='revive'){
   if(key==='Escape'){e.preventDefault();revive=undefined;end();return}
   if(e.repeat)return;
@@ -812,7 +911,13 @@ let gesture:{id:number;x:number;y:number}|undefined;
 canvas.addEventListener('pointerdown',e=>{if(phase!=='run'||gesture)return;gesture={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId)});
 function swipe(e:PointerEvent){
  if(gesture?.id!==e.pointerId)return;const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
- if(Math.max(Math.abs(dx),Math.abs(dy))>=23){gesture=undefined;action(Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'slide':'jump')}
+ const threshold=23;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<threshold)return;
+ if(Math.abs(dy)>=Math.abs(dx)){gesture=undefined;action(dy>0?'slide':'jump');return}
+ const direction=Math.sign(dx),steps=Math.floor(Math.abs(dx)/threshold);
+ for(let i=0;i<Math.min(steps,2);i++)action(direction>0?'right':'left');
+ gesture.x+=direction*steps*threshold;
+ gesture.y=e.clientY;
 }
 canvas.addEventListener('pointermove',swipe);
 canvas.addEventListener('pointerup',e=>{swipe(e);if(gesture?.id===e.pointerId)gesture=undefined});
@@ -969,8 +1074,10 @@ function tick(now:number){
 try{world=new World(canvas,graphicsMode(save.graphics),new URLSearchParams(location.search).get('graphics-recovery')==='1')}catch(e){console.warn('WebGL unavailable',e)}
 document.addEventListener('pointerdown',()=>{if(save.sound)deck.unlock()},{once:true});
 r=new Runner(721041,true);splash();
-if(accountEnabled)startCloudSaves(save,()=>phase==='title'||phase==='settings',()=>{
+if(accountEnabled)cloudSaves=startCloudSaves(save,()=>phase==='title'||phase==='settings'||phase==='shop'||phase==='leaderboard',()=>{
  if(phase==='title'&&!by<HTMLDialogElement>('account-dialog')?.open)splash();
+ if(phase==='settings')screen.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.goal)===goalOf(save))));
+ if(phase==='shop'&&!shopBusy&&!screen.querySelector('dialog[open]')&&shopSignature!==shopBalance())openShop(shopMessage);
 });
 requestAnimationFrame(tick);
 if((import.meta.env.DEV||import.meta.env.MODE==='qa')&&new URLSearchParams(location.search).has('qa')){

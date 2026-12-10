@@ -1,20 +1,25 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
-import {BOARD_PAINTS,boardBalance,equipBoardPaint,ownsBoardPaint,redeemBoardPaint,selectedBoardPaint} from '../src/board-shop.ts';
+import {BOARD_PAINTS,boardBalance,equipBoardPaint,ownsBoardPaint,drawPool,localShop,featherCount,selectedBoardPaint} from '../src/board-shop.ts';
 
-const s={bank:200,records:{'ec.entrepreneur':{score:2}}};
+const s={bank:700,records:{'ec.entrepreneur':{score:2}}};
 assert.equal(selectedBoardPaint(s),'classic');
 assert(!equipBoardPaint(s,'ice'));
-assert(!redeemBoardPaint(s,'toString'));
-assert(redeemBoardPaint(s,'sea'));
-assert.equal(boardBalance(s),140);assert.equal(selectedBoardPaint(s),'sea');
-assert(!redeemBoardPaint(s,'sea'));assert(!redeemBoardPaint(s,'ice'));
-assert(equipBoardPaint(s,'classic'));assert.equal(boardBalance(s),140);
+const drawn=localShop(s,'draw').slice(5);
+assert.equal(boardBalance(s),600);assert.equal(selectedBoardPaint(s),'classic');
+assert(equipBoardPaint(s,drawn));assert.equal(selectedBoardPaint(s),drawn);
+assert.equal(localShop(s,'feather'),'redeemed');
+assert.equal(boardBalance(s),200);assert.equal(featherCount(s),1);
+assert.equal(localShop(s,'draw').startsWith('draw:'),true);
+assert.equal(localShop(s,'draw').startsWith('draw:'),true);
+assert.equal(drawPool(s).length,0);assert.equal(localShop(s,'draw'),'collected');
+assert.equal(localShop(s,'use-feather'),'used');
+assert.equal(localShop(s,'use-feather'),'no_ticket');assert.equal(boardBalance(s),0);
 const copy=JSON.parse(JSON.stringify(s));
-assert(ownsBoardPaint(copy,'sea')&&equipBoardPaint(copy,'sea'));
-assert.equal(selectedBoardPaint(copy),'sea');
+assert(ownsBoardPaint(copy,drawn)&&equipBoardPaint(copy,drawn));
+assert.equal(selectedBoardPaint(copy),drawn);
 assert.deepEqual(copy.records,{'ec.entrepreneur':{score:2}});
-assert(!redeemBoardPaint({bank:-1},'sea'));assert.equal(selectedBoardPaint({boardPaint:'ice'}),'classic');
+assert.equal(localShop({bank:-1},'draw'),'insufficient');assert.equal(selectedBoardPaint({boardPaint:'ice'}),'classic');
 const vite=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
 try {
  const {skateboard}=await vite.ssrLoadModule('/src/world-assets/models.ts');

@@ -22,6 +22,8 @@ const store = rpcStore(async (op, args) => (await db.query(
   'select public.wordrail_store($1,$2) as value', [op, JSON.stringify(args)],
 )).rows[0].value);
 let now = Date.now();
+const calendar=new Date();
+const today=[calendar.getFullYear(),calendar.getMonth()+1,calendar.getDate()].map((n,i)=>i?String(n).padStart(2,'0'):String(n)).join('-');
 const core = createCore({store, clock: () => now, secret: 'synthetic-browser-test-configuration', provider: {
   async send(address) {
     assert.equal(address, email);
@@ -36,7 +38,7 @@ const core = createCore({store, clock: () => now, secret: 'synthetic-browser-tes
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox']});
 
 async function device(origin, directory, guest, ip) {
-  const context = await browser.newContext({viewport: {width: 390, height: 844}});
+  const context = await browser.newContext({viewport: {width: 390, height: 844},isMobile:true,hasTouch:true});
   await context.route(origin + '/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
     const file = pathname === '/' ? 'index.html' : pathname.slice(1);
@@ -88,21 +90,63 @@ async function waitForRow(page, id, value) {
     JSON.parse(localStorage.getItem(key) || '{}').rows?.[row]?.value === expected,
   {key: 'wordrail.sync.replica.v1.' + player, row: id, expected: value});
 }
+async function gold(page,amount){
+  await page.waitForFunction(amount=>document.querySelector('#station-shop small')?.textContent.includes(String(amount)),amount);
+}
+async function refresh(page){
+  await page.bringToFront();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+}
 
 try {
-  const web = await device(ORIGIN, webDir, {best: 700}, '192.0.2.4');
+  const web = await device(ORIGIN, webDir, {best: 700,bank:650,goal:60,daily:{day:today,answered:8,correct:4,fresh:1}}, '192.0.2.4');
   await login(web.page);
   await waitForRow(web.page, 'best|best', 700);
+  await gold(web.page,650);
+  await web.page.getByRole('button',{name:'账号登录'}).click();
+  await web.page.getByRole('textbox',{name:'昵称',exact:true}).fill('四季测试员');
+  await web.page.getByRole('button',{name:'保存昵称'}).click();
+  await web.page.getByText('已保存昵称',{exact:true}).waitFor();
+  await web.page.getByRole('button',{name:'关闭账号'}).click();
 
   now += 60_000; // The same address cannot request codes on both devices in one minute.
   const android = await device(ANDROID_ORIGIN, androidDir, {best: 99, cardUnknown: {'4:normal': ['ec.test']}}, '192.0.2.5');
   await login(android.page);
   await waitForRow(android.page, 'best|best', 700);
   await waitForRow(android.page, 'mark|4:normal:ec.test', true);
+  await gold(android.page,650);
+  await android.page.waitForFunction(()=>document.querySelector('.daily .ring')?.textContent==='8/60');
+  await android.page.locator('#settings').click();
+  await android.page.getByRole('button',{name:'80 题'}).click();
+  await android.page.getByRole('button',{name:'完成',exact:true}).click();
+  await android.page.waitForFunction(()=>Object.entries(localStorage).some(([k,v])=>
+    k.endsWith('.snapshot')&&JSON.parse(v).daily?.goal===80));
+  await android.page.locator('#station-shop').click();
+  await android.page.getByRole('button',{name:'抽一次 100 金币'}).click();
+  await android.page.getByRole('button',{name:'确认抽取'}).click();
+  const reveal=android.page.getByRole('dialog',{name:/^获得/});
+  await reveal.getByText('获得新涂装').waitFor();
+  if(process.env.WORDRAIL_SCREENSHOT)await android.page.screenshot({path:process.env.WORDRAIL_SCREENSHOT,animations:'disabled'});
+  await reveal.getByRole('button',{name:'立即装备'}).click();
+  await android.page.getByRole('button',{name:'买一张 · 400 金币'}).click();
+  await android.page.getByRole('button',{name:'确认购买'}).click();
+  await android.page.getByText('已购买 1 张风羽票。',{exact:true}).waitFor();
+  await android.page.getByRole('button',{name:'返回站台'}).click();
 
-  await web.page.bringToFront();
-  await web.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await refresh(web.page);
   await waitForRow(web.page, 'mark|4:normal:ec.test', true);
+  await gold(web.page,150);
+  await web.page.waitForFunction(()=>document.querySelector('.daily .ring')?.textContent==='8/80');
+  await web.page.getByRole('button',{name:'排行榜'}).click();
+  const profile=web.page.getByRole('textbox',{name:'榜单昵称'});
+  await web.page.waitForFunction(()=>document.querySelector('[data-profile] input')?.value==='四季测试员');
+  assert.equal(await profile.inputValue(),'四季测试员');
+  assert.equal(await web.page.locator('[data-ranks] li').count(),0);
+  await web.page.getByRole('button',{name:'公开上榜'}).click();
+  await web.page.getByText('四季测试员（我）',{exact:true}).waitFor();
+  await refresh(android.page);
+  await android.page.getByRole('button',{name:'排行榜'}).click();
+  await android.page.getByText('四季测试员（我）',{exact:true}).waitFor();
 
   await android.page.close();
   const reopened = await android.context.newPage();
@@ -113,7 +157,7 @@ try {
   await reopened.getByRole('button', {name: '退出登录'}).click();
   await reopened.getByRole('textbox', {name: '邮箱', exact: true}).waitFor();
   assert.equal(await reopened.evaluate(() => localStorage.getItem('wordrail.sync.session.v1')), null);
-  console.log('PASS: Web and Android builds sign in as one account, sync in both directions, and restore and clear the Android session.');
+  console.log('PASS: Web and Android builds sync learning, wallet, ticket, daily goal and nickname, and restore and clear the Android session.');
 } finally {
   await browser.close();
   await db.close();
