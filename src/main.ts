@@ -142,7 +142,7 @@ function splash(){
  }
  by<HTMLButtonElement>('station-shop').onclick=()=>openShop();
  by<HTMLButtonElement>('study-cards').onclick=()=>openCards();
- by<HTMLButtonElement>('start').onclick=()=>start([],false,undefined,undefined,!save.intro);
+ by<HTMLButtonElement>('start').onclick=()=>start([],false,undefined,undefined,!save.intro&&save.prodigy!==true);
  by<HTMLButtonElement>('first-drive').onclick=()=>start([],false,undefined,undefined,true);
  by<HTMLButtonElement>('book').onclick=()=>{bookQuery='';bookPage=0;book()};by<HTMLButtonElement>('how').onclick=()=>help(false);
  by<HTMLButtonElement>('demo').onclick=()=>start([],true);
@@ -161,12 +161,12 @@ function openNotice(){
  dialog.setAttribute('aria-labelledby','release-notice-title');
  dialog.innerHTML=`<div class="notice-top"><h2 id="release-notice-title">更新日志</h2><form method="dialog"><button type="submit" class="notice-close" aria-label="关闭公告" autofocus>关闭</button></form></div>
  <section class="notice-release" aria-labelledby="notice-latest">
-  <h3 id="notice-latest">v${releaseVersion} <span>快速滑动换道</span></h3>
-  <ul><li>左右快划时立即换一条道，抬手后可以马上再划。</li></ul>
+  <h3 id="notice-latest">v${releaseVersion} <span>神童模式</span></h3>
+  <ul><li>在设置中开启后，跑酷题门直接出题，减少自动复习。</li><li>安卓版自动弹出的更新也先显示下载进度，校验通过后再进入系统安装。</li></ul>
  </section>
  <section class="notice-release" aria-labelledby="notice-previous">
-  <h3 id="notice-previous">v1.16.10 <span>手动更新与随机涂装</span></h3>
-  <ul><li>安卓版设置可手动检查更新，下载显示进度。</li><li>商店每次 100 金币生成一种尚未拥有的随机颜色。</li></ul>
+  <h3 id="notice-previous">v1.16.11 <span>快速滑动换道</span></h3>
+  <ul><li>左右快划时立即换一条道，抬手后可以马上再划。</li></ul>
  </section>`;
  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  screen.append(dialog);dialog.showModal();
@@ -287,13 +287,16 @@ function settings(back:()=>void){
  const slider=(k:'music'|'sfx'|'voice',label:string)=>`<label class="slider"><span>${label}</span><input type="range" min="0" max="100" step="5" data-mix="${k}" value="${Math.round(m[k]*100)}" aria-label="${label}音量"><output>${Math.round(m[k]*100)}</output></label>`;
  const updates=import.meta.env.MODE==='android'&&location.origin==='https://appassets.androidplatform.net'
   ?`<div class="update-row"><small>当前版本 v${releaseVersion}</small><a href="/settings/check-update">检查更新</a></div>`:'';
- screen.innerHTML=`<div class="panel settings"><div class="eyebrow">SETTINGS</div><h2>设置</h2><button class="secondary" id="master" aria-pressed="${save.sound}">声音总开关 · ${save.sound?'开启':'关闭'}</button><div class="sliders"${save.sound?'':' data-off'}>${slider('music','音乐')}${slider('sfx','音效')}${slider('voice','发音')}</div><label class="switch"><input type="checkbox" id="autospeak" ${m.autoSpeak?'checked':''}><span>新词出现时自动朗读</span></label><div class="legendl"><span>画面模式</span><small>卡顿时可选流畅优先</small></div><div class="chips quality-picks" aria-label="画面模式"><button data-graphics="auto" aria-pressed="${graphics==='auto'}">自动</button><button data-graphics="smooth" aria-pressed="${graphics==='smooth'}">流畅优先</button><button data-graphics="cinema" aria-pressed="${graphics==='cinema'}"${software?' disabled':''}>电影 · 4K</button></div><p class="quality-note">${software?'当前使用兼容渲染，电影 4K 档不可用。':'WebGL 最高 4K，视屏幕比例和性能；持续掉帧会自动回落。'}</p><div class="legendl"><span>每日目标（作答题数）</span><small>达成后连续打卡 +1</small></div><div class="chips goal">${[15,30,50,80].map(n=>`<button data-goal="${n}" aria-pressed="${n===goal}">${n} 题</button>`).join('')}</div>${updates}<button class="primary" id="done">完成</button></div>`;
+ const prodigy=`<label class="switch"><input type="checkbox" id="prodigy-mode" aria-describedby="prodigy-note"${save.prodigy===true?' checked':''}>神童模式</label>
+ <p class="quality-note" id="prodigy-note">直接出题，优先练新词。下一局生效。</p>`;
+ screen.innerHTML=`<div class="panel settings"><div class="eyebrow">SETTINGS</div><h2>设置</h2>${prodigy}<button class="secondary" id="master" aria-pressed="${save.sound}">声音总开关 · ${save.sound?'开启':'关闭'}</button><div class="sliders"${save.sound?'':' data-off'}>${slider('music','音乐')}${slider('sfx','音效')}${slider('voice','发音')}</div><label class="switch"><input type="checkbox" id="autospeak" ${m.autoSpeak?'checked':''}><span>新词出现时自动朗读</span></label><div class="legendl"><span>画面模式</span><small>卡顿时可选流畅优先</small></div><div class="chips quality-picks" aria-label="画面模式"><button data-graphics="auto" aria-pressed="${graphics==='auto'}">自动</button><button data-graphics="smooth" aria-pressed="${graphics==='smooth'}">流畅优先</button><button data-graphics="cinema" aria-pressed="${graphics==='cinema'}"${software?' disabled':''}>电影 · 4K</button></div><p class="quality-note">${software?'当前使用兼容渲染，电影 4K 档不可用。':'WebGL 最高 4K，视屏幕比例和性能；持续掉帧会自动回落。'}</p><div class="legendl"><span>每日目标（作答题数）</span><small>达成后连续打卡 +1</small></div><div class="chips goal">${[15,30,50,80].map(n=>`<button data-goal="${n}" aria-pressed="${n===goal}">${n} 题</button>`).join('')}</div>${updates}<button class="primary" id="done">完成</button></div>`;
  const commit=()=>{persist(save);deck.setMix(mix(save),save.sound)};
  screen.querySelectorAll<HTMLInputElement>('[data-mix]').forEach(input=>{
   input.oninput=()=>{const k=input.dataset.mix as 'music'|'sfx'|'voice';save.mix={...mix(save),[k]:Number(input.value)/100};(input.nextElementSibling as HTMLOutputElement).value=input.value;commit()};
   input.onchange=()=>{const k=input.dataset.mix;if(k==='sfx'){deck.unlock();deck.coin(performance.now()/1000)}else if(k==='voice'){deck.unlock();deck.speak(bank(save.level).find(w=>w.word==='maintain')??bank(save.level)[0],'manual')}};
  });
  by<HTMLInputElement>('autospeak').onchange=e=>{save.mix={...mix(save),autoSpeak:(e.target as HTMLInputElement).checked};commit()};
+ by<HTMLInputElement>('prodigy-mode').onchange=e=>{save.prodigy=(e.target as HTMLInputElement).checked;persist(save)};
  by<HTMLButtonElement>('master').onclick=()=>{save.sound=!save.sound;commit();if(save.sound)getAudio();settings(back)};
  screen.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b=>b.onclick=()=>{save.goal=Number(b.dataset.goal);cloudSaves?.goal(save.goal);commit();deck.click();screen.querySelectorAll('[data-goal]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
  screen.querySelectorAll<HTMLButtonElement>('[data-graphics]').forEach(b=>b.onclick=()=>{
@@ -308,7 +311,7 @@ let settingsBack:(()=>void)|undefined;
 function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,beginner=false,fromCards=false){
  if(!world){set('help');screen.innerHTML='<div class="panel"><h2>这个浏览器未能启用 3D</h2><p>请用支持 WebGL 2 的新版浏览器打开，或在浏览器设置中启用硬件加速。</p><button class="primary" id="back">返回</button></div>';by<HTMLButtonElement>('back').onclick=splash;return}
  getAudio();deck.hush();listenScope=undefined;forced=words;mode=training;runFromCards=fromCards;
- seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined,beginner);app.dataset.beginner=r.beginner?'true':'false';lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w),fromCards);
+ seed=qaSeed??(training?721041:crypto.getRandomValues(new Uint32Array(1))[0]);r=new Runner(seed,training,training&&qaSeed===undefined,beginner);app.dataset.beginner=r.beginner?'true':'false';lesson=new Lesson(save,save.level,seed,forced,training&&forced.length===0,w=>save.sound&&mix(save).voice>0&&deck.hasRecording(w),fromCards,save.prodigy===true&&!training&&!beginner);
  world.startSeason=startSeason;world.chaseEnabled=true;world.reset?.();active.clear();processedZone=-1;displayId=-1;displayPreview=false;acc=0;last=performance.now();latestCoins=0;lastMiles=-1;nextPart=120;cueTime=0;
  shownSwitches=0;shownWindClears=0;shownWindLaunch=-100;surfContact=-100;surfJoint=0;
  currentSeason=-1;powerAt=-1;powerCue=0;pendingPowerHelp.clear();powerRail.reset();wasRolling=false;wasGrounded=true;powerbox.hidden=powerannounce.hidden=true;updateRouteHUD();
@@ -357,12 +360,12 @@ function updateDaily(){
  dailyHud.textContent=d.answered>=goal?`今日 ${d.answered} ✓`:`今日 ${d.answered}/${goal}`;
  dailyHud.dataset.done=String(d.answered>=goal);
 }
-function answered(w:Word,correct:boolean,guided:boolean){
+function answered(w:Word,correct:boolean,fresh:boolean){
  if(correct)correctThisRun.set(w.id,w);else correctThisRun.delete(w.id);
  if(correct)r.grantStudyPrize(lesson.correct);
  if(correct)maxStreak=Math.max(maxStreak,lesson.streak);
- const reached=tally(save,correct,guided);
- cloudSaves?.answer(today(save).day,correct,guided);
+ const reached=tally(save,correct,fresh);
+ cloudSaves?.answer(today(save).day,correct,fresh);
  updateCombo();updateDaily();
  if(reached&&!goalHit){goalHit=true;setTimeout(()=>{if(phase!=='run')return;powerannounce.dataset.theme='goal';powerannounce.textContent=`今日目标达成 · 连续打卡 ${streakOf(save)} 天`;powerannounce.hidden=false;powerCue=r.elapsed+2.4;deck.goal()},700)}
  return w;
@@ -374,7 +377,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
  const wave='<span class="listening-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
  const title=audio?wave+'听词选义':reversed?html(quiz?.prompt??''):'';
  const target=e.w.question??e.w.word;
- const step=(save.records[e.w.id]?.lapse??0)>=3&&!audio;
+ const step=!lesson.prodigy&&(save.records[e.w.id]?.lapse??0)>=3&&!audio;
  if(world)world.gateOptions=preview||!quiz?null:quiz.options;
  if(preview){
   const guided=!!quiz?.guided, first=r.beginner&&e.zone.id===0;
@@ -387,7 +390,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
   const spell=idx<0?html(target):html(target.slice(0,idx))+'<em>'+html(target.slice(idx,idx+e.w.word.length))+'</em>'+html(target.slice(idx+e.w.word.length));
   const heading=r.beginner&&e.zone.id===0?'跑进答案那条轨':m==='cloze'?'语境填空':m==='zh2en'?'中文选英文':audio?'听音选中文':quiz.review?'复习 · 踩线':'踩线选词';
   const context=m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
-  card.innerHTML=`<small>${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
+  card.innerHTML=`<small>${r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
   lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag${reversed?' en':''}" data-lane="${i}">${html(option)}</div>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
@@ -416,7 +419,7 @@ function events(before:number){
   if(quiz && before<zone.line&&r.z>=zone.line&&!r.dead){
    const actual=r.x<-1.3?0:r.x>1.3?2:1, correct=actual===quiz.correct;
    if(r.beginner&&zone.id===0&&!save.intro){save.intro=true;persist(save)}
-   e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!quiz.guided);
+   e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!(quiz.fresh||quiz.guided));
    if(runFromCards&&!quiz.guided&&forced.some(v=>v.id===w.id))finishCardRunWord(save,w.id,correct);
    // Hold the labels in place briefly: green for the right meaning, red for a wrong pick.
    [...lanes.children].forEach((tag,i)=>tag.classList.add(i===quiz.correct?'ok':i===actual?'bad':'dim'));
@@ -433,7 +436,7 @@ function events(before:number){
  listeningScope(display?.quiz?.mode==='audio2zh'?display.zone.id:undefined);
  if(display){
   feedback=undefined;if(world)world.gateVerdict=null;
-  const showAt=display.quiz?(display.zone.reveal??display.zone.start):display.zone.start;
+  const showAt=display.quiz&&!lesson.prodigy?(display.zone.reveal??display.zone.start):display.zone.start;
   const preview=!!display.quiz&&r.z<showAt;
   const q=display.quiz;
   if(q?.mode==='audio2zh'){
@@ -691,8 +694,8 @@ function end(){
  by<HTMLButtonElement>('again').onclick=()=>{
   if(guessed.length){
    const review=[...new Map([...guessed,...missed].map(w=>[w.id,w])).values()].slice(0,CARD_GROUP);
-   start(review,false,undefined,undefined,!save.intro,true);
-  }else if(runFromCards)start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro,!!(retryCards.length||nextCards.length));
+   start(review,false,undefined,undefined,!save.intro&&save.prodigy!==true,true);
+  }else if(runFromCards)start(retryCards.length?retryCards:nextCards,false,undefined,undefined,!save.intro&&save.prodigy!==true,!!(retryCards.length||nextCards.length));
   else start(missed.length?missed.slice(0,8):words,mode);
  };
  by<HTMLButtonElement>('back').onclick=splash;
@@ -822,7 +825,7 @@ function renderCards(direction=0,autoRead=false){
  mountCardQueue();
  by<HTMLButtonElement>('card-run').onclick=()=>{
   const picked=cardRunWords(save);
-  if(picked.length)start(picked,false,undefined,undefined,!save.intro,true);
+  if(picked.length)start(picked,false,undefined,undefined,!save.intro&&save.prodigy!==true,true);
  };
  by<HTMLButtonElement>('cards-back').onclick=()=>{deck.hush();splash();focus('study-cards')};
 }

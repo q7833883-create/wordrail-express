@@ -11,7 +11,7 @@ export type Study={seen:number;attempts:number;correct:number;stage:number;due:n
 export type Mix={music:number;sfx:number;voice:number;autoSpeak:boolean};
 export type Daily={day:string;answered:number;correct:number;fresh:number};
 export type Save={level:Level;sound:boolean;intro:boolean;best:number;records:Record<string,Study>;vocabularyMode?:VocabularyMode;cardPacks?:Record<string,CardPack>;cardRecent?:string[]; cardUnknown?:Record<string,string[]>; cardShowChinese?:boolean;
- graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;streakDays?:number;lastGoalDay?:string;bank?:number;boardPaint?:BoardPaintId;boardPaints?:BoardPaintId[];featherTickets?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
+ graphics?:GraphicsMode;mix?:Mix;daily?:Daily;goal?:number;prodigy?:boolean;streakDays?:number;lastGoalDay?:string;bank?:number;boardPaint?:BoardPaintId;boardPaints?:BoardPaintId[];featherTickets?:number;revives?:number;spellingRecent?:string[];quizRecent?:string[];powerHints?:string[]};
 const KEY='wordrail.learning.v1', day=86400000, delays=[1,3,7,14];
 export const LEARNING_DELAY=20*60_000;
 export const DEFAULT_MIX:Mix=Object.freeze({music:.7,sfx:.8,voice:.9,autoSpeak:true});
@@ -179,7 +179,7 @@ type JobKind='missed'|'forced'|'first'|'due'|'demo';
 type Job={w:Word;earliest:number;kind:JobKind};
 export type QuizMode='en2zh'|'audio2zh'|'zh2en'|'cloze';
 export type Difficulty='easy'|'hard';
-export type Quiz={w:Word;correct:number;options:string[];review:boolean;guided?:true;mode:QuizMode;prompt?:string;difficulty:Difficulty};
+export type Quiz={w:Word;correct:number;options:string[];review:boolean;guided?:true;fresh?:true;mode:QuizMode;prompt?:string;difficulty:Difficulty};
 const clusters=[
  'adapt adopt adept','aboard abroad board','altitude attitude aptitude','complement compliment compliance',
  'accept except expect','access assess excess','affect effect effort','economic economical ecological',
@@ -260,7 +260,7 @@ export function chooseQuizMode(w:Word,s:Save,level:Level,rnd:()=>number,canListe
  return;
 }
 
-const reviewEvery=5, firstGap=12, demoGap=6;
+const reviewEvery=5, prodigyReviewEvery=12, firstGap=12, demoGap=6;
 const normalizeTerm=(s:string)=>s.trim().normalize('NFKC').toLowerCase();
 const termCache=new WeakMap<Word,string>();
 const term=(w:Word)=>{
@@ -394,7 +394,8 @@ export class Lesson{
  private optionLanes=new Map<string,number>();private earlyFoils=new Map<string,[string,string]>();private magneticPending:boolean;
  readonly vocabularyMode:VocabularyMode;
  answered=0;correct=0;streak=0;misses=new Map<string,Word>(); learned=new Map<string,Word>();
- constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false,fromCards=false){
+ constructor(public save:Save,public level:Level,seed:number,force:Word[],private training=false,private canListen:(w:Word)=>boolean=()=>false,fromCards=false,
+  readonly prodigy=!training&&save.prodigy===true){
   this.vocabularyMode=save.vocabularyMode??'normal';
   this.random=random(seed^0x55434);this.foil=random(seed^0x9e3779b);this.modal=random(seed^0xd00d4);
   this.freshRng=random(seed^0xb5d923a7);
@@ -483,14 +484,15 @@ export class Lesson{
   }
   return first;
  }
- private introduce(w:Word){
+ private introduce(w:Word,preview=true){
   this.introduced.add(w.id);this.learned.set(w.id,w);this.lastDifficulty=difficultyOf(w,this.level);
   if(!this.training){
    const k=term(w);
    this.recentTerms=[k,...this.recentTerms.filter(v=>v!==k)].slice(0,recentLimit);
    this.save.quizRecent=this.recentTerms;
   }
-  this.count++;see(w,this.save);
+  this.count++;
+  if(preview)see(w,this.save);
  }
  private schedule(w:Word,earliest:number,kind:JobKind){
   this.queue=this.queue.filter(q=>q.w.id!==w.id);
@@ -506,6 +508,7 @@ export class Lesson{
   }
  }
  teach(elapsed:number,segment:number){
+  if(this.prodigy)return;
   if(this.cardOrder.size&&[...this.cardOrder.keys()].some(id=>!this.tested.has(id)))return;
   const c=this.updateCycle(elapsed);
   if(this.count>=5)return;
@@ -530,7 +533,7 @@ export class Lesson{
   }
   return index<0?undefined:this.queue.splice(index,1)[0];
  }
- private present(job:Job,guided?:true):Quiz{
+ private present(job:Job,guided?:true,fresh?:true):Quiz{
   const w=job.w,difficulty=wordDifficulty(w,this.level), prior=this.optionLanes.get(w.id);
   const lanes=[0,1,2].filter(l=>l!==prior), correct=lanes[Math.floor(this.random()*lanes.length)];
   this.optionLanes.set(w.id,correct);this.lastTerm=term(w);this.lastDifficulty=difficulty;
@@ -547,7 +550,7 @@ export class Lesson{
   if(this.random()<.5)candidates.reverse();
   const options=[0,1,2].map(l=>l===correct?(next?.foils?w.word:w.meaning):candidates.shift()!);
   return {w,correct,options,difficulty,mode:next?.mode??'en2zh',prompt:next?.prompt,
-   review:!guided,...(guided?{guided}:{})};
+   review:!guided&&!fresh,...(guided?{guided}:{}),...(fresh?{fresh}:{})};
  }
  quiz(segment:number,elapsed?:number):Quiz|undefined{
   if(elapsed===undefined){
@@ -562,7 +565,7 @@ export class Lesson{
   }
   let job=this.take(segment,q=>q.kind==='forced'||q.kind==='demo');
   if(job)return this.present(job);
-  if(this.gates-this.lastReviewGate>=reviewEvery){
+  if(this.gates-this.lastReviewGate>=(this.prodigy?prodigyReviewEvery:reviewEvery)){
    this.refreshDue(segment);
    // Keep one retrieval early after exposure on a brand-new save. Later slots
    // put overdue items ahead of same-session introductory checks.
@@ -570,11 +573,24 @@ export class Lesson{
    if(job){this.lastReviewGate=this.gates;return this.present(job);}
   }
   const w=this.fresh(this.updateCycle(elapsed));
-  if(w){this.introduce(w);return this.present({w,earliest:segment,kind:'first'},true)}
+  if(w){
+   this.introduce(w,!this.prodigy);
+   const job:Job={w,earliest:segment,kind:'first'};
+   return this.prodigy?this.present(job,undefined,true):this.present(job,true);
+  }
   // A finished deck only serves genuine due or explicitly scheduled cards.
   // Do not pull a future-due item out of its memory interval to fill a gate.
   this.refreshDue(segment);
-  job=this.take(segment,()=>true);return job?this.present(job):undefined;
+  job=this.take(segment,()=>true);
+  if(job)return this.present(job);
+  if(this.prodigy){
+   // With no new or due cards, keep the run playable without repeating words
+   // the player already answered in this run.
+   const candidates=bank(this.level,this.vocabularyMode).filter(v=>!this.tested.has(v.id)&&
+    !this.introduced.has(v.id)&&term(v)!==this.lastTerm);
+   const next=candidates[Math.floor(this.random()*candidates.length)];
+   if(next)return this.present({w:next,earliest:segment,kind:'due'});
+  }
  }
  finish(w:Word,yes:boolean,segment:number,guided=false,evidence?:RecallEvidence){
   this.answered++;logAnswer(w,this.save,yes,Date.now(),guided,evidence);
