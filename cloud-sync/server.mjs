@@ -1,23 +1,30 @@
 import http from 'node:http';
+import {timingSafeEqual} from 'node:crypto';
 import {ApiError,createCore,cors,ORIGIN} from './api.mjs';
 import {rpcStore} from './rpc-store.mjs';
 
 const env=process.env;
-const ready=env.WR_CB_SERVICE_API_KEY && env.WORDRAIL_JWT_SECRET && env.WR_CB_ENV_ID && env.WR_CB_PUBLISHABLE_KEY;
-if(ready && !/^[a-z0-9-]+$/.test(env.WR_CB_ENV_ID)) throw new Error('Invalid CloudBase environment');
+const production=env.WORDRAIL_DEPLOYMENT==='production';
+const storeRpc=production?'wordrail_production_store':'wordrail_store';
+const environmentId=env.WR_CB_ENV_ID??env.TCB_ENV;
+const serviceKey=env.WR_CB_SERVICE_API_KEY??env.CLOUDBASE_APIKEY;
+const proxySecret=Buffer.from(env.WORDRAIL_PROXY_SECRET??'');
+const ready=serviceKey && env.WORDRAIL_JWT_SECRET && environmentId && env.WR_CB_PUBLISHABLE_KEY;
+if(production && (!ready || proxySecret.length<32)) throw new Error('Production credentials are incomplete');
+if(ready && !/^[a-z0-9-]+$/.test(environmentId)) throw new Error('Invalid CloudBase environment');
 if(ready){
   function role(key) {
     try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role;}catch{return null;}
   }
-  if(role(env.WR_CB_SERVICE_API_KEY)!=='service_role' || role(env.WR_CB_PUBLISHABLE_KEY)!=='anon')
+  if(role(serviceKey)!=='service_role' || role(env.WR_CB_PUBLISHABLE_KEY)!=='anon')
     throw new Error('CloudBase credentials have the wrong roles');
 }
 const store=rpcStore(async (op,args)=>{
   let res;
   try{
-    res=await fetch(`https://${env.WR_CB_ENV_ID}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/wordrail_store`,{
+    res=await fetch(`https://${environmentId}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/${storeRpc}`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
-        'Content-Type':'application/json',Authorization:'Bearer '+env.WR_CB_SERVICE_API_KEY},
+        'Content-Type':'application/json',Authorization:'Bearer '+serviceKey},
       body:JSON.stringify({op,args})});
     if(res.ok)return await res.json();
   }catch{}
@@ -26,7 +33,7 @@ const store=rpcStore(async (op,args)=>{
 async function providerCall(path,payload,device) {
   let response, data;
   try {
-    response=await fetch(`https://${env.WR_CB_ENV_ID}.api.tcloudbasegateway.com/auth/v1/${path}`,{
+    response=await fetch(`https://${environmentId}.api.tcloudbasegateway.com/auth/v1/${path}`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
         'Content-Type':'application/json',apikey:env.WR_CB_PUBLISHABLE_KEY,...(device?{'x-device-id':device}:{})},
       body:JSON.stringify(payload)});
@@ -68,6 +75,10 @@ http.createServer(async(req,res)=>{
     res.end(obj?JSON.stringify(obj):undefined);
   };
   try{
+    if(production){
+      const presented=Buffer.from(req.headers['x-wordrail-proxy']??'');
+      if(presented.length!==proxySecret.length||!timingSafeEqual(presented,proxySecret)) throw new ApiError(403,'proxy_required');
+    }
     if(origin&&origin!==ORIGIN) throw new ApiError(403,'origin_denied');
     const u=new URL(req.url,'http://localhost');
     if(req.method==='OPTIONS'){
@@ -78,7 +89,7 @@ http.createServer(async(req,res)=>{
     if(!routes.has(u.pathname)) throw new ApiError(404,'not_found');
     if(!serve) throw new ApiError(503,'not_configured');
     // Only trust a provider-confirmed single-valued header when explicitly configured.
-    const ipHeader=env.WORDRAIL_GATEWAY_IP_HEADER?.toLowerCase();
+    const ipHeader=production?'x-wordrail-client-ip':env.WORDRAIL_GATEWAY_IP_HEADER?.toLowerCase();
     const ip=ipHeader?req.headers[ipHeader]:undefined;
     const clientIp=typeof ip==='string' && /^[a-f0-9:.]{3,45}$/i.test(ip)?ip:'unknown';
     const result=await serve({method:req.method,path:u.pathname,query:u.searchParams,

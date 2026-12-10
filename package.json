@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.16.4",
+  "version": "1.16.5",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -24,7 +24,7 @@
     "prebuild": "npm run prepare:cet-audio",
     "predev": "npm run prepare:cet-audio",
     "prepare:cet-audio": "node --experimental-strip-types tools/cet-audio-assets.mjs",
-    "test:cloud-sync": "node cloud-sync/test.mjs && node cloud-sync/test.mjs --rpc"
+    "test:cloud-sync": "node cloud-sync/test.mjs && node cloud-sync/test.mjs --rpc && node cloud-sync/production.test.mjs"
   },
   "keywords": [],
   "author": "",

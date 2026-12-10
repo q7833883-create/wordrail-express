@@ -2,11 +2,14 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {ORIGIN} from './api.mjs';
 
-const gateway = 'https://wordrail-sync-d1gm0gyrv5e2be584-1541078463.ap-shanghai.app.tcloudbase.com/wordrail-sync-test';
+const production = process.argv[2] === '--production';
+const gateway = production ? 'https://sync.kingwang.me/wordrail-sync'
+  : 'https://wordrail-sync-d1gm0gyrv5e2be584-1541078463.ap-shanghai.app.tcloudbase.com/wordrail-sync-test';
 const local = 'http://127.0.0.1:8793';
 const routes = new Set(['POST /v1/auth/email/send', 'POST /v1/auth/email/verify',
   'POST /v1/auth/logout', 'POST /v1/save', 'GET /v1/save']);
-const page = await readFile(new URL('./acceptance.html', import.meta.url));
+const page = (await readFile(new URL('./acceptance.html', import.meta.url), 'utf8'))
+  .replace('仅连接体验环境。', production ? '连接生产网关。请只使用验收账号与测试标记。' : '仅连接体验环境。');
 
 async function preflight(origin) {
   const response = await fetch(gateway + '/v1/save', {
