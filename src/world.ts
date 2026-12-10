@@ -142,7 +142,7 @@ export class World {
   const portrait=T.MathUtils.clamp((.77-this.aspect)/.286,0,1);
   const tv=Math.max(Math.tan(55*Math.PI/360),Math.min(1.35,(.487+.020*portrait)/Math.max(.31,this.aspect)));
   c.fov=T.MathUtils.radToDeg(2*Math.atan(tv));c.aspect=this.aspect;c.updateProjectionMatrix();
-  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-1.40*portrait+Math.max(0,.42-this.aspect)*2.2;
+  this.pitch=Math.atan(tv*(.24-.052*portrait));this.cameraDistance=7.38-2.04*portrait+Math.max(0,.42-this.aspect)*3.3;
   this.y0=this.cameraDistance*Math.tan(this.pitch+Math.atan(tv*.56));
  }
  render(r:Runner,dt:number){

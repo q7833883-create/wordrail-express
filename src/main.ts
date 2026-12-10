@@ -513,15 +513,15 @@ function start(words:Word[]=[], training=false, qaSeed?:number, qaMission?:Word,
 function note(message:string,duration:number,theme=''){toast.textContent=message;toast.dataset.theme=theme;toast.hidden=false;cueTime=r.elapsed+duration}
 const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function pop(el:Element|null|undefined,frames:Keyframe[],duration=380){if(!el||reduced())return;el.getAnimations?.().forEach(a=>a.cancel());el.animate?.(frames,{duration,easing:'cubic-bezier(.2,.8,.25,1)'})}
-function celebrate(actual:number,word?:Word,egg?:Egg){
+function celebrate(actual:number,word:Word,egg?:Egg){
  const streak=lesson.streak;
  const amount=(6+2*Math.min(5,streak-1)+(streak%3===0?4:0))*(r.doubleUntil>r.elapsed?2:1);
  r.coins+=amount;r.spawnReward(actual,3);
  world?.reward(r,streak);
  deck.yes(streak);if(egg)deck.power(egg.kind);
  if(save.sound&&!reduced()&&navigator.vibrate){try{navigator.vibrate(streak>=3?[18,24,22]:18)}catch{/* optional haptic */}}
- toast.dataset.theme='good';toast.innerHTML=`<small>${streak>=2?'连续答对 ×'+streak:'答对！'}</small><b>+${amount} 金币</b>${word?`<small>${html(word.word)} ＝ ${html(word.meaning)}</small>`:''}${egg?`<small class="egg-perk">${html(egg.label)}</small>`:''}`;
- toast.hidden=false;cueTime=r.elapsed+1.24;
+ toast.dataset.theme='good';toast.innerHTML=`<small>${streak>=2?'连续答对 ×'+streak:'答对！'}</small><b>+${amount} 金币</b><small class="answer-gloss">${html(word.word)} ＝ ${html(word.meaning)}</small>${egg?`<small class="egg-perk">${html(egg.label)}</small>`:''}`;
+ toast.hidden=false;cueTime=r.elapsed+1.85;
  pop(toast,[{opacity:0,scale:'.78'},{opacity:1,scale:'1.07',offset:.38},{opacity:1,scale:'1'}],320);
  pop(by('coins').closest('.meter'),[{scale:'1',backgroundColor:'#06282d'},{scale:'1.16',backgroundColor:'#795528',offset:.32},{scale:'1',backgroundColor:'#06282d'}],420);
 }
@@ -609,7 +609,7 @@ function events(before:number){
    e.done=true;lesson.finish(w,correct,segment,quiz.guided,e.commit);answered(w,correct,!!(quiz.fresh||quiz.guided));
    if(runFromCards&&!quiz.guided&&forced.some(v=>v.id===w.id))finishCardRunWord(save,w.id,correct);
    card.hidden=true;feedback={until:r.elapsed+.95};if(world)world.gateVerdict={correct:quiz.correct,chosen:actual};
-   if(correct){celebrate(actual,quiz.mode==='en2zh'?undefined:w,activateWordEgg(w,true,eggsUsed,r))}
+   if(correct){celebrate(actual,w,activateWordEgg(w,true,eggsUsed,r))}
    else{
     deck.no();deck.speak(w,'feedback');note(`${w.word} ＝ ${w.meaning}`,1.85,'fix');
     pop(toast,[{opacity:.3,scale:'.94'},{opacity:1,scale:'1.04',offset:.57},{opacity:1,scale:'1'}],270);
