@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.16.27",
+  "version": "1.16.28",
   "description": "",
   "main": "index.js",
   "scripts": {

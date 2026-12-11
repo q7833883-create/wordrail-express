@@ -26,31 +26,37 @@ COLS, TILE, SIZE = 5, 364, 2048
 
 
 def portrait(wink=False):
-    # Draw at full texture resolution: narrow lines must survive the game close-up.
     im=Image.new('RGB',(SIZE,SIZE),COLORS['skin'])
-    d=ImageDraw.Draw(im)
+    draw=ImageDraw.Draw(im)
     scale=SIZE/256
-    def box(rect):
-        return tuple(round(x*scale) for x in rect)
+    def box(coords):
+        return tuple(round(v*scale) for v in coords)
     def line(points,color,width):
-        d.line([(round(x*scale),round(y*scale)) for x,y in points],fill=color,width=round(width*scale),joint='curve')
+        draw.line([box(p) for p in points], fill=color, width=round(width*scale),joint='curve')
     for side in (-1,1):
         x=128+side*19
-        line([(x-5,97+(side<0)*2),(x-.5,94),(x+4.5,96)],'#65443e',2)
-        d.ellipse(box((x-6,141,x+6,147)),fill='#f3c2b4')
+        def eye_path(points):
+            return [(x+side*u,y) for u,y in points]
+        line(eye_path([(-5.5,97),(0,93.8),(5.2,97.3)]),'#725148',1.8)
+        draw.ellipse(box((x-7.4,144,x+7.4,150)),fill='#f3c3b6')
         if wink and side<0:
-            line([(x-5,130),(x-2,126),(x+1,125),(x+5,128)],'#392d32',2.7)
-            line([(x-3,127),(x-6.5,123)],'#392d32',1.5)
-        else:
-            d.ellipse(box((x-4.7,111,x+4.7,136)),fill='#3f3033')
-            d.ellipse(box((x-3.4,115,x+3.4,133)),fill='#885c3e')
-            d.ellipse(box((x-2.4,113,x+2.4,128)),fill='#382d32')
-            d.ellipse(box((x-2.5,114,x-.15,120)),fill='#fff4de')
-            line([(x+side*3.4,115),(x+side*6,110)],'#3f3033',1.8)
-    d.arc(box((120,144,136,167)),0,180,fill='#99554f',width=round(2.3*scale))
-    d.arc(box((125,158,132,169)),40,145,fill='#d38775',width=round(1.1*scale))
+            line(eye_path([(-7,131),(-4.5,126),(0,123.5),(4,124),(7,127)]),'#413039',3)
+            line(eye_path([(4.2,124.4),(7.3,120.2)]),'#413039',1.6)
+            continue
+        points=eye_path([(-7.2,126),(-6.2,117),(-4.3,110),(-1,106.5),(2.6,106),
+                         (5.8,111),(7.3,120),(6.4,132),(3.6,139),(-.8,141),(-4.8,136)])
+        draw.polygon([box(p) for p in points],fill='#fff6e6')
+        draw.ellipse(box((x-5.15,106.5,x+5.8,140)),fill='#634837')
+        draw.ellipse(box((x-4.15,109.3,x+4.8,137.7)),fill='#ae7c4e')
+        draw.ellipse(box((x-3.2,108.5,x+3.4,131)),fill='#392e37')
+        draw.ellipse(box((x-3.2,110,x-.25,118.5)),fill='#fff9eb')
+        draw.ellipse(box((x+1.65,129.5,x+3.2,133.5)),fill='#f6d49a')
+        line(eye_path([(-7.1,125),(-6,116),(-3.9,109.7),(-.4,106.5),(3.2,107),(6,112),(7.1,118)]),'#3b2c34',2.8)
+        line(eye_path([(5.7,111.6),(8.5,106)]),'#3b2c34',1.8)
+        line(eye_path([(-3.4,137.7),(-.5,140.5),(2,139.6)]),'#b87c60',1)
+    draw.arc(box((120,144,136,167)),0,180,fill='#99554f',width=round(2.3*scale))
+    draw.arc(box((125,158,132,169)),40,145,fill='#d38775',width=round(1.1*scale))
     return im
-
 
 def print_atlas(variant='courier', glow=False):
     atlas = Image.new('RGB',(SIZE,SIZE),'black')
