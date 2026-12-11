@@ -34,11 +34,21 @@ for(const [incoming,ramp] of [[false,false],[true,true]]){
 }
 
 const track=new TeacherTrack(),lane=x=>Math.abs(x)<=1.3?1:x<0?0:2;
-const teacher={x:0,elapsed:1,teacherUntil:6,teacherVisible:true,dead:false,stumble:0,surfaceY:0,lastHit:''};
+const teacher={speed:18,x:0,elapsed:1,teacherUntil:6,teacherVisible:true,dead:false,stumble:0,surfaceY:0,lastHit:''};
 for(const x of [0, .1, .46,1.25,1.31,1.43,2.55,2.6,2.24,1.29,.2,-.65,-1.31,-2.6]){
  teacher.x=x;teacher.elapsed+=.017;
  const pose=track.sample(teacher,false,true);
  assert.equal(lane(pose.x),lane(x));assert(Math.abs(pose.x-x)<=.340001);assert(pose.z>=2.5);
+}
+teacher.elapsed=180;teacher.teacherUntil=185;
+track.sample(teacher,false,true);
+for(const speed of [8,10,14,18,22]){
+ const before=track.stride;
+ teacher.speed=speed;teacher.elapsed+=1/60;
+ assert(track.sample(teacher,false,true));
+ const step=(track.stride-before+2*Math.PI)%(2*Math.PI);
+ assert(Math.abs(step-(10.4+speed*.16)/60)<1e-8);
+ const paused=track.stride;track.sample(teacher,false,true);assert.equal(track.stride,paused);
 }
 teacher.dead=true;teacher.lastHit='caught';
 assert.equal(lane(track.sample(teacher,false,true).x),lane(teacher.x));
