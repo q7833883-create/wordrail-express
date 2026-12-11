@@ -103,3 +103,18 @@ node --experimental-strip-types tools/check-runner-asset.mjs runner-final.glb
 python tools/refine-xiaomei-shoulders.py runner-final.glb runner-flat-shoulder.glb
 node --experimental-strip-types tools/check-runner-asset.mjs runner-flat-shoulder.glb
 ```
+
+## 1.16.27 小美积木人偶
+
+角色采用圆柱头、印刷表情、C 形握手和带膝轴的双腿。暖象牙色用于脸、颈部、手臂和腿部皮肤。日系高层次刘海从偏分发根向眉间散开，耳前分束延伸到眼尾、颧骨和下颌。双马尾、CUSP 背心、牛仔短裤和条纹袜沿用小美的造型。上臂最宽处为 0.100 模型单位，大腿为 0.155。
+
+![小美正面、侧面与游戏庆祝镜头](xiaomei-screenshots/brick-1.16.27.webp)
+
+从 1.16.26 的 GLB 重建，新网格采用硬质零件蒙皮，马尾沿原骨链混合。58 个关节、逆绑定矩阵和九段动作的关键帧沿用交接版。脚本直接绘制中性与眨眼表情、服装印花和极光、虹焰发光纹。离线依赖为 NumPy 和 Pillow。
+
+```sh
+python tools/build-xiaomei-brick.py runner-1.16.26.glb src/assets/character/runner.glb
+node --experimental-strip-types tools/check-runner-asset.mjs
+```
+
+最终 GLB 为 1,584,044 字节，每套服装显示 10,216 个三角面。三套服装均在 390 CSS px 的 WebGL2 游戏中完成字母拾取、举手眨眼、一次奖励与复跑。安卓真机帧率待测。
