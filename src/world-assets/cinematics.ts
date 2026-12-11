@@ -65,14 +65,14 @@ export function poseReel(r:BodyFrame,reel:Reel,reduced:boolean):Cinematic {
  }
  return p;
 }
-type Pose=Pick<Runner,'x'|'elapsed'|'stumble'|'dead'|'surfaceY'|'teacherUntil'|'teacherVisible'|'lastHit'>;
+type Pose=Pick<Runner,'x'|'elapsed'|'stumble'|'dead'|'surfaceY'|'teacherUntil'|'teacherVisible'|'lastHit'|'speed'>;
 export function chaseTarget(r:Pose,blocked:boolean,enabled:boolean){
  if(blocked||!enabled||!r.teacherVisible)return 0;
  return .55+.45*ease(0,2.4,r.teacherUntil-r.elapsed);
 }
 export class TeacherTrack {
- x=0;strength=0;previous=-1;
- reset(){this.x=0;this.strength=0;this.previous=-1}
+ x=0;strength=0;previous=-1;stride=0;turn=1;
+ reset(){this.x=0;this.strength=0;this.previous=-1;this.stride=0;this.turn=1}
  sample(r:Pose,blocked:boolean,enabled:boolean){
   const t=r.elapsed,target=chaseTarget(r,blocked,enabled),dt=Math.max(0,Math.min(.065,t-this.previous));
   // Follow the runner's trajectory, not a neighboring lane. Only a small
@@ -80,6 +80,12 @@ export class TeacherTrack {
   const x=r.x;
   if(this.previous<0||t<this.previous){this.x=x;this.strength=target}
   else if(dt>0){this.x=mix(this.x,x,1-Math.exp(-9.1*dt));this.strength=mix(this.strength,target,1-Math.exp(-(target>this.strength?13:7)*dt))}
+  const facing=x>.5?-1:1;
+  if(this.previous<0||t<this.previous){this.stride=0;this.turn=facing}
+  else{
+   this.stride=(this.stride+dt*(10.4+r.speed*.16))%(2*PI);
+   this.turn=mix(this.turn,facing,1-Math.exp(-8*dt));
+  }
   this.previous=t;
   const half=RAIL.lane*.5;
   const lo=x< -half?-Infinity:x>half?half+.001:-half;
@@ -88,7 +94,7 @@ export class TeacherTrack {
   if(blocked||!enabled)return null;
   if(r.dead&&r.lastHit==='caught')return {x:this.x,z:1.22,y:r.surfaceY,strength:1,turn:r.x>0?1:-1};
   if(!target||this.strength<.21)return null;
-  return {x:this.x,z:2.57+1.24*(1-this.strength),y:.037+Math.sin(t*22)*.038,strength:this.strength,turn:r.x>.5?-1:1};
+  return {x:this.x,z:2.57+1.24*(1-this.strength),y:.037+Math.sin(t*22)*.038,strength:this.strength,turn:this.turn};
  }
 }
 export function eachMissionGlyph(reel:Reel,r:Pick<Runner,'x'|'y'>,reduced:boolean,emit:(glyph:string,x:number,y:number,z:number,scale:number,alpha:number)=>void){

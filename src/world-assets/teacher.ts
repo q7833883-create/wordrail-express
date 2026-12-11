@@ -112,7 +112,7 @@ export class Teacher{
   if(!loc)return;
   const badge=r.lastHit==='caught'?1:Math.min(1,Math.max(0,(r.teacherUntil-r.elapsed-4.16)/.47));
   this.nameplate.visible=badge>0;this.nameplate.material.opacity=badge;
-  const t=r.elapsed, cadence=t*(10.4+r.speed*.16),s=Math.sin(cadence),v=Math.cos(cadence),squeeze=.79+.13*loc.strength;
+  const t=r.elapsed, cadence=this.track.stride,s=Math.sin(cadence),v=Math.cos(cadence),squeeze=.79+.13*loc.strength;
   this.root.position.set(loc.x,loc.y,loc.z);this.root.scale.setScalar(squeeze);
   this.root.rotation.set(-.075,-loc.turn*.27,.029*s);
   this.chest.rotation.y=.16*loc.turn+v*.039;

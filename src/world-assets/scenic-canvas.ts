@@ -209,7 +209,7 @@ export class ScenicCanvas{
  }
  private tutor(r:Runner,blocked:boolean,enabled:boolean,reduced:boolean){
  const q=this.chase.sample(r,blocked,enabled);this.chaseDrawn=!!q;if(!q)return;
- const g=this.g,p=this.p(q.x,q.y,-q.z),s=this.f/(this.d-q.z+1.0)*(.78+.08*q.strength),pace=Math.sin(r.elapsed*(10.4+r.speed*.16))*(reduced?.50:1);
+ const g=this.g,p=this.p(q.x,q.y,-q.z),s=this.f/(this.d-q.z+1.0)*(.78+.08*q.strength),pace=Math.sin(this.chase.stride)*(reduced?.50:1);
  g.save();g.translate(p.x,p.y);g.scale(s,s);g.lineCap='round';g.rotate(.038*pace);
  for(const k of [-1,1]){
   const step=pace*k;this.line('#374358',.228,{x:k*.156,y:-.98},{x:k*.214,y:-.52+step*.129},{x:k*.189,y:-.11+step*.129});

@@ -128,6 +128,12 @@ try{
  hero.tick(.07,{...neutral,celebration:.84});assert.equal(faceMesh.material.map,neutralFace);
  hero.tick(.07,{...neutral,celebration:.53});assert.equal(faceMesh.material.map,winkFace);
  hero.tick(.07,neutral);assert.equal(faceMesh.material.map,neutralFace);
+ const rolling={...neutral,idle:false,sliding:true,rollProgress:.5};
+ hero.tick(.03,rolling);assert(Math.abs(model.rotation.x+Math.PI)<1e-6);
+ hero.tick(0,rolling);assert(Math.abs(model.rotation.x+Math.PI)<1e-6);
+ for(const frame of [{...rolling,riding:true},{...rolling,grounded:false},neutral]){
+  hero.tick(.03,frame);assert(Math.abs(model.rotation.x)<1e-6);assert(model.position.length()<1e-6);
+ }
  hero.dispose();
  assert.throws(()=>new RunnerAvatar(model,clips.filter(c=>c.name!=='land')),/land/);
  console.log('PASS: bone mixer crossfade, different motion priorities, separate outfits, emission mask and quality limits.');

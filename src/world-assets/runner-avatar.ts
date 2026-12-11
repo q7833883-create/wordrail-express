@@ -5,7 +5,7 @@ import {RUNNER_EMISSION_LAYER} from './runner-bloom';
 const packageUrl=import.meta.glob<string>('../assets/character/runner.glb',{eager:true,query:'?url',import:'default'})['../assets/character/runner.glb'];
 export const runnerAvatarAvailable=Boolean(packageUrl);
 type Effect=NonNullable<(typeof RUNNER_SKINS)[RunnerSkin]['effects']>;
-type AvatarFrame=Parameters<typeof runnerClip>[0]&{speed:number;detail:number;laneVelocity?:number};
+type AvatarFrame=Parameters<typeof runnerClip>[0]&{speed:number;detail:number;rollProgress?:number|null;laneVelocity?:number};
 type TailJoint={bone:T.Bone;rest:T.Quaternion;side:number;depth:number};
 
 function lightCloth(material:T.MeshStandardMaterial,effect:Effect,clock:{value:number},detail:{value:number}){
@@ -178,6 +178,12 @@ export class RunnerAvatar{
   this.detail.value=frame.detail;
   this.clock.value+=dt;
   this.mixer.update(dt);
+  // Keep the foot anchor on the track and rotate around the crouched body.
+  const progress=next==='slide'&&frame.grounded&&!frame.riding?frame.rollProgress:null;
+  const angle=-2*Math.PI*T.MathUtils.smoothstep(progress??0,.06,.94);
+  const pivot=.82;
+  this.model.rotation.x=angle;
+  this.model.position.set(0,pivot*(1-Math.cos(angle)),-pivot*Math.sin(angle));
   this.swingHair(dt,frame);
   const count=Math.round((this.effect?.particles??0)*frame.detail);
   this.dust.visible=count>0;

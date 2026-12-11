@@ -248,7 +248,7 @@ export class World {
    else if(reel.crash===null)anchor.position.y=r.y;
    anchor.rotation.copy(hero.root.rotation);
    const supported=r.grounded||!!r.surf?.route;
-   avatar.tick(reel.party===null?step:Math.min(.07,dt*5),{idle:!reel.chase,celebration:reel.party??undefined,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,
+   avatar.tick(reel.party===null?step:Math.min(.07,dt*5),{idle:!reel.chase,celebration:reel.party??undefined,hit:r.dead||reel.crash!==null||r.elapsed-r.lastHitTime<.24,sliding:r.sliding,rollProgress:r.rollProgress,
     grounded:supported,landing:supported&&!avatar.landedLastFrame,speed:r.speed,riding:!!board,flying:r.rocketing,
     laneVelocity:((r.targetLane-1)*RAIL.lane-r.x)*7,
     detail:reduced?0:this.budget.particleQuality});
