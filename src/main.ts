@@ -571,7 +571,7 @@ function showEvent(e:typeof active extends Map<number,infer V>?V:never,announce=
   const context=quiz.airborne||m==='cloze'?`<span>${html(e.w.meaning)}</span>`:step&&!reversed&&e.w.cue!==target?`<span>重点巩固 · ${html(e.w.cue)}</span>`:'';
   card.innerHTML=`<small>${quiz.airborne?'空中新词 · 跟着金币选释义':r.beginner&&e.zone.id===0?heading:heading+' · '+html(e.w.pos)+(quiz.difficulty==='hard'?' · 进阶词':'')}</small><b>${quiz.airborne?html(e.w.word):audio||reversed?title:spell}</b>${context}${audio&&!lesson.prodigy?`<span class="initial" hidden>${html(e.w.word[0])}…</span>`:''}<div class="timer"><i></i></div>`;
   if(quiz.airborne&&announce&&autoSpeak)deck.speak(e.w);
-  lanes.innerHTML=quiz.options.map((option,i)=>`<div class="lane-tag" data-lane="${i}"><small>${["左轨","中轨","右轨"][i]}</small><span>${html(option)}</span></div>`).join('');
+  lanes.innerHTML=quiz.options.map((option,i)=>`<button type="button" class="lane-tag" data-lane="${i}" aria-pressed="${i===r.targetLane}"><small>${["左轨","中轨","右轨"][i]}</small><span>${html(option)}</span></button>`).join('');
  }else{
   card.innerHTML=`<small>${highFrequency(e.w,save.level)?'高频词 · NEW WORD':'新词亮相 · NEW WORD'}</small><b>${html(e.w.word)} <em>${html(e.w.meaning)}</em></b>${ipa(e.w)}<span>${html(e.w.cue)}</span>`;
   lanes.innerHTML='';if(announce&&autoSpeak)deck.speak(e.w);
@@ -645,7 +645,10 @@ function events(before:number){
   if(display.quiz&&!preview){const t=Math.min(1,Math.max(0,(display.zone.line-r.z)/Math.max(1,display.zone.line-showAt)));card.style.setProperty('--remaining',String(t));card.classList.toggle('hurry',t<.3);
    const label=card.querySelector<HTMLElement>('.initial');if(label)label.hidden=(display.zone.line-r.z)/Math.max(1,r.speed)>.9;
    const selected=String(r.targetLane);
-   if(lanes.dataset.selected!==selected)lanes.dataset.selected=selected;
+   if(lanes.dataset.selected!==selected){
+    lanes.dataset.selected=selected;
+    for(const button of lanes.querySelectorAll<HTMLButtonElement>('button'))button.setAttribute('aria-pressed',String(button.dataset.lane===selected));
+   }
    display.opened??=r.elapsed;display.target??=r.targetLane;
    if(display.target!==r.targetLane){display.target=r.targetLane;display.commit=r.targetLane===display.quiz.correct?{remaining:t,seconds:r.elapsed-display.opened}:undefined;}
   }
@@ -1084,6 +1087,12 @@ function book(){
  cardsButton.onclick=()=>openCards(page);use.onclick=()=>start(page);by<HTMLButtonElement>('back').onclick=()=>{deck.hush();splash()};render();
 }
 // ---------------------------------------------------------------- input
+lanes.addEventListener('click',event=>{
+ const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-lane]'):null;
+ if(!button||phase!=='run'||card.hidden||learning.hidden||displayPreview||!active.get(displayId)?.quiz)return;
+ const distance=Number(button.dataset.lane)-r.targetLane;
+ for(let step=0;step<Math.abs(distance);step++)action(distance<0?'left':'right');
+});
 const keys:Record<string,Action>={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',w:'jump',ArrowDown:'slide',s:'slide',' ':'jump'};
 function action(k:Action){
  if(phase!=='run')return;const grounded=r.grounded,lane=r.targetLane;r.action(k);
