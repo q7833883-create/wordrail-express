@@ -94,3 +94,12 @@ node --experimental-strip-types tools/check-runner-asset.mjs runner-final.glb
 ```
 
 第三步只为参照图的黑颈圈、发顶、发尾与颈部接合处添加共用的少量支撑面；原脸型、旧网格、UV、原骨架、九套动作和原有材质设置不重写。三套衣服共用新增细节，保留 PBR 和发光图。补面不等于焊合旧扫描网格；侧鬓和下颌仍可见少量原来的锯齿。正面和侧面用同角度截图对照，游戏镜头另验跑步、庆祝及眨眼。
+
+## 1.16.26 平肩修整
+
+沿原三视图调整肩颈轮廓：降低颈根外侧高起的斜方肌，略抬肩峰，肩宽不变。躯干和三套服装轮廓同步修整。脸、颈圈、侧鬓、骨架、权重、九段动画和所有贴图均未改；侧鬓碎面与下颌至脖子的旧接缝仍需后续修复。
+
+```sh
+python tools/refine-xiaomei-shoulders.py runner-final.glb runner-flat-shoulder.glb
+node --experimental-strip-types tools/check-runner-asset.mjs runner-flat-shoulder.glb
+```
