@@ -133,7 +133,7 @@ def bind(destination):
     bpy.ops.wm.save_as_mainfile(filepath=str(destination))
 
 
-def export(destination):
+def export(destination, animated=True):
     objects = bpy.context.scene.objects
     body = objects.get("Body_Skin")
     armatures = [obj for obj in objects if obj.type == "ARMATURE"]
@@ -144,7 +144,7 @@ def export(destination):
         for index in range(3):
             if f"HairTail_{side}_{index}" not in rig.data.bones:
                 raise ValueError(f"Missing ponytail joint {side} {index}")
-    if not CLIPS.issubset(bpy.data.actions.keys()):
+    if animated and not CLIPS.issubset(bpy.data.actions.keys()):
         raise ValueError("The scene needs the six game actions")
     shared, outfits = avatar_objects()
     outfit_meshes = {obj for meshes in outfits for obj in meshes}
@@ -172,7 +172,7 @@ def export(destination):
         obj.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=str(destination), export_format="GLB", export_skins=True,
-        export_animations=True, export_animation_mode="ACTIONS", export_apply=True,
+        export_animations=animated, export_animation_mode="ACTIONS", export_apply=True,
         export_yup=True, export_cameras=False, export_lights=False, use_selection=True,
     )
     size = destination.stat().st_size
@@ -190,10 +190,11 @@ binding = sub.add_parser("bind")
 binding.add_argument("destination", type=Path)
 final = sub.add_parser("export")
 final.add_argument("destination", type=Path)
+final.add_argument("--mesh-only", action="store_true")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 if args.mode == "prepare":
     prepare(args.source.resolve(), args.destination.resolve())
 elif args.mode == "bind":
     bind(args.destination.resolve())
 else:
-    export(args.destination.resolve())
+    export(args.destination.resolve(), animated=not args.mesh_only)

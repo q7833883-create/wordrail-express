@@ -262,7 +262,7 @@ def pixel_texture(name,rgb,folder,fmt="PNG",linear=False):
     return r
 
 
-def bake_projection(obj, photos, folder):
+def bake_projection(obj, photos, folder, painter=None):
     if not obj.data.uv_layers:
         bpy.context.view_layer.objects.active=obj
         bpy.ops.object.mode_set(mode="EDIT")
@@ -295,7 +295,8 @@ def bake_projection(obj, photos, folder):
         if not valid.any():continue
         factors=np.stack((a[valid],b[valid],c[valid]),axis=1)
         ids=list(tri.vertices)
-        rgb[yy[valid],xx[valid]]=project(factors@vectors[ids],factors@normals[ids],photos)
+        points, directions = factors @ vectors[ids], factors @ normals[ids]
+        rgb[yy[valid],xx[valid]] = painter(points, directions, tri.polygon_index) if painter else project(points, directions, photos)
         filled[yy[valid],xx[valid]]=True
     for _ in range(5):
         for axis, step in ((0,1),(1,1),(0,-1),(1,-1)):
@@ -428,4 +429,5 @@ def build():
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(folder/"xiaomei.blend"))
 
-build()
+if __name__ == "__main__":
+    build()

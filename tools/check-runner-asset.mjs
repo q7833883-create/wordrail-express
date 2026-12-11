@@ -45,9 +45,13 @@ function dimensions(image){
  }
  throw new Error(`Unsupported texture: ${image.mimeType}`);
 }
+const highResolution=new Set(gltf.materials.map(material=>material.pbrMetallicRoughness?.baseColorTexture?.index)
+ .concat(gltf.asset.extras?.xiaomeiWinkTexture).filter(index=>index!==undefined)
+ .map(index=>gltf.textures[index].source));
 const images=(gltf.images??[]).map((image,index)=>{
  const [width,height]=dimensions(image);
- assert.deepEqual([width,height],[1024,1024],`Texture ${index} must be 1024 × 1024`);
+ const size=highResolution.has(index)?2048:1024;
+ assert.deepEqual([width,height],[size,size],`Texture ${index} must be ${size} × ${size}`);
  return {name:image.name??`image-${index}`,width,height,bytes:gltf.bufferViews[image.bufferView].byteLength};
 });
 const skinSets=new Map(Object.values(RUNNER_SKINS).map(s=>{
