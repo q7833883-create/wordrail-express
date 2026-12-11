@@ -37,6 +37,10 @@ try{
  const pickup=make(false);pickup.action('slide');
  pickup.entities.push({id:-3,kind:'power',variant:5,x:0,y:.8,z:pickup.z+.4,length:0});
  pickup.step(dt);assert(pickup.boardRiding&&pickup.crouchProgress!==null&&pickup.rollProgress===null);
+ const roll=make(false);roll.action('slide');
+ let last=roll.rollProgress;
+ while(roll.sliding){roll.step(dt);assert(roll.rollProgress===null||roll.rollProgress>=last);last=roll.rollProgress;}
+ assert(roll.elapsed<.48&&last===null&&!roll.sliding,'ground roll completes quickly');
  const stand=make(),nose=stand.z+3;
  stand.entities.push({id:-4,kind:'train',x:0,y:0,z:nose+5,length:10});
  while(stand.z<nose+.4&&!stand.dead)stand.step(dt);

@@ -415,7 +415,7 @@ export class Runner {
     }else if(a==='slide'){
       this.jumpBuffer=0;
       if(this.grounded){
-        if(this.slideTime<=0)this.lowNow(.68);
+        if(this.slideTime<=0)this.lowNow(this.boardRiding?.68:.42);
         else if(this.slideTime<=.12)this.rollBuffer=.13;
       }else {
         // Tuck for a fast fall; board riders land into a crouch, not a roll.
@@ -990,7 +990,7 @@ export class Runner {
       this.y=floor;this.vy=0;this.grounded=true;
       if(this.landRoll){
         const duck=this.duckSlide||this.boardRiding;
-        this.lowNow(.60,duck);
+        this.lowNow(duck?.60:.42,duck);
         if(duck)this.slideTime-=.10;
       }
     }else{
@@ -1031,7 +1031,7 @@ export class Runner {
     }
     this.attemptSurfLaunch();
     if(this.jumpBuffer>0&&this.grounded)this.jumpNow(false,true);
-    if(this.grounded&&this.slideTime<=0&&this.rollBuffer>0)this.lowNow(.68);
+    if(this.grounded&&this.slideTime<=0&&this.rollBuffer>0)this.lowNow(.42);
     this.sliding=this.slideTime>0||this.landRoll;
     this.rollProgress=this.grounded&&this.slideTime>0&&!this.duckSlide?bound(1-this.slideTime/this.slideLength,0,1):null;
     const head=this.y+(this.sliding?.80:1.59);

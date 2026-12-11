@@ -32,15 +32,16 @@ check('Fast-fall changes lanes in midair, tucks without rotation, then begins a 
  while(!r.grounded){assert.equal(r.rollProgress,null);r.step(t)}
  assert(r.grounded&&r.sliding&&r.rollProgress===0);
  for(let i=0;i<18;i++)r.step(t);
- assert(r.lane===0&&r.rollProgress>.2&&r.rollProgress<.3);
- let last=r.rollProgress;for(let i=0;i<48;i++){r.step(t);assert(r.rollProgress>last);last=r.rollProgress}
- assert(last>.9&&last<1);for(let i=0;i<10;i++)r.step(t);assert(!r.sliding);
+ assert(r.lane===0&&r.rollProgress>.34&&r.rollProgress<.37);
+ let last=r.rollProgress;for(let i=0;i<22;i++){r.step(t);assert(r.rollProgress===null||r.rollProgress>last);last=r.rollProgress}
+ let completed=false;for(let i=0;i<40;i++){r.step(t);if(!r.sliding){completed=true;break}}
+ assert(completed&&!r.sliding);
  assert.equal(r.rollProgress,null);
- r.action('slide');assert.equal(r.rollProgress,0);
- for(let i=0;i<24;i++)r.step(t);assert(r.rollProgress>.25);
+ r.action('slide');assert(r.rollProgress===null||r.rollProgress===0);
+ for(let i=0;i<14;i++)r.step(t);assert(r.rollProgress>.25);
  r.action('slide');assert(r.rollProgress>.25,'mid-roll swipe must not snap the animation back');
  for(let i=0;i<46;i++)r.step(t);r.action('slide');
- for(let i=0;i<15;i++)r.step(t);assert(r.sliding&&r.rollProgress>=0&&r.rollProgress<.15);
+ for(let i=0;i<8;i++)r.step(t);assert(r.sliding&&r.rollProgress>=0&&r.rollProgress<.20);
 });
 check('An opening right swipe and a real timed jump climb 2 roofs, clear the gap and descend',()=>{
  let r=new Runner(721041,true),jumped=false,heights=[];
