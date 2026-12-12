@@ -7,10 +7,10 @@ export const SCENIC_LOOP=4*SEASON_METERS;
 // Warm sun colors and cool upper air stay separate. Far silhouettes are
 // deliberately bluer and less saturated than the foreground materials.
 export const SEASONS=[
- {key:'spring',name:'春日草原',label:'春日草原',short:'春',english:'SPRING GRASSLAND',top:0x68b5df,mid:0xa6d6e4,horizon:0xe9efd4,distant:0x79a39e,fog:0xd7e7cb,ground:0xa8c475,shade:0x608b64,stone:0x9eaa8f,sun:0xffdc9c,ambient:0xd4e9f4,earth:0xb5ad89},
+ {key:'spring',name:'春日草原',label:'春日草原',short:'春',english:'SPRING GRASSLAND',top:0x449fd6,mid:0x89d4eb,horizon:0xe9efd4,distant:0x79a39e,fog:0xd7e7cb,ground:0x98ce73,shade:0x458665,stone:0x9eaa8f,sun:0xffdc9c,ambient:0xd4e9f4,earth:0xb5ad89},
  {key:'summer',name:'夏日海岸',label:'夏日海岸',short:'夏',english:'SUMMER COAST',top:0x49ade1,mid:0x9cd7e9,horizon:0xe4f5e6,distant:0x70a7b5,fog:0xcce9de,ground:0xeed29d,shade:0xb5ad85,stone:0x9da68e,sun:0xffe0a0,ambient:0xc8e8fa,earth:0xd8b993},
- {key:'autumn',name:'秋日针叶林',label:'秋日针叶林',short:'秋',english:'AUTUMN TAIGA',top:0x7c9dc6,mid:0xc1cfe1,horizon:0xf8dfba,distant:0x9b9eac,fog:0xe9d5bf,ground:0xd19e63,shade:0x93744f,stone:0xa48e75,sun:0xffce8c,ambient:0xd4e0f8,earth:0xbf996d},
- {key:'winter',name:'冬日雪山',label:'冬日雪山',short:'冬',english:'WINTER SUMMITS',top:0x7198ce,mid:0xb3d0eb,horizon:0xecf2fc,distant:0x8da9cf,fog:0xd6e7f4,ground:0xf1f5fa,shade:0xb2cae4,stone:0x8d9fb2,sun:0xffe5cd,ambient:0xcadfff,earth:0xb3c4de},
+ {key:'autumn',name:'秋日针叶林',label:'秋日针叶林',short:'秋',english:'AUTUMN TAIGA',top:0x738cc5,mid:0xffc995,horizon:0xf8dfba,distant:0x9b9eac,fog:0xe9d5bf,ground:0xd19e63,shade:0x93744f,stone:0xa48e75,sun:0xffce8c,ambient:0xd4e0f8,earth:0xbf996d},
+ {key:'winter',name:'冬日雪山',label:'冬日雪山',short:'冬',english:'WINTER SUMMITS',top:0x5b8dcd,mid:0xabdcf6,horizon:0xecf2fc,distant:0x8da9cf,fog:0xd6e7f4,ground:0xf1f5fa,shade:0xb2cae4,stone:0x8d9fb2,sun:0xffe5cd,ambient:0xcadfff,earth:0xb3c4de},
 ] as const;
 export const mod=(n:number,d:number)=>((n%d)+d)%d;
 export const clamp=(n:number)=>Math.max(0,Math.min(1,n));

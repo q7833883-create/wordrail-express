@@ -54,9 +54,13 @@ export function railway(b:Builder){
  b.add('box',0x807363,0,-.37,16,9.42,.38,TERRAIN_CELL);b.add('box',0x99a8a3,0,-.222,16,9.17,.15,TERRAIN_CELL);
  for(const s of [-1,1])b.add('box',0xd6c9ac,s*4.56,-.107,16,.32,.13,TERRAIN_CELL);
  for(const x of [-2.6,0,2.6]){
-  b.add('box',0x7a8785,x,-.123,16,2.49,.114,TERRAIN_CELL);
-  for(let j=0;j<24;j++)b.add('box',j%7===0?0x81705d:0x626864,x,-.002,(j+.5)*32/24,2.06,.095,.32);
-  for(const sign of [-1,1]){b.add('box',0x394a51,x+.73*sign,.069,16,.107,.141,TERRAIN_CELL);b.add('box',0xe1e9dc,x+.73*sign,.148,16,.085,.025,TERRAIN_CELL)}
+  b.add('box',0x65767b,x,-.123,16,2.49,.114,TERRAIN_CELL);
+  for(let j=0;j<24;j++){
+   const z=(j+.5)*32/24;
+   b.add('box',[0x796051,0x8c7059,0x846956,0x735e53][j%4],x,-.002,z,2.09,.095,.353);
+   if(j%2===0)for(const sign of [-1,1])b.add('box',0x354859,x+.73*sign,.056,z,.274,.038,.256);
+  }
+  for(const sign of [-1,1]){b.add('box',0x394a51,x+.73*sign,.069,16,.107,.141,TERRAIN_CELL);b.add('box',0xfbf0cf,x+.73*sign,.148,16,.085,.025,TERRAIN_CELL)}
  }
  for(const side of [-1,1])for(const s of [6,23]){
   b.add('box',0x465e62,side*4.79,.215,s,.15,.61,.18);b.add('box',0xeeeed0,side*4.79,.45,s,.154,.12,.184);
@@ -69,11 +73,12 @@ function lawn(b:Builder,x:number,y:number,s:number,seed:number,kind:SeasonIndex,
  }
 }
 function blossom(b:Builder,x:number,y:number,s:number,seed:number){
- const H=4.35+hash(seed)*1.45, crown=hash(seed+4)<.58?0xf7baa7:0xf8dbb5;
+ const H=4.35+hash(seed)*1.45, crown=hash(seed+4)<.58?0xff999f:0xffc2ae;
  b.beam(0x8b6d57,x,y,s,x-.38,y+H*.81,s+.36,.38,.41);
  for(let j=0;j<6;j++){
   const a=hash(seed+j*12)*2*PI, r=.75+hash(seed+j*8)*1.63,bx=x+r*Math.sin(a),bz=s+r*Math.cos(a);
   b.beam(0x96755b,x-.35,y+H*.42,s+.29,bx,y+H*.72,bz,.13,.14);
+  if(j%2===0)b.add('bush',0xe48091,bx,y+H*.73,bz,2.35,1.43,2.17);
   const petal=j%3===0?blendHex(crown,0xab6c88,.31):j%3===1?blendHex(crown,0xffeed3,.28):crown;
   b.add('bush',petal,bx,y+H*(.77+hash(j*6+seed)*.35),bz,2.4+hash(j+seed)*1.32,1.65+hash(seed+j)*1.2,2.88);
  }
@@ -114,9 +119,58 @@ function mountain(n:Nature,x:number,y:number,s:number,w:number,h:number,l:number
  n.add('peakRock',white?0x8c9fbb:0x7e98a0,x,y,s,w,h,l,0,ry);
  n.add('peakSnow',white?0xf6f9ff:0xb4c4ce,x,y,s,w,h,l,0,ry);
 }
+// Station architecture stays outside the playable envelope and off the
+// right-hand moving freight line. Reuse the cell's existing instance batches.
+function station(b:Builder,cell:number,season:SeasonIndex){
+ const z=14,x=-10.1,y=groundAt(x,cell*TERRAIN_CELL+z);
+ const ink=0x25465b,cream=0xffebbd,wood=0x89513d,roof=[0xd95945,0x278f95,0x39666d,0x9f5059][season];
+ const box=(c:number,dx:number,dy:number,dz:number,w:number,h:number,l:number,roll=0)=>
+   b.add('box',c,x+dx,y+dy,z+dz,w,h,l,0,0,roll);
+ box(0x92867a,0,-1.32,0,5.6,4.24,6.1);
+ box(wood,0,.63,0,5.87,.28,6.26);
+ for(let i=-1;i<=1;i++){
+  const leaf=[0x669b53,0x327856,0xe29643,0xc7e4ed][season];
+  b.add('bush',leaf,x+i*1.89,y-.33,z-3.11,2.7,2.3,2.4);
+  b.add('bush',leaf,x+2.96,y-.63,z+i*1.92,2.64,2.82,2.56);
+ }
+ box(cream,0,2.37,0,5.3,3.26,5.9);
+ box(roof,0,1.1,0,5.4,.61,6);
+ for(const side of [-1,1]){
+  box(roof,side*1.45,4.51,0,3.5,.3,6.8,-side*.44);
+  if(season===3)box(0xfffaff,side*1.45,4.71,0,3.56,.18,6.88,-side*.44);
+  box(wood,side*2.61,2.4,-2.95,.18,3.4,.21);
+  box(ink,side*1.2,2.52,-2.97,1.6,1.56,.15);
+  for(const q of [-1,1])box(0xffd686,side*1.2+q*.34,2.57,-3.065,.59,1.22,.06);
+  box(roof,side*1.2,1.73,-3.09,1.87,.15,.43);
+ }
+ for(let j=-1;j<=1;j++){
+  box(ink,2.68,2.47,j*1.81,.14,1.72,1.29);
+  box(0x92d5d4,2.77,2.52,j*1.81,.04,1.44,1.05);
+  box(cream,2.82,2.65,j*1.81,.09,.1,1.08);
+ }
+ // Stepped gable, clock and chimney.
+ for(let i=0;i<7;i++)box(cream,0,4.055+i*.16,0,4.68-.66*i,.16,5.88);
+ box(wood,-1.5,5.15,1.64,.67,2.19,.75);box(ink,-1.5,6.21,1.64,.86,.22,.93);
+ b.add('disc',ink,x,y+4.14,z-3.15,1.48,.32,1.48,PI/2);
+ b.add('disc',0xfff6d9,x,y+4.14,z-3.34,1.24,.08,1.24,PI/2);
+ box(ink,.13,4.14,-3.42,.35,.075,.07);box(ink,0,4.34,-3.42,.075,.43,.07);
+}
+function beacon(b:Builder,side:number,z:number){
+ const x=side*4.74,ink=0x284454;
+ b.add('box',ink,x,1.71,z,.124,3.62,.17);
+ b.add('box',0x417781,x,.45,z,.32,1.1,.32);
+ b.add('box',0xffb352,x,.91,z,.344,.15,.34);
+ b.add('box',ink,x-side*.28,3.45,z,.87,.15,.27);
+ b.beam(ink,x,2.81,z,x-side*.49,3.44,z,.086);
+ b.add('box',0xffcd68,x-side*.59,3.14,z,.32,.47,.36);
+ b.add('box',0xfff0c8,x-side*.59,3.16,z-.19,.23,.32,.036);
+ b.add('box',ink,x-side*.59,2.89,z,.41,.09,.44);
+}
 function decorate(b:Builder,n:Nature,cell:number){
  const origin=cell*TERRAIN_CELL, mid=origin+16, season=featureSeason(mid,cell*19), stage=cell%7;
  for(const side of [-1,1]){
+  if(side<0&&(stage===1||stage===5))station(b,cell,season);
+  if(side<0||stage===0)beacon(b,side,stage%2?25:9);
   // Sparse coloured grass / needles are far outside pickup range and never look like a trail.
   for(let j=0;j<21;j++){
    const seed=cell*371+j*19+side*9,z=.45+hash(seed+10)*31, s=origin+z;
@@ -143,12 +197,20 @@ function decorate(b:Builder,n:Nature,cell:number){
    }
   }
   // Footpath field posts, natural boulders or shoreline palms, depending on season.
+  if(season===0&&side<0&&stage%2===1&&stage!==1&&stage!==5){
+   blossom(b,-7.9,groundAt(-7.9,origin+18),18,cell*45);
+  }
   if(season===0&&stage%2===0){
    const s=stage===0?19:10,x=side*(stage===0?10.6:13.9);
    if(stage!==0||side<0)blossom(b,x,groundAt(x,origin+s),s,cell*23+side);
    if(stage===0||stage===4){for(let j=0;j<6;j++){
      const sz=4+j*4.3,sx=side*(5.31+.24*Math.sin(j)),yy=groundAt(sx,origin+sz);
-     b.add('post',0x9d8b5d,sx,yy+.31,sz,.095,.60,.095);
+     b.add('box',0xb78559,sx,yy+.46,sz,.15,.96,.15);
+     b.add('box',0xffe3ad,sx,yy+.94,sz,.2,.14,.2);
+     if(j<5){
+      const xx=side*(5.31+.24*Math.sin(j+1)),h=groundAt(xx,origin+sz+4.3);
+      b.beam(0xf0cf95,sx,yy+.77,sz,xx,h+.77,sz+4.3,.103,.117);
+     }
      if(j<5){const x2=side*(5.31+.24*Math.sin(j+1)),y2=groundAt(x2,origin+sz+4.3);b.beam(0xd9c79e,sx,yy+.35,sz,x2,y2+.35,sz+4.3,.067,.075)}
    }}
   }

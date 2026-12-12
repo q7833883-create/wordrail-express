@@ -4,12 +4,24 @@ import {createServer} from 'vite';
 // Inspect the same geometry the runtime queues, independent of GPU hardware.
 const vite=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
 try{
- const {train,TRAIN_ROOF}=await vite.ssrLoadModule('/src/world-assets/models.ts');
+ const {train,ramp:drawRamp,TRAIN_ROOF,TRAIN_WIDTH}=await vite.ssrLoadModule('/src/world-assets/models.ts');
  const {railway}=await vite.ssrLoadModule('/src/world-assets/terrain-objects.ts');
  const {TERRAIN_CELL}=await vite.ssrLoadModule('/src/world-assets/seasons.ts');
  const batch=()=>{const shapes=[];return {shapes,add(k,c,x,y,z,w,h,l){shapes.push({k,c,x,y,z,w,h,l})},beam(){}}};
  const top=s=>s.y+s.h/2;
  const overlap=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0)>1e-6;
+ for(const end of [-1,1]){
+  const probe=batch();
+  train(probe,0,0,0,20,0,false,end);
+  drawRamp(probe,0,end*15,0,10,end===1);
+  const wedge=probe.shapes.find(s=>s.k==='wedge');
+  const deck=probe.shapes.find(s=>s.k==='box'&&s.x===0&&Math.abs(top(s)-TRAIN_ROOF)<1e-6);
+  assert.equal(wedge.w,TRAIN_WIDTH);
+  assert.equal(wedge.c,deck.c);
+  assert.equal(top(wedge),TRAIN_ROOF);
+  assert.equal(wedge.z-end*wedge.l/2,deck.z+end*deck.l/2);
+  assert.equal(probe.shapes.filter(s=>s.k==='cab').length,1);
+ }
  for(const incoming of [true,false])for(const lane of [-2.6,0,2.6])for(const length of [15,21]){
   const trainProbe=batch();train(trainProbe,lane,19,0,length,0,incoming);
   const crown=trainProbe.shapes.find(v=>v.k==='coach'&&v.y>2);

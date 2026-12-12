@@ -118,14 +118,21 @@ function slamPad(r,ring){
  stepTo(r,ring-7.1);r.action('slide');
  stepTo(r,ring-4.8);
 }
-check('Rolling over a green plate or carrying a magnet one lane away opens the gate; running past leaves it closed',()=>{
+check('Only rolling on the plate opens the gate, even with either magnet',()=>{
  const rolled=singleHurdle(8);
  stepTo(rolled,10.5);rolled.action('slide');stepTo(rolled,20);
  assert.equal(rolled.coinPicks,1);assert.equal(rolled.lastHit,'');
  const remote=singleHurdle(8,RAIL.lane);
  remote.entities.push({id:-20,kind:'power',x:0,y:.95,z:4,variant:0});
  stepTo(remote,20);
- assert.equal(remote.lane,1);assert.equal(remote.coinPicks,1);
+ assert.equal(remote.lane,1);assert.equal(remote.coinPicks,0);assert.equal(remote.switchOpens,0);
+ for(const word of [false,true]){
+  const upright=singleHurdle(8),sliding=singleHurdle(8);
+  for(const r of [upright,sliding]){r.magnetUntil=30;if(word)r.wordMagnetUntil=30;stepTo(r,10.5)}
+  sliding.action('slide');stepTo(sliding,20);stepTo(upright,20);
+  assert.equal(upright.switchOpens,0);assert.equal(upright.lastHit,'hurdle');
+  assert.equal(sliding.switchOpens,1);assert.equal(sliding.coinPicks,1);
+ }
  const standing=singleHurdle(8);stepTo(standing,20);
  assert.equal(standing.lastHit,'hurdle');assert.equal(standing.coinPicks,0);
 });

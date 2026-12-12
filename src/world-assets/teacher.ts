@@ -4,8 +4,8 @@ import {PI} from './models';
 import {PaintedLimb} from './courier';
 import {TeacherTrack} from './cinematics';
 
-const plum=0x7b5b79,pale=0xffefd7, dark=0x253649, blue=0x338476, skin=0xb97859, bronze=0x37303a;
-const lapel=0x4c3850, wool=0x9b788f, grey=0x635755, silver=0xb5aa9e;
+const plum=0x4b456b,pale=0xffefd7, dark=0x253649, blue=0x338476, skin=0xb97859, bronze=0x37303a;
+const lapel=0x4c3850, wool=0x9c89ae, grey=0x635755, silver=0xb5aa9e;
 const m=(target:T.Object3D,x:number,y:number,z:number,populate?:(b:PaintedLimb)=>void)=>{
  const g=new T.Group();g.position.set(x,y,z);target.add(g);
  if(populate){const b=new PaintedLimb();populate(b);b.finish(g,'Teacher surface')}return g;
@@ -50,6 +50,11 @@ export class Teacher{
     b.seam(wool,[side*.169,.585,.174],[side*.137,.475,.257],.024,.014);
     b.seam(wool,[side*.142,.153,.213],[side*.263,.211,.146],.028,.023);
     b.seam(wool,[side*.203,.467,-.167],[side*.229,.386,-.204],.027,.026);
+   }
+   // Contrast piping and two brass cuff marks on the back of the coat.
+   for(const side of [-1,1]){
+    b.seam(wool,[side*.226,.49,-.19],[side*.099,.402,-.221],.017,.018);
+    b.add('disc',0xf1bf66,side*.112,.11,-.208,.037,.02,.037,PI/2);
    }
    b.seam(blue,[.021,.513,.224],[.016,.334,.266],.066,.027);
    b.add('round',0x62ad91,.021,.510,.249,.083,.066,.034);

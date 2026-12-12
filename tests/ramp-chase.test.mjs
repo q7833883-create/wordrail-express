@@ -53,3 +53,16 @@ for(const speed of [8,10,14,18,22]){
 teacher.dead=true;teacher.lastHit='caught';
 assert.equal(lane(track.sample(teacher,false,true).x),lane(teacher.x));
 console.log(`PASS: ${paths} ordinary, jump and stomp ramp approaches across 3 lanes, 2 paces and 4 update rates; bare/oncoming trains still collide; teacher follows the same rail during switches.`);
+
+for(const [z,action] of [[0,'revive'],[40,'revive'],[55,'shield'],[55,'board']]){
+ const r=new Runner(721041,true);
+ const pairs=r.entities.filter(e=>e.deckId!==undefined&&e.z<95);
+ assert.deepEqual(pairs.map(e=>e.rampEnd),[undefined,-1,1,undefined]);
+ assert.equal(pairs[0].deckId,pairs[1].deckId);
+ assert.equal(pairs[2].deckId,pairs[3].deckId);
+ assert.notEqual(pairs[1].deckId,pairs[2].deckId);
+ r.z=z;
+ if(action==='revive'){r.dead=true;r.revive()}else r.clearTrack(action);
+ const alive=pairs.filter(e=>r.entities.includes(e)&&!e.cleared);
+ assert.deepEqual(alive,z===0?pairs.slice(2):[]);
+}

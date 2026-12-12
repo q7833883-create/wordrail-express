@@ -186,9 +186,10 @@ export class ScenicCanvas{
    g.save();
    for(const side of [-1,1]){
     const [x,y,z]=FLAME_WING_ROOT,root=project(x*side,y,z);
-    const tip=project(side*.79,.41,-.91);
+    const tip=project(side*1.05,.66,-1);
+    this.line('#ff531c',5,project(side*.22,.25,-.72),project(side*.4,.45,-2));
     const flame=g.createLinearGradient(root.x,root.y,tip.x,tip.y);
-    flame.addColorStop(0,'#ffe19ad9');flame.addColorStop(1,'#fd542c65');
+    flame.addColorStop(0,'#fffbd1');flame.addColorStop(.33,'#ffb51c');flame.addColorStop(.72,'#ff470c');flame.addColorStop(1,'#bf092bd9');
     this.poly(flame,root,...FLAME_WING_EDGE.map(([u,h,v])=>project(u*side,h,v)));
    }
    g.restore();
@@ -289,7 +290,8 @@ export class ScenicCanvas{
   }
   this.box(x,.28,z,TRAIN_WIDTH,2.27,L,cream,roof,jacket);
   // Flush deck edges and stripe; keep the base height identical to WebGL.
-  for(const sg of [-1,1])this.line(brass,Math.max(.58,this.f*.040/(Math.max(1,z+this.d))),this.p(x+sg*1.055,2.55,nose+.075),this.p(x+sg*1.055,2.55,tail-.075));
+  for(const sg of [-1,1])this.line(brass,Math.max(.58,this.f*.040/(Math.max(1,z+this.d))),this.p(x+sg*1.014,RAIL.roof,nose),this.p(x+sg*1.014,RAIL.roof,tail));
+  if(e.rampEnd!==-1){
   this.poly('#233b4a',this.p(x-1.06,.41,face),this.p(x+1.06,.41,face),this.p(x+.97,.28,face),this.p(x-.97,.28,face));
   this.poly(jacket,this.p(x-1.122,1.256,face),this.p(x+1.122,1.256,face),this.p(x+1.04,.435,face),this.p(x-1.04,.435,face));
   this.poly('#203748',this.p(x-.99,2.234,face),this.p(x+.99,2.234,face),this.p(x+1.08,1.62,face),this.p(x-1.08,1.62,face));
@@ -306,13 +308,27 @@ export class ScenicCanvas{
    this.box(x+sg*.795,.947,face,.306,.142,.059,'#ffe9b5',brass,'#e69559');
    if(e.incoming)this.line('#ffe2a1',Math.max(.7,this.f*.078/(Math.max(1,nose+this.d))),this.p(x+sg*.097,.68,face),this.p(x+sg*.425,.879,face));
   }
+  }
   const windows=near?6:3;
   for(let j=0;j<windows;j++){
    const mid=nose+(j+.52)*L/windows,dz=Math.min(.74,L*.29/windows);
    this.poly(glass,this.p(sideX,2.16,mid-dz),this.p(sideX,2.16,mid+dz),this.p(sideX,1.67,mid+dz),this.p(sideX,1.67,mid-dz));
   }
  }
- else if(e.kind==='ramp'){const dir=e.variant===2?-1:1,n=z-L/2*dir,f=z+L/2*dir;this.poly('#78988b',this.p(x-RAIL.rampHalfWidth,e.y,n),this.p(x+RAIL.rampHalfWidth,e.y,n),this.p(x+RAIL.rampHalfWidth,e.y+RAIL.roof,f),this.p(x-RAIL.rampHalfWidth,e.y+RAIL.roof,f));for(const sg of [-1,1])this.line('#efb643',3,this.p(x+sg*1.06,.03,n),this.p(x+sg*1.06,2.58,f));for(let i=1;i<=6;i++){const u=i/7;this.line('#9aab99',1.3,this.p(x-.95,2.55*u,n+(f-n)*u),this.p(x+.95,2.55*u,n+(f-n)*u))}}
+ else if(e.kind==='ramp'){
+  const dir=e.variant===2?-1:1,n=z-L/2*dir,f=z+L/2*dir,w=RAIL.rampHalfWidth,h=e.y+RAIL.roof;
+  const [,roof,jacket,brass]=coachColors[0];
+  for(const sg of [-1,1]){
+   const a=x+sg*w;
+   this.poly(jacket,this.p(a,e.y,n),this.p(a,e.y,f),this.p(a,h,f));
+  }
+  this.poly(roof,this.p(x-w,e.y,n),this.p(x+w,e.y,n),this.p(x+w,h,f),this.p(x-w,h,f));
+  for(const sg of [-1,1])this.line(brass,Math.max(.58,this.f*.04/Math.max(1,z+this.d)),this.p(x+sg*1.014,e.y,n),this.p(x+sg*1.014,h,f));
+  for(const t of [.24,.51,.78])for(const sg of [-1,1]){
+   const a=t+.055*dir;
+   this.line('#fff1b2',2,this.p(x+sg*.55,e.y+RAIL.roof*t,n+(f-n)*t),this.p(x,e.y+RAIL.roof*a,n+(f-n)*a));
+  }
+ }
  else if(e.kind==='bar'||e.kind==='hurdle'){if(e.kind==='hurdle'&&e.variant===8){
   this.box(x,.02,z-3,.12,.06,5,'#199e98','#55c9ba','#23796f');
   this.box(x,.02,z-6,1.86,.14,2,'#199e98','#55c9ba','#23796f');

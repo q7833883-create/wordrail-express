@@ -13,8 +13,9 @@ export const HELLFIRE_EFFECT={sparks:22,flowSpeed:5.2,tailLength:2.1} as const;
 // renderers share the same points in board space.
 export const FLAME_WING_ROOT=[.19,.23,-.36] as const;
 export const FLAME_WING_EDGE=[
- [.21,.29,-.33],[.44,.52,-.43],[.75,.64,-.72],[.61,.44,-.67],
- [.79,.41,-.91],[.55,.30,-.77],[.66,.24,-.98],[.39,.22,-.73],[.23,.21,-.50],
+ [.21,.34,-.31],[.50,.73,-.44],[.46,.54,-.54],[.86,.85,-.66],
+ [.73,.59,-.69],[1.09,.89,-.92],[.94,.52,-.91],[.71,.39,-.81],
+ [.99,.39,-1.16],[.55,.24,-.96],[.69,.18,-1.38],[.34,.18,-.92],[.2,.2,-.51],
 ] as const;
 export function flameWingPulse(elapsed:number,animate:boolean){
  return animate?.94+.06*Math.sin(elapsed*7.6):1;
@@ -44,13 +45,17 @@ export function emberTrail(board:Board,elapsed:number,quality:number,beam:Beam,e
   const size=(.041+(i%3)*.011)*(1-.8*age)*pulse;
   ember(age<.34?0xffb34e:age<.71?0xff5a27:0xac261e,x,y,z,size,size*(1.5+age));
  }
- for(let i=0;i<10;i++){
-  const a=(i/10+elapsed*.21)*Math.PI*2,b=a+Math.PI*.135;
-  beam(i%3===0?0xffbc56:0xee4e26,board.x+Math.cos(a)*.43,board.y+.035,board.z+Math.sin(a)*.75,
-   board.x+Math.cos(b)*.43,board.y+.035,board.z+Math.sin(b)*.75,.017*pulse);
- }
+ // Twin jets are anchored to the actual kicktail even in the air.
  for(const side of [-1,1]){
-  const a=boardPoint(board,side*.23,.205,-.45),b=boardPoint(board,side*.19,.13,-.70);
-  beam(0xff4b24,a.x,a.y,a.z,b.x,b.y,b.z-.64,.05*pulse);
+  const root=boardPoint(board,side*.225,.25,-.71);
+  let x=root.x,y=root.y,z=root.z;
+  for(let i=1;i<=7;i++){
+   const t=i/7,phase=elapsed*12-8*t;
+   const u=root.x+side*t*(.28+.07*Math.sin(phase)),v=root.y+t*(.3+.11*Math.cos(phase)),d=root.z-t*(1.4+.28*pulse);
+   const width=(1.1-t)*.135;
+   beam(i<3?0xffae18:0xff3010,x,y,z,u,v,d,width);
+   if(i<6)beam(i<3?0xfff4be:0xff8118,x,y+.016,z,u,v+.016,d,width*.45);
+   x=u;y=v;z=d;
+  }
  }
 }

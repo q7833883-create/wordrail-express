@@ -4,7 +4,7 @@ export const BOARD_PAINTS={
  sea:{name:'海盐蓝',line:'沿海线',deck:0x4abccf,grip:0x164860,ply:0xe0e7d0,tire:0x256779,hub:0xededbb,cream:0xd3fcf0,accent:0x65d8d6},
  pine:{name:'松林绿',line:'针叶林线',deck:0x6eae6b,grip:0x23493b,ply:0xd6ac70,tire:0x715240,hub:0xf4d08a,cream:0xf0d9a6,accent:0xacc878},
  ice:{name:'冰川白',line:'雪山线',deck:0xc4edf3,grip:0x567da1,ply:0xe7f6ee,tire:0x437085,hub:0x9edbec,cream:0xffffff,accent:0x97e2f2},
- hellfire:{name:'地狱火',line:'火山限定',deck:0x4b2124,grip:0x231a24,ply:0xa73821,tire:0x311b23,hub:0xff6729,cream:0xffb448,accent:0xff5227,tier:3,effect:'hellfire'},
+ hellfire:{name:'地狱火',line:'火山限定',deck:0x250e28,grip:0x1d1124,ply:0xdf2136,tire:0x311b23,hub:0xff6729,cream:0xffdf75,accent:0xff4908,tier:3,effect:'hellfire'},
 } as const;
 type FixedPaint=keyof typeof BOARD_PAINTS;
 type CustomPaint=`color-${string}`;

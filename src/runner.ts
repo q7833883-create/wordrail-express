@@ -7,7 +7,7 @@ import {SURF,clampSurf,exitCenter,exitHeight,makeSurf,railBounce,railLength,rail
  */
 export type Action = 'left'|'right'|'jump'|'slide';
 export type IncomingTrain = {speed:number;start:number;initialZ:number};
-export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute;cleared?:boolean};
+export type Entity = {id:number;kind:'train'|'ramp'|'hurdle'|'bar'|'coin'|'gate'|'sign'|'power'|'letter';x:number;z:number;y:number;length?:number;variant?:number;appearsAt?:number;incoming?:IncomingTrain;windState?:'launched'|'cleared';surf?:SurfShape;endX?:number;surfRail?:SurfRoute;cleared?:boolean;deckId?:number;rampEnd?:-1|1};
 export type LetterEvent = {index:number;serial:number;at:number};
 export type Zone = {id:number;kind:'teach'|'quiz';start:number;end:number;line:number;reveal?:number};
 const POWER_KIND=['magnet','shield','double','rocket','spring','board'] as const;
@@ -28,7 +28,7 @@ export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WI
 export const WIND_RING_HEIGHT=5.0, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:13.25,featherJumpSpeed:13.65,featherGlideSeconds:.82,featherGlideFall:2.85});
-export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, rampHalfWidth:1.14, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
+export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, rampHalfWidth:1.21, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });
 /** Preview only. The collection and attraction gates still use appearsAt. */
 export function entityVisible(e:Entity,playerZ:number){
   return !e.cleared&&(e.appearsAt===undefined||playerZ>=e.appearsAt||
@@ -533,9 +533,15 @@ export class Runner {
    * Clears solids close ahead, lands on the ground and grants a short grace. */
   revive(){
     if(!this.dead)return false;
+    const clearedDecks=new Set<number>();
+    for(const e of this.entities){
+      const half=(e.length??0)*.5;
+      if(e.deckId!==undefined&&e.z-half<this.z+34&&e.z+half>this.z-3)clearedDecks.add(e.deckId);
+    }
     for(let i=this.entities.length-1;i>=0;i--){
       const e=this.entities[i],half=(e.length??0)*.5;
-      if((e.kind==='train'||e.kind==='ramp'||e.kind==='hurdle'||e.kind==='bar')&&e.z-half<this.z+34&&e.z+half>this.z-3)this.removeAt(i);
+      if(e.deckId!==undefined?clearedDecks.has(e.deckId):
+         (e.kind==='train'||e.kind==='ramp'||e.kind==='hurdle'||e.kind==='bar')&&e.z-half<this.z+34&&e.z+half>this.z-3)this.removeAt(i);
     }
     if(this.surf?.active){this.surf.active=false;this.surf.departed=true;this.surf.target=null;}
     this.dead=false;this.revives++;this.lastHit='revive';
@@ -555,7 +561,7 @@ export class Runner {
   private add(kind:Entity['kind'],x:number,z:number,y:number,length:number,variant=0,appearsAt?:number){
     const e=this.recycled.pop()??({} as Live);
     e.id=++this.id;e.kind=kind;e.x=x;e.z=z;e.y=y;e.length=length;e.variant=variant;e.hit=false;e.contacting=false;e.appearsAt=appearsAt;e.incoming=undefined;e.oldZ=undefined;
-    e.windState=undefined;e.surf=undefined;e.endX=undefined;e.surfRail=undefined;e.cleared=false;
+    e.windState=undefined;e.surf=undefined;e.endX=undefined;e.surfRail=undefined;e.cleared=false;e.deckId=undefined;e.rampEnd=undefined;
     this.entities.push(e);
     return e;
   }
@@ -572,6 +578,7 @@ export class Runner {
     const start=this.nextEnd;
     const hasTraffic=d.solids.some(s=>s.toward);
     const showTraffic=hasTraffic?this.zones.at(-1)?.end:undefined;
+    const firstSolid=this.entities.length;
     for(const s of d.solids){
       const center=start+(s.from+s.to)*.5;
       const e=this.add(s.kind,LX[s.lane],center,0,s.to-s.from,s.variant,s.toward?showTraffic:undefined);
@@ -579,6 +586,18 @@ export class Runner {
       if(!quiet&&s.kind==='hurdle'&&s.from>=9)e.variant=this.eligibleHurdles++%2===0?9:8;
       if(e.variant===9&&s.kind==='hurdle')ringCoins(d,s.lane,center-start,targetSpeed(center));
       if(s.toward)e.incoming={speed:s.toward,start,initialZ:center};
+    }
+    // Pair only touching ends in this piece. Never bridge the intentional roof gap.
+    for(let i=firstSolid;i<this.entities.length;i++){
+      const slope=this.entities[i];if(slope.kind!=='ramp')continue;
+      const end=slope.variant===2?1:-1;
+      for(let k=firstSolid;k<this.entities.length;k++){
+        const car=this.entities[k];
+        if(car.kind!=='train'||car.incoming||car.x!==slope.x)continue;
+        if(Math.abs(car.z+end*car.length!*.5-(slope.z-end*slope.length!*.5))>.001)continue;
+        car.deckId=slope.deckId=car.id;car.rampEnd=end;
+        break;
+      }
     }
     // Coins can be seen during the approach, but the next ribbon is not
     // collectible (even with a word magnet) during the preceding quiz.
@@ -741,6 +760,11 @@ export class Runner {
       const half=(e.length??0)*.5,near=e.z-half;
       if(near>this.z+ahead||e.z+half<this.z-.8)continue;
       if(e.kind==='train'&&this.onRoof&&e.id===this.lastRoofId)continue;
+      if(e.deckId!==undefined){
+        const slope=this.entities.find(s=>s.kind==='ramp'&&s.deckId===e.deckId);
+        if(slope&&this.surface==='ramp'&&Math.abs(this.x-slope.x)<=RAIL.rampHalfWidth&&Math.abs(this.z-slope.z)<=slope.length!*.5+.01)continue;
+        if(slope)slope.cleared=true;
+      }
       e.cleared=true;
       if(obstacles.length<8)obstacles.push({x:e.x,y:e.y+(e.kind==='hurdle'?.55:1.1),z:Math.max(this.z+.65,near)});
     }
@@ -852,7 +876,7 @@ export class Runner {
       else if(e.surf.endsWith('cargo'))e.z=rear-6.65;
       else if(e.surf.endsWith('cab'))e.z=rear-18.2;
       else if(e.surf==='exit')e.z=rear+len+SURF.exitLength*.5;
-      e.x=surfRailX(route,e.z-q.start);e.y=railBounce(q,route,this.elapsed);
+      e.x=surfRailX(route,e.z-q.start-(e.surf==='exit'?SURF.exitLength*.5:0));e.y=railBounce(q,route,this.elapsed);
     }
   }
   private attemptSurfLaunch(){
@@ -958,7 +982,8 @@ export class Runner {
       // surface must land before the slightly wider body hitbox can graze.
       const supportHalfWidth=train||e.surf==='exit'?RAIL.roofHalfWidth:RAIL.rampHalfWidth;
       const t=bound((this.z-near)/len,0,1);
-      const floorX=e.endX===undefined?e.x:exitCenter(e.x,e.endX,t);
+      const floorX=e.endX!==undefined?exitCenter(e.x,e.endX,t):
+        train&&e.surfRail&&this.surf?surfRailX(e.surfRail,this.z-this.surf.start):e.x;
       if(this.z<near-.006||this.z>near+len+.006||Math.abs(this.x-floorX)>supportHalfWidth)continue;
       if(e.kind==='train')physicalRoofUnder=true;
       const h=e.surf==='exit'?exitHeight(e.y+RAIL.roof,t):e.y+RAIL.roof*(e.kind==='train'?1:e.variant===2?1-t:t);
@@ -1064,8 +1089,7 @@ export class Runner {
       if(e.kind==='hurdle'&&e.variant===8&&!inQuiz){
         const plateZ=e.z-6;
         const onPlate=Math.abs(this.x-e.x)<1.05&&this.grounded&&this.y<.2&&this.slideTime>0;
-        const magneticReach=magnet&&Math.abs(this.x-e.x)<3;
-        if(oldZ<plateZ+1&&this.z>=plateZ-1&&(onPlate||magneticReach)){
+        if(oldZ<plateZ+1&&this.z>=plateZ-1&&onPlate){
           e.kind='coin';e.variant=0;e.y=.94;
           if(++this.switchOpens===1&&this.windClears>0)this.coins+=RAIL_CHALLENGE_BONUS;
         }

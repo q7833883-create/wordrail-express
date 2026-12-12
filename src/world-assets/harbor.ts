@@ -34,15 +34,22 @@ const skySource=`
    cloud(p,vec2(.47,.382),vec2(5.0,33.))*.55+cloud(p,vec2(.67,.348),vec2(3.6,63.))*.36+
    cloud(p,vec2(-.52,.473),vec2(2.8,66.))*.52+cloud(p,vec2(.11,.268),vec2(3.0,88.))*.36+
    cloud(p,vec2(-.16,.430),vec2(5.0,105.))*.22;
+  // Soft-edged cumulus silhouettes with a warm sunward lip.
+  vec2 bank=vec2(u+.039*sin(t*.0560999),h);
+  float puff=max(cloud(bank,vec2(.25,.275),vec2(4.5,18.)),
+    max(cloud(bank,vec2(.22,.312),vec2(10.,13.)),cloud(bank,vec2(.34,.294),vec2(9.,16.))));
+  float west=max(cloud(bank,vec2(-.32,.185),vec2(4.4,19.)),cloud(bank,vec2(-.37,.209),vec2(10.,15.)));
+  float edge=smoothstep(.04,.25,max(puff,west));
+  col=mix(col,mix(vec3(.65,.82,.9),vec3(1.,.96,.83),smoothstep(.16,.36,h)),edge*.86);
   col=mix(col,mix(vec3(.964,.984,1.),sunColor,.22*glow),min(.88,cloudBank*(.86+.18*seaCloud)));
   // Three tones of air at the horizon: the third/more detailed layer is
   // actual terrain. The two distant layers stay soft, without scene blur.
   float shape=.53*saw(u*.73+.22)+.31*saw(u*1.85+.45)+.16*saw(u*4.31+.37);
-  float farRidge=.024+(.072+.128*summits)*shape;
+  float farRidge=.024+(.125+.146*summits)*shape;
   float yonder=1.-smoothstep(farRidge-.013,farRidge+.012,h);
   col=mix(col,mix(haze,distant,.42),yonder*.87);
   float rolling=.52*saw(u*.99+.63)+.31*saw(u*2.30+.12)+.17*saw(u*5.54+.76);
-  float nearRidge=.004+(.067+.093*summits)*rolling+foliage*.012*saw(u*20.7+.7);
+  float nearRidge=.004+(.088+.108*summits)*rolling+foliage*.012*saw(u*20.7+.7);
   float ridge=1.-smoothstep(nearRidge-.008,nearRidge+.008,h);
   col=mix(col,mix(haze,distant,.74),ridge*(.91-seaCloud*.12));
   float snow=smoothstep(farRidge*.68,farRidge*.68+.034,h)*yonder*(1.-ridge)*summits;

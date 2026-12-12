@@ -84,7 +84,7 @@ export class DynamicBatch implements Builder{
   if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,m.count*3);m.instanceColor.needsUpdate=true}
  }}
 }
-export const TRAIN_WIDTH=2.42, TRAIN_ROOF=2.55, COIN_DIAMETER=.76;
+export const TRAIN_WIDTH=2*RAIL.roofHalfWidth, TRAIN_ROOF=RAIL.roof, COIN_DIAMETER=.76;
 type RailPaint={shell:number;face:number;side:number;stripe:number;pin:number;roof:number;deck:number};
 const RAIL_LIVERIES:readonly RailPaint[]=[
  {shell:0xf3e4c5,face:0xe6f1d8,side:0x237f76,stripe:0xe39242,pin:0xe9ae55,roof:0x467370,deck:0x80aa95},
@@ -93,7 +93,7 @@ const RAIL_LIVERIES:readonly RailPaint[]=[
 ];
 const EXPRESS:RailPaint={shell:0xf4dbb8,face:0xca503d,side:0xac453b,stripe:0xec9450,pin:0xffbc64,roof:0x435b69,deck:0x648994};
 const SIDES=[-1,1] as const;
-export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,coming=false){
+export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,coming=false,rampEnd?:-1|1){
  const add=(shape:Shape,c:number,xx:number,yy:number,zz:number,w:number,h:number,l:number,rx=0,ry=0,rz=0)=>
   b.add(shape,c,x+xx,y+yy,z+zz,w,h,l,rx,ry,rz);
  const box=(c:number,xx:number,yy:number,zz:number,w:number,h:number,l:number)=>add('box',c,xx,yy,zz,w,h,l);
@@ -109,6 +109,13 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
  add('coach',paint.shell,0,bodyY,0,W,bodyH,middle);
  for(const end of SIDES){
   const f=end*L*.5, lead=end===-1, tilt=end*.20;
+  if(end===rampEnd){
+   // Square gangway end: no glass, lamps or cab nose poking through the incline.
+   box(paint.shell,0,bodyY,f-end*nose*.5,W,bodyH,nose);
+   box(paint.side,0,.735,f-end*nose*.5,W+.012,.73,nose);
+   box(paint.stripe,0,1.216,f-end*nose*.5,W+.014,.18,nose);
+   continue;
+  }
   add('cab',paint.shell,0,bodyY,f-end*nose*.5,W,bodyH,nose,0,end>0?PI:0);
   // A high-contrast visor is recognisably a cab at the farthest view. The
   // raked shoulder, paint cheek, pale eyelids and central badge join as one
@@ -124,6 +131,12 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
    const lamp=side*.795;
    add('bevel',gasket,lamp,1.030,f+end*.129,.414,.237,.074);
    add('bevel',lead?(coming?0xffe6a0:0xf7d497):0xe78b65,lamp,1.030,f+end*.174,.294,.131,.032);
+  }
+  if(lead&&!coming&&readable){
+   add('disc',charcoal,0,.935,f-.15,.42,.05,.42,PI/2);
+   add('disc',paint.pin,0,.935,f-.182,.309,.035,.309,PI/2);
+   for(const s of SIDES)for(let k=0;k<2;k++)
+    add('box',paint.face,s*(.34-.034*k),.94-.078*k,f-.146,.29-.05*k,.047,.038,0,0,s*.18);
   }
   if(lead){
    // Window has an offset ribbon reflection, not repeated shiny detailing.
@@ -145,9 +158,11 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
  // Partition the visible roof surface: a lower shell, a distinct walking
  // deck, and side paint alongside the deck rather than coplanar over it.
  add('coach',paint.roof,0,2.391,0,2.312,.256,L-.160);
- box(paint.deck,0,TRAIN_ROOF-.006,0,1.895,.012,L-.035);
+ // Single full-length support under the two inset safety strips.
+ box(paint.deck,0,TRAIN_ROOF-.024,0,W,.044,L);
+ box(paint.deck,0,TRAIN_ROOF-.003,0,1.932,.006,L);
  for(const side of SIDES){
-  box(paint.pin,side*1.009,TRAIN_ROOF-.006,0,.079,.012,L-.223);
+  box(paint.pin,side*1.014,TRAIN_ROOF-.003,0,.096,.006,L);
   box(paint.side,side*1.186,.788,0,.059,.555,middle+.510);
   box(paint.stripe,side*1.201,1.261,0,.045,.167,L-.691);
   box(gasket,side*1.196,1.892,0,.039,.599,middle+.051);
@@ -163,7 +178,11 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
   const pane=Math.min(2.55,unit-.299);
   for(const side of SIDES){
    add(close?'bevel':'box',glass,side*1.223,1.890,dz,.023,.413,pane);
-   if(close)box(0x7398ac,side*1.237,2.028,dz-.03,.009,.043,pane*.76);
+   if(close){
+    box(0x96cdd5,side*1.237,2.028,dz-.03,.009,.043,pane*.76);
+    box(0x44697a,side*1.238,1.796,dz,.011,.112,pane*.97);
+    box(gasket,side*1.246,1.89,dz,.013,.411,.044);
+   }
   }
  }
  if(close){
@@ -182,15 +201,31 @@ export function train(b:Builder,x:number,z:number,y:number,L:number,v:number,com
  }
 }
 export function ramp(b:Builder,x:number,z:number,y:number,L:number,descending:boolean){
- const dir=descending?-1:1, h=TRAIN_ROOF;
- b.add('wedge',0x69837b,x,y+h/2,z,RAIL.rampHalfWidth*2,h,L,0,descending?PI:0);
- for(const side of [-1,1])b.beam(P.amber,x+side*1.04,y+.04,z-L*.50*dir,x+side*1.04,y+h+.04,z+L*.50*dir,.09,.10);
- const angle=Math.atan2(h,L)*dir;
- const count=Math.max(4,Math.round(L/1.2));
- for(let i=0;i<count;i++){const a=(i+.30)/count;
-  b.add('box',i%2?0x9faf9b:0x849e8e,x,y+h*a+.026,z+dir*(a-.5)*L,1.92,.035,.12,angle)}
- for(const s of [-1,1])for(const a of [.22,.60]){const yy=y+h*a+.052,zz=z+dir*(a-.5)*L;b.beam(P.white,x+(.29*s),yy-.06,zz-dir*.12,x,yy+.04,zz+dir*.22,.08,.09)}
+ const dir=descending?-1:1,h=TRAIN_ROOF,paint=RAIL_LIVERIES[0];
+ const high=z+dir*L*.5,low=z-dir*L*.5,angle=dir*Math.atan2(h,L);
+ b.add('wedge',paint.deck,x,y+h*.5,z,TRAIN_WIDTH,h,L,0,descending?PI:0);
+ for(const s of SIDES){
+  const edge=x+s*1.014,wall=x+s*(RAIL.rampHalfWidth+.004);
+  b.beam(paint.pin,edge,y+.008,low,edge,y+h+.008,high,.096,.016);
+  // Inset side girders and end post meet the painted train skirt.
+  b.beam(paint.side,wall,y+.11,low+dir*L*.12,wall,y+h-.196,high,.032,.31);
+  b.beam(paint.stripe,wall+s*.006,y+.27,low+dir*L*.14,wall+s*.006,y+h-.087,high,.033,.065);
+  for(let i=1;i<=4;i++){
+   const t=i*.245,hh=t*h-.23;
+   b.add('box',paint.side,wall,y+hh*.5,z+dir*(t-.5)*L,.032,hh,.105);
+  }
+ }
+ for(let i=1;i<10;i++){
+  const t=i/10;
+  b.add('box',0x659483,x,y+h*t+.009,z+dir*(t-.5)*L,1.91,.015,.065,angle)
+ }
+ // Chevron feet and point follow the same plane, even on the downhill.
+ for(const s of SIDES)for(const t of [.25,.58,.82]){
+  const a=t-dir*.19/L,c=t+dir*.19/L;
+  b.beam(P.white,x+.36*s,y+h*a+.033,z+dir*(a-.5)*L,x,y+h*c+.033,z+dir*(c-.5)*L,.066,.072)
+ }
 }
+
 // The same segmented hoop is projected by both renderers. The old fan and
 // floating upward arrows would contradict the new spring pad's stomp cue.
 type WindStroke=(color:number,x1:number,y1:number,z1:number,x2:number,y2:number,z2:number,width:number)=>void;
@@ -213,8 +248,9 @@ export function hurdle(b:Builder,x:number,z:number,y:number){
   b.add('box',0x324751,x+s*.819,y+.333,z,.120,.650,.172);
   b.add('box',0x435864,x+s*.819,y+.064,z,.348,.128,.502);
  }
- b.add('bevel',0xeea44f,x,y+.580,z,1.98,.420,.250);
+ b.add('bevel',0xed7637,x,y+.580,z,1.98,.420,.250);
  b.add('box',0xffdf99,x,y+.810,z,1.92,.074,.237);
+ for(const s of SIDES)b.add('disc',0xffcf51,x+s*.865,y+.58,z-.146,.118,.033,.118,PI/2);
  b.add('box',0xffedbc,x,y+.581,z-.132,1.560,.258,.043);
  for(const s of SIDES)b.add('box',0xb8573d,x+s*.147,y+.606,z-.163,.370,.071,.037,0,0,-s*.56);
 }
@@ -222,7 +258,7 @@ export function bar(b:Builder,x:number,z:number,y:number){
  // The contrasting underside is the actual 1.16 m slide limit. Two chevrons
  // stay readable from the chase camera without a forest of repeating marks.
  for(const s of SIDES)b.add('box',0x253e4a,x+s*.996,y+1.006,z,.128,2.012,.192);
- b.add('bevel',0xd69a45,x,y+1.647,z,2.106,.974,.321);
+ b.add('bevel',0x157c87,x,y+1.647,z,2.106,.974,.321);
  b.add('box',0xffd67f,x,y+2.089,z,1.934,.090,.267);
  b.add('box',0x314d59,x,y+1.242,z-.156,1.990,.164,.048);
  for(const a of SIDES)for(const s of SIDES){
@@ -249,13 +285,16 @@ export function coin(b:Builder,x:number,z:number,y:number,t:number){
  const fx=(u:number,face:number)=>x+u*co-face*si;
  const fz=(u:number,face:number)=>z-u*si-face*co;
  const disk=(c:number,d:number,h:number,depth:number)=>b.add('disc',c,fx(0,depth),y,fz(0,depth),d,h,d,PI/2,0,turn);
- disk(0x995017,D,.152,0);disk(0xffd45f,D*.979,.057,.067);
+ disk(0xbd6412,D,.152,0);disk(0xffe896,D*.979,.057,.067);
  if(z>32)return;
- disk(0xd38523,D*.860,.023,.091);disk(0xffd16b,D*.735,.018,.105);
- for(const s of [-1,1])b.beam(0xa95815,fx(s*.065-.035,.122),y-.116,fz(s*.065-.035,.122),
-  fx(s*.065+.035,.122),y+.119,fz(s*.065+.035,.122),.046,.046);
- for(const k of [-1,1])b.beam(0xa95815,fx(-.076+k*.025,.122),y+k*.041,fz(-.076+k*.025,.122),
-  fx(.076+k*.025,.122),y+k*.041,fz(.076+k*.025,.122),.022,.022);
+ disk(0xe08a16,D*.86,.023,.091);disk(0xffc133,D*.73,.018,.105);
+ // Four elongated facets pick up the same star motif as Xiaomei's jacket.
+ for(const s of SIDES){
+  b.beam(0xfff6bc,fx(0,.132),y,fz(0,.132),fx(.172*s,.132),y,fz(.172*s,.132),.061,.033);
+  b.beam(0xfff6bc,fx(0,.132),y,fz(0,.132),fx(0,.132),y+.213*s,fz(0,.132),.066,.035);
+ }
+ b.add('gem',0xfff1a6,fx(0,.146),y,fz(0,.146),.27,.29,.07,0,-turn);
+
 }
 
 export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:BoardPaint=BOARD_PAINTS.classic){
@@ -276,7 +315,15 @@ export function skateboard(b:Builder,x:number,z:number,y:number,pitch=0,paint:Bo
  add('bevel',paint.ply,0,.202,0,d.width*.982,d.length*.994,.024,PI/2);
  add('bevel',paint.grip,0,.218,0,d.width*.889,d.length*.942,.036,PI/2);
  for(const side of SIDES){
-  add('box',paint.cream,side*.234,.199,0,.009,.010,.88);
+  add('bevel',paint.cream,side*.306,.194,0,.032,1.09,.043,PI/2);
+  for(const end of SIDES){
+   add('bevel',paint.accent,side*.182,.25,end*.638,.067,.215,.018,PI/2+end*.15,side*end*.28);
+   add('box',paint.cream,side*.084,.251,end*.667,.192,.014,.042,end*.15,side*end*.42);
+   add('disc',paint.accent,side*(d.wheelX+.057),d.wheelY,end*d.axle,.092,.018,.092,0,0,PI/2);
+  }
+  add('bevel',paint.ply,side*.218,.194,-.723,.132,.103,.142);
+  add('bevel',paint.accent,side*.218,.194,-.798,.101,.078,.018);
+  add('gem',paint.cream,side*.218,.194,-.812,.07,.06,.03);
   add('box',paint.accent,side*.177,.238,0,.012,.005,.69);
  }
  // Blunt upward tails stay clear of both the actor's planted stance and the

@@ -226,9 +226,11 @@ function paintPreview(p:BoardPaint){
  return `<svg aria-hidden="true" viewBox="0 0 112 54">
   <ellipse cx="56" cy="46" rx="48" ry="5" fill="#132f33" opacity=".18"/>
   <g transform="rotate(-11 56 27)">
-  ${p.effect==='hellfire'?`<g fill="#ff6a35" fill-opacity=".60" stroke="#ffc780" stroke-opacity=".7" stroke-width=".75">
+  ${p.effect==='hellfire'?`<g fill="#ee2831" fill-opacity=".96" stroke="#ffc780" stroke-opacity=".7" stroke-width=".75">
   <path d="M25 29Q15 23 8 12L18 16Q10 10 13 3Q18 10 27 13L25 8Q35 13 39 30Z"/>
-  <path d="M24 32Q17 39 19 48L23 43Q24 49 30 50L29 45Q37 44 42 33Z"/></g>`:''}
+  <path d="M24 32Q17 39 19 48L23 43Q24 49 30 50L29 45Q37 44 42 33Z"/>
+  <path fill="#ff9d14" d="M34 27L15 16L24 19L17 8L30 17ZM37 31L22 43L25 34Z"/>
+  <path fill="#fff2ab" d="M36 26L22 16L28 24L17 21Z"/></g>`:''}
   <path d="M10 23Q4 27 11 33L91 39Q102 40 106 31L99 29L19 22Z" fill="${c(p.deck)}"/>
   <path d="M12 23Q14 16 25 16L93 23Q104 25 104 31Q102 34 92 34L20 28Z" fill="${c(p.ply)}"/>
   <path d="M16 22Q19 17 27 18L90 24Q99 25 101 29Q98 32 92 32L22 26Z" fill="${c(p.grip)}"/>
@@ -238,6 +240,7 @@ function paintPreview(p:BoardPaint){
    p.tier===2?`<path d="M41 20l-4 8m11-8-4 8m11-7-4 8m11-7-4 8m11-7-4 8m11-7-4 8" stroke="#b18aff" stroke-width="1.2"/><path d="M31 25l52 4" stroke="#75e4fd" stroke-width="1"/>`:
    p.effect==='hellfire'?`<path d="M18 26l19 2 8-6 8 7 9-6 7 5 12-4 12 1M44 22l-4-4m21 5 3-5m5 10 4 5" fill="none" stroke="#ff702d" stroke-width="3" stroke-linejoin="round"/><path d="M34 28l11-6 8 7 9-6 7 5 12-4" fill="none" stroke="#ffe0a1" stroke-width="1" stroke-linejoin="round"/>`:
    p.tier===3?`<path d="M57 19l2 5 6 1-6 2-2 5-2-5-6-2 6-1Z" fill="#ffe28c"/>`:''}
+  <path d="M13 30L93 36M32 19l5 3-6 3m44-1-5 3 5 3" stroke="${c(p.cream)}" stroke-width="1.35" fill="none"/>
   <circle cx="24" cy="36" r="6" fill="${c(p.tire)}"/><circle cx="24" cy="36" r="2.8" fill="${c(p.hub)}"/>
   <circle cx="87" cy="42" r="6" fill="${c(p.tire)}"/><circle cx="87" cy="42" r="2.8" fill="${c(p.hub)}"/>
   </g></svg>`;
@@ -448,7 +451,7 @@ async function runShopAction(item:ShopItem,materials?:BoardPaintId[]){
  }catch{if(phase==='shop')openShop('暂时无法确认，请联网后重试。')}
  finally{shopBusy=false}
 }
-function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>弹簧鞋跳得更高；轨道滑板挡一次撞击，下滑屈膝过横杆<br><small>风羽票：空中再跳后滑翔，下滑结束</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>翻滚压板可收起前方矮栏；磁铁在邻轨也能开闸</small></span></p><p><b>风</b><span>跳起后在弹簧垫上方下滑，反弹穿环<br><small>风帆经过机关垫会自动起飞；列车冲浪仍在蓝台上起跳</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
+function help(first:boolean){set('help');screen.innerHTML=`<div class="panel"><div class="eyebrow">BRIEFING</div><h2>上车前看一眼</h2><div class="guide"><p><b>← →</b><span>左右滑：换道<br><small>键盘 ← → / A D；撞边不出局，但老师会追近</small></span></p><p><b>↑ ↓</b><span>上滑跳、下滑前滚翻<br><small>键盘 ↑ ↓ / W S，空中下滑先速降再翻滚</small></span></p><p><b>门</b><span>读轨道上的词，踩线提交<br><small>英文选中文、中文选英文；复习还有听音和语境题</small></span></p><p><b>＋</b><span>弹簧鞋跳得更高；轨道滑板挡一次撞击，下滑屈膝过横杆<br><small>风羽票：空中再跳后滑翔，下滑结束</small></span></p><p><b>闸</b><span>沿绿色连杆找踏板<br><small>在同一轨道向下滑，翻滚压板收起前方矮栏</small></span></p><p><b>风</b><span>跳起后在弹簧垫上方下滑，反弹穿环<br><small>风帆经过机关垫会自动起飞；列车冲浪仍在蓝台上起跳</small></span></p><p><b>A</b><span>收集字母，拼出奖金单词<br><small>试跑也可跳上邻车收集字母；迎面列车亮灯时及时换道</small></span></p><p><b>♥</b><span>撞车后可用单词复活一次<br><small>被老师抓住也能复活：连续答对 3 个词</small></span></p></div><button id="go" class="primary">${first?'知道了，开跑':'返回站台'}</button>${first?'<button id="skip" class="text-btn">跳过教学</button>':''}</div>`;const go=()=>{save.intro=true;persist(save);first?start():splash()};by<HTMLButtonElement>('go').onclick=go;if(first)by<HTMLButtonElement>('skip').onclick=go}
 function getAudio(){deck.setMix(mix(save),save.sound);deck.unlock()}
 function syncMusic(){deck.playMusic(save.sound&&phase==='run')}
 // ---------------------------------------------------------------- settings
