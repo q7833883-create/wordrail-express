@@ -25,7 +25,7 @@ export const WIND_COIN_VARIANT=3;
 export const ROCKET_COIN_VARIANT=4;
 export const ROCKET=Object.freeze({seconds:4.8,height:8.4,speed:32,firstCoin:8.5,spacing:3.9});
 export const WIND_PAD_OFFSET=6, WIND_PAD_HALF=2.55, WIND_PAD_HALF_WIDTH=1.03, WIND_PAD_TOP=.39;
-export const WIND_RING_HEIGHT=3.8, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
+export const WIND_RING_HEIGHT=5.0, WIND_CLEAR_BONUS=4, RAIL_CHALLENGE_BONUS=12;
 export type WallContact={side:-1|1;at:number;serial:number};
 export const POWER = Object.freeze({magnetSeconds:9,doubleSeconds:9,attractionDistance:8.8,wordAttractionDistance:19,slowSeconds:7,slowFactor:.74,springSeconds:8,springJumpSpeed:13.25,featherJumpSpeed:13.65,featherGlideSeconds:.82,featherGlideFall:2.85});
 export const RAIL = Object.freeze({ lane:2.6, roof:2.55, roofHalfWidth:1.21, rampHalfWidth:1.14, hurdle:.85, barBottom:1.16, jumpSpeed:10.25, gravity:23.8, tick:1/120, startSpeed:13.2, maxSpeed:25 });

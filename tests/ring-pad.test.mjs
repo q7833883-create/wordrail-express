@@ -40,6 +40,7 @@ for(const hz of [30,60,120])for(const [base,speed,slow] of [[0,RAIL.startSpeed,f
   assert.equal(r.coins,0,'a rebound itself does not award coins');
   to(e.z);
   assert.equal(r.lastHit,'','the arc clears the physical hurdle');
+  assert(r.y>RAIL.roof+1,'feet clear a train roof by over a metre at the ring');
   assert(Math.abs(r.y+.8-WIND_RING_HEIGHT)<.92,'the character goes through the visible ring');
   assert.equal(e.windState,'cleared');
   assert.equal(r.coins,WIND_CLEAR_BONUS);
@@ -71,7 +72,7 @@ for(const kind of ['running','ground roll','natural jump','early stomp','late st
  to(pad-2);assert(r.y>2.3);r.action('slide');
  to(e.z+.18);
  assert.equal(e.windState,'cleared','stomp accepts the higher spring-shoes arc when feet actually meet the pad');
- assert(!r.grounded&&r.y>2.5);
+ assert(!r.grounded&&r.y>RAIL.roof+1);
 }
 {
  const {r,e,pad,to}=course();
@@ -103,6 +104,7 @@ for(const speed of [RAIL.startSpeed,RAIL.maxSpeed])for(const sail of [false,true
  else {to(pad-Math.max(4.4,r.speed*.39));r.action('jump');to(pad-2.4);r.action('slide');}
  to(e.z+.2);
  assert.equal(r.windClears,1);
+ assert(r.y>RAIL.roof+1,'both sail and manual rebounds clear the train roof');
  assert.equal(r.coinPicks,1,'center coin is reachable at normal and maximum speed');
  assert(!r.entities.includes(center));
 }
