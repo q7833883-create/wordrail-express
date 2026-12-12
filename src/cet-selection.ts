@@ -1,4 +1,5 @@
 import {selectedRows,supplementRows} from './cet-selection-data.ts';
+import {revisions} from './cet-revisions.ts';
 import type {Word} from './words.ts';
 
 export const selectedTerm=(term:string)=>term.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
@@ -14,7 +15,7 @@ export function selectCET(legacy:readonly Word[]):Word[]{
   list.push(w);byTerm.set(term,list);
  }
  const additions=new Map(supplementRows.map(row=>[row[0],row]));
- return selectedRows.flatMap(([term,mask,previous]):Word[]=>{
+ const cards=selectedRows.flatMap(([term,mask,previous]):Word[]=>{
   const existing=byTerm.get(previous??term);
   if(existing?.length)return existing.map(w=>previous?{
    // The provided spelling is displayed; the old card ID, meaning and
@@ -29,5 +30,13 @@ export function selectCET(legacy:readonly Word[]):Word[]{
   return [{id:'cet.'+encodeURIComponent(term),word:term,levels:levels(mask),pos,meaning,phonetic,
    rank:rank||1_000_000_000,otherGlosses:[...otherGlosses],generated:true,cue:term+' · '+pos,
    options:[foils[0]!,foils[1]!]}];
+ });
+ return cards.map(w=>{
+  const update=revisions[w.id];
+  if(!update)return w;
+  const [meaning,pos]=update;
+  // Retain alternate senses for distractor exclusion, never as a stale prompt.
+  const otherGlosses=[...new Set([w.meaning,...w.otherGlosses??[]])].filter(m=>m!==meaning);
+  return {...w,pos,meaning,otherGlosses,question:undefined,cue:w.word+' · '+pos};
  });
 }

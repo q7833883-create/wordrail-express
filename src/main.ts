@@ -920,7 +920,7 @@ function renderCards(direction=0,autoRead=false){
    <div class="stream-word"><h3 lang="en">${html(w.word)}</h3><div class="stream-sound">
     <p class="card-phonetic">${html(spokenPhonetic(w))}</p><button class="hear" id="card-hear" aria-label="${readLabel}">${speaker}</button></div></div>
    <div class="stream-gloss"><button class="card-reveal" id="card-reveal" aria-expanded="${chinese}" aria-controls="stream-meaning">${chinese?'收起释义':'显示释义'}</button>
-    <div class="flip-definition" id="stream-meaning" aria-live="polite"${chinese?'':' hidden'}><strong>${html(w.meaning)}</strong></div>
+    <div class="flip-definition" id="stream-meaning" aria-live="polite"${chinese?'':' hidden'}><strong>${html(w.pos)} ${html(w.meaning)}</strong></div>
    </div>
    <div class="stream-context">
     <span class="stream-context-label">例句</span>
@@ -976,10 +976,12 @@ function renderCards(direction=0,autoRead=false){
   void loadCardExample(w.id).then(sentence=>{
    if(!example.isConnected)return;
    if(sentence){
+    const label=panel.querySelector('.stream-context-label');
+    if(label)label.textContent=sentence.related?'用法参考 · 可能为其他义项':'例句';
     const en=examplePieces(sentence.en,w.word).map(part=>part.target?`<strong>${html(part.text)}</strong>`:html(part.text)).join('');
     example.innerHTML=`<p lang="en">${en}</p>`;
     translation.textContent=sentence.zh??'';setTranslation(save.cardShowChinese===true);
-   }else{example.innerHTML=cue?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
+   }else{example.innerHTML=cue&&!cue.includes(' · ')?`<small>暂无例句 · 常用搭配</small><p lang="en">${html(cue)}</p>`:'<small>这张卡暂时没有例句。</small>';}
   });
   const rate=(mark:CardMark)=>{
    if(!markCard(save,w.id,mark))return;

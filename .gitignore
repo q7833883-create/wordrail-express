@@ -1,4 +1,5 @@
 node_modules/
+/public/study-examples/v2/
 dist/
 qa-output/
 *.log

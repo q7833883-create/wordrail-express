@@ -9,7 +9,7 @@ export function exampleShard(id:string){
 }
 /** Read a bundled local data shard only when the player opens an example. */
 export async function loadCardExample(id:string):Promise<CardExample|undefined>{
- const index=id.startsWith('cet.')?'cet-selection':'v1/'+exampleShard(id).toString(16).padStart(2,'0');
+ const index='v2/'+exampleShard(id).toString(16).padStart(2,'0');
  let request=shards.get(index);
  if(!request){
   request=fetch(`${import.meta.env.BASE_URL}study-examples/${index}.json`).then(r=>{

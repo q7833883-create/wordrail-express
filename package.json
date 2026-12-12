@@ -1,6 +1,6 @@
 {
   "name": "wordrail-express",
-  "version": "1.16.31",
+  "version": "1.17.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -21,11 +21,13 @@
     "test:recovery": "node tests/recovery-browser.mjs",
     "test:surf": "node tests/surf-browser.mjs",
     "test:newcomer": "node tests/newcomer-browser.mjs",
-    "prebuild": "npm run prepare:cet-audio",
-    "predev": "npm run prepare:cet-audio",
+    "prebuild": "npm run prepare:examples && npm run prepare:cet-audio",
+    "predev": "npm run prepare:examples && npm run prepare:cet-audio",
     "prepare:cet-audio": "node --experimental-strip-types tools/cet-audio-assets.mjs",
     "test:cloud-sync": "node cloud-sync/test.mjs && node cloud-sync/test.mjs --rpc && node cloud-sync/production.test.mjs",
-    "test:runner-avatar": "node --experimental-strip-types tests/runner-avatar.test.mjs"
+    "test:runner-avatar": "node --experimental-strip-types tests/runner-avatar.test.mjs",
+    "prepare:examples": "node --experimental-strip-types tools/cet-examples.mjs",
+    "pretest": "npm run prepare:examples"
   },
   "keywords": [],
   "author": "",

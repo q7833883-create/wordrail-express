@@ -482,5 +482,28 @@ for(const [id,[source,en,zh,related]] of Object.entries(newExamples)){
 }
 const newest=await loadCardExample('cet.democrat');
 assert.ok(newest.en.includes('democrat')&&newest.related);
+const revised=JSON.parse(readFileSync(new URL('../tools/cet-bilingual.json',import.meta.url),'utf8'));
+assert.equal(Object.keys(revised).length,2110);
+for(const id of Object.keys(revised))assert.ok(activeById.has(id),id);
+for(const level of ['4','6']){
+ const deck=bank(level);
+ assert.equal(deck.length,level==='4'?3442:5117);
+ for(const w of deck){
+  const sample=await loadCardExample(w.id);
+  assert.ok(sample?.en?.trim()&&sample.zh?.trim()&&/[一-龥]/.test(sample.zh),w.id);
+  assert.match(sample.en,/[.?!]$/,w.id);
+  if(revised[w.id]){
+   assert.equal(sample.en,revised[w.id][1]);assert.equal(sample.zh,revised[w.id][2]);
+   assert.ok(examplePieces(sample.en,w.word).some(p=>p.target),w.id);
+  }
+ }
+}
+for(const [word,meaning,phrase] of [['accord','符合','accord with'],['mere','仅仅的','mere handful'],['intellectual','知识分子','leading intellectual'],['peer','同辈','a peer']]){
+ const card=bank('4').find(w=>w.word===word);
+ assert.equal(card.meaning,meaning);
+ const sample=await loadCardExample(card.id);
+ assert.ok(!sample.related&&sample.en.includes(phrase),word);
+}
+console.log('PASS: all active CET cards load bilingual examples and revised senses');
 globalThis.fetch=originalFetch;
 console.log('PASS: '+coverage+' known-card examples have valid shards, attribution and offline lookup');
